@@ -23,6 +23,9 @@ function resolveDefaultRouteTitleKey(normalizedPath: string): ResourceKey {
   if (normalizedPath.startsWith('/content/')) {
     return 'meta.title.contentDetail';
   }
+  if (normalizedPath === '/collections' || normalizedPath.startsWith('/collections/')) {
+    return 'meta.title.collections';
+  }
   if (normalizedPath === '/films') {
     return 'meta.title.films';
   }

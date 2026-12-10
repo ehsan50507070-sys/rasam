@@ -43,6 +43,9 @@ export const STORE_NAMES = {
   GAME_AGE_GROUPS: 'gameAgeGroups',
   GAME_SCORES: 'gameScores',
   GAME_PACKAGES: 'gamePackages',
+  COLLECTIONS: 'collections',
+  COLLECTION_ITEMS: 'collectionItems',
+  COLLECTION_PROGRESS: 'collectionProgress',
 } as const;
 
 export const STAGE3_OBJECT_STORES: readonly string[] = [
@@ -143,6 +146,12 @@ export const STAGE29_OBJECT_STORES: readonly string[] = [
   STORE_NAMES.GAME_AGE_GROUPS,
   STORE_NAMES.GAME_SCORES,
   STORE_NAMES.GAME_PACKAGES,
+] as const;
+
+export const STAGE32_OBJECT_STORES: readonly string[] = [
+  STORE_NAMES.COLLECTIONS,
+  STORE_NAMES.COLLECTION_ITEMS,
+  STORE_NAMES.COLLECTION_PROGRESS,
 ] as const;
 
 interface IndexSpec {
@@ -624,6 +633,37 @@ const STAGE29_STORE_SPECS: readonly StoreSpec[] = [
   },
 ];
 
+const STAGE32_STORE_SPECS: readonly StoreSpec[] = [
+  {
+    name: STORE_NAMES.COLLECTIONS,
+    keyPath: 'id',
+    autoIncrement: true,
+    indexes: [
+      { name: 'by_slug', keyPath: 'slug', unique: true },
+      { name: 'by_kind', keyPath: 'kind' },
+      { name: 'by_status', keyPath: 'status' },
+      { name: 'by_publishedAt', keyPath: 'publishedAt' },
+    ],
+  },
+  {
+    name: STORE_NAMES.COLLECTION_ITEMS,
+    keyPath: 'id',
+    autoIncrement: true,
+    indexes: [
+      { name: 'by_collectionId', keyPath: 'collectionId' },
+      { name: 'by_contentId', keyPath: 'contentId' },
+    ],
+  },
+  {
+    name: STORE_NAMES.COLLECTION_PROGRESS,
+    keyPath: 'key',
+    indexes: [
+      { name: 'by_collectionId', keyPath: 'collectionId' },
+      { name: 'by_actorKey', keyPath: 'actorKey' },
+    ],
+  },
+];
+
 export const DATABASE_MIGRATIONS: readonly MigrationStep[] = [
   {
     version: 1,
@@ -900,6 +940,14 @@ export const DATABASE_MIGRATIONS: readonly MigrationStep[] = [
           value: '1',
           updatedAtUtc: new Date().toISOString(),
         });
+      }
+    },
+  },
+  {
+    version: 22,
+    up: (db, transaction) => {
+      for (const spec of STAGE32_STORE_SPECS) {
+        ensureStore(db, transaction, spec);
       }
     },
   },

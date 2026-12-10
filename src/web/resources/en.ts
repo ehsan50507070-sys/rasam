@@ -159,4 +159,175 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
   'health.card.i18n.downloadJsonButton': 'Download Report (.json)',
   'health.card.i18n.tableKeyHeader': 'Resource Key',
   'health.card.i18n.tableFaHeader': 'Persian Reference',
+
+  // Stage 32: Collections, Courses & Thematic Dossiers
+  'meta.title.collections': 'Collections, Courses & Thematic Dossiers',
+  'layout.nav.collections': 'Collections & Dossiers',
+  'layout.footer.linkCollections': 'Collections & Dossiers',
+  'admin.nav.collections': 'Collections & Courses',
+
+  'collections.kind.all': 'All Collections',
+  'collections.kind.Dossier': 'Thematic Dossier',
+  'collections.kind.Course': 'Course & Learning Path',
+  'collections.kind.Series': 'Multi-Part Series',
+  'collections.status.1': 'Draft',
+  'collections.status.2': 'Published',
+  'collections.status.3': 'Archived',
+
+  'collections.portal.title': 'Collections, Courses & Thematic Dossiers',
+  'collections.portal.subtitle':
+    'Structured learning paths, curated editorial dossiers, and multi-part series assembled from Meraj Andisheh content.',
+  'collections.portal.searchLabel': 'Search collections',
+  'collections.portal.searchPlaceholder': 'Search dossier, course, or keyword...',
+  'collections.portal.searchButton': 'Search',
+  'collections.portal.clearSearch': 'Clear search',
+  'collections.portal.loading': 'Loading collections and dossiers...',
+  'collections.portal.emptyTitle': 'No published collections match the current filter.',
+  'collections.portal.emptyBody':
+    'Try adjusting your filters or search query, or explore the full Content Bank.',
+  'collections.portal.stepsCount': '{count} steps',
+  'collections.portal.durationMinutes': '{minutes} min',
+  'collections.portal.allAges': 'All Ages',
+  'collections.portal.featuredLabel': 'Featured',
+  'collections.portal.progressSummary': '{completed} of {total} steps completed',
+  'collections.portal.openAction': 'View Collection',
+  'collections.portal.resultsCount': '{count} collections',
+
+  'collections.detail.breadcrumbHome': 'Home',
+  'collections.detail.breadcrumbCollections': 'Collections & Dossiers',
+  'collections.detail.loading': 'Loading curriculum and steps...',
+  'collections.detail.backToPortal': 'Back to Collections',
+  'collections.detail.progressLabel': '{completed} of {total} steps completed',
+  'collections.detail.progressPercent': '{percent}%',
+  'collections.detail.startCta': 'Start Path',
+  'collections.detail.continueCta': 'Continue Next Step',
+  'collections.detail.reviewCta': 'Review From Start',
+  'collections.detail.curriculumTitle': 'Curriculum & Steps',
+  'collections.detail.ungroupedSection': 'Path Steps',
+  'collections.detail.stepNumber': 'Step {number}',
+  'collections.detail.lastVisited': 'Last visited',
+  'collections.detail.markCompleteAria': 'Mark step as completed',
+  'collections.detail.unmarkCompleteAria': 'Mark step as incomplete',
+  'collections.detail.completedLabel': 'Completed',
+  'collections.detail.openStep': 'Open Content',
+  'collections.detail.emptyStepsTitle':
+    'No steps are currently available for the active age group.',
+  'collections.detail.emptyStepsBody':
+    'You can return to the Collections portal or switch your age group.',
+
+  'collections.banner.partOf': 'Part of',
+  'collections.banner.stepPosition': 'Part {current} of {total}',
+  'collections.banner.markStep': 'Complete Step',
+  'collections.banner.stepCompleted': 'Completed',
+  'collections.banner.completeAndNext': 'Complete & Next',
+  'collections.banner.prevStep': 'Previous Step',
+  'collections.banner.nextStep': 'Next Step',
+  'collections.banner.viewCollection': 'View All Steps',
+  'collections.banner.switchCollection': 'Other collections ({count})',
+
+  'admin.collections.title': 'Manage Collections, Courses & Dossiers',
+  'admin.collections.subtitle':
+    'Organize existing content items into curated dossiers, courses, and multi-part series without duplicating media files.',
+  'admin.collections.newButton': 'New Collection',
+  'admin.collections.filter.searchLabel': 'Search title or slug',
+  'admin.collections.filter.searchPlaceholder': 'Collection title, summary, or slug...',
+  'admin.collections.filter.statusAll': 'All Statuses',
+  'admin.collections.filter.kindAll': 'All Types',
+  'admin.collections.loading': 'Loading collections...',
+  'admin.collections.emptyTitle': 'No collections have been created yet.',
+  'admin.collections.emptyBody':
+    'Click "New Collection" to create your first thematic dossier, course, or series.',
+  'admin.collections.col.title': 'Title & Slug',
+  'admin.collections.col.kind': 'Kind',
+  'admin.collections.col.status': 'Status',
+  'admin.collections.col.steps': 'Steps',
+  'admin.collections.col.updatedAt': 'Updated',
+  'admin.collections.col.actions': 'Actions',
+  'admin.collections.stepsSummary': '{published} published / {total} steps',
+  'admin.collections.editButton': 'Edit & Steps',
+  'admin.collections.deleteButton': 'Delete',
+  'admin.collections.viewPublicButton': 'View Public',
+  'admin.collections.confirmDeleteTitle': 'Delete Collection',
+  'admin.collections.confirmDeleteBody':
+    'Are you sure you want to delete "{title}"? Its step list and learner progress will be removed, while original content items stay intact.',
+  'admin.collections.confirmDeleteAction': 'Delete Collection',
+  'admin.collections.cancelButton': 'Cancel',
+
+  'admin.collections.editor.createTitle': 'Create New Collection',
+  'admin.collections.editor.editTitle': 'Edit Collection & Steps',
+  'admin.collections.editor.metadataSection': 'Metadata & Publishing Settings',
+  'admin.collections.editor.titleLabel': 'Collection Title',
+  'admin.collections.editor.titlePlaceholder': 'e.g. Media Literacy Course for Teens',
+  'admin.collections.editor.slugLabel': 'URL Slug',
+  'admin.collections.editor.slugPlaceholder': 'Auto-generated from title if empty',
+  'admin.collections.editor.slugHint': 'Unique; max 220 characters.',
+  'admin.collections.editor.kindLabel': 'Collection Kind',
+  'admin.collections.editor.statusLabel': 'Publish Status',
+  'admin.collections.editor.summaryLabel': 'Summary',
+  'admin.collections.editor.summaryPlaceholder':
+    'Short overview of this course or dossier (max 600 chars)...',
+  'admin.collections.editor.introLabel': 'Editorial Intro (optional, sanitized HTML)',
+  'admin.collections.editor.introPlaceholder':
+    '<p>Background context, prerequisites, or reading guide...</p>',
+  'admin.collections.editor.introHint': 'Unsafe HTML tags and scripts are automatically stripped.',
+  'admin.collections.editor.coverLabel': 'Cover Image (optional)',
+  'admin.collections.editor.coverUploadButton': 'Upload Cover Image',
+  'admin.collections.editor.coverUploading': 'Uploading cover...',
+  'admin.collections.editor.coverRemoveButton': 'Remove Cover',
+  'admin.collections.editor.ageGroupsLabel': 'Target Age Groups',
+  'admin.collections.editor.ageGroupsHint':
+    'Leave all unchecked to make this collection universal (all ages).',
+  'admin.collections.editor.featuredLabel': 'Mark as featured collection',
+
+  'admin.collections.editor.stepsSection': 'Step Builder & Ordering ({count})',
+  'admin.collections.editor.stepsHint':
+    'Search existing content items and order them into sections. Publishing requires at least 1 published content item.',
+  'admin.collections.editor.searchContentLabel': 'Add Content from Content Bank',
+  'admin.collections.editor.searchContentPlaceholder': 'Search by title or slug...',
+  'admin.collections.editor.addStepButton': 'Add Step',
+  'admin.collections.editor.alreadyAdded': 'Added',
+  'admin.collections.editor.noContentMatches': 'No matching content items found.',
+  'admin.collections.editor.emptySteps':
+    'No steps added yet. Search above to add content items to this collection.',
+  'admin.collections.editor.sectionTitlePlaceholder':
+    'Section / Chapter heading (optional, e.g. Module 1: Basics)',
+  'admin.collections.editor.stepNotePlaceholder':
+    'Short editorial note for this step (optional, max 300 chars)',
+  'admin.collections.editor.moveUp': 'Move Up',
+  'admin.collections.editor.moveDown': 'Move Down',
+  'admin.collections.editor.removeStep': 'Remove Step',
+  'admin.collections.editor.saveButton': 'Save Collection',
+  'admin.collections.editor.savingButton': 'Saving...',
+
+  'admin.collections.feedback.saved': 'Collection and step order saved successfully.',
+  'admin.collections.feedback.deleted': 'Collection deleted successfully.',
+  'admin.collections.error.TITLE_REQUIRED': 'Collection title is required.',
+  'admin.collections.error.TITLE_TOO_LONG': 'Title cannot exceed 200 characters.',
+  'admin.collections.error.SUMMARY_REQUIRED': 'Summary is required when publishing.',
+  'admin.collections.error.SUMMARY_TOO_LONG': 'Summary cannot exceed 600 characters.',
+  'admin.collections.error.INVALID_KIND': 'Selected collection kind is invalid.',
+  'admin.collections.error.PUBLISH_REQUIRES_ITEM':
+    'Publishing requires at least one Published content item in the collection.',
+  'admin.collections.error.COLLECTION_NOT_FOUND': 'Collection was not found.',
+  'admin.collections.error.generic': 'Failed to save collection.',
+  'admin.collections.error.coverUploadFailed': 'Cover image upload failed.',
+
+  // Stage 32 Unit Tests
+  'tests.stage32.idbV22MigrationAndStageConfig.name':
+    'IndexedDB v22 migration (collections, collectionItems, collectionProgress) and Stage 32 config',
+  'tests.stage32.idbV22MigrationAndStageConfig.desc':
+    'Verifies the 3 new Stage 32 object stores, indexes, envConfig.stageNumber >= 32, and databaseVersion >= 22.',
+  'tests.stage32.adminRbacAndContentReuse.name':
+    'Admin content.manage RBAC, step ordering, and reusing one ContentItem across two collections',
+  'tests.stage32.adminRbacAndContentReuse.desc':
+    'Ensures Guest/Member get 404, unauthorized Staff gets 403 + WARN log, authorized Staff/SuperAdmin get 200, and one item is shared across two collections cleanly.',
+  'tests.stage32.childSafetyCollectionAndInnerItems.name':
+    'Child-safety hard filtering on non-child collections and non-child inner items',
+  'tests.stage32.childSafetyCollectionAndInnerItems.desc':
+    'Hides adult-only collections (and returns not_found on direct slug) and filters adult-only items inside universal collections for child age group while showing them for adult.',
+  'tests.stage32.progressTrackingAndContentBannerNav.name':
+    'User/guest progress tracking and prev/next navigation in content detail banner',
+  'tests.stage32.progressTrackingAndContentBannerNav.desc':
+    'Verifies toggleStepCompletedAsync progress percentages and getCollectionsContainingContentAsync prev/next step resolution.',
 };
+

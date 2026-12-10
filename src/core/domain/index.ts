@@ -12,3 +12,4 @@ export * from './layout';
 export * from './story';
 export * from './games';
 export * from './i18n';
+export * from './collections';

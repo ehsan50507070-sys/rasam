@@ -3996,6 +3996,181 @@ export const faResources = {
     'کنترل دسترسی portals.manage در نصب بازی‌های اختصاصی (۴۰۳+WARN و ۴۰۴ عضو/مهمان)',
   'tests.stage31.portalsManagePolicyForExclusiveInstall.desc':
     'همکار بدون مجوز portals.manage خطای ۴۰۳ با لاگ WARN و عضو یا مهمان خطای ۴۰۴ دریافت می‌کنند؛ سازگاری databaseVersion >= 21 بررسی می‌شود.',
+
+  // Stage 32: Collections, Courses & Thematic Dossiers
+  'meta.title.collections': 'مجموعه‌ها، دوره‌ها و پرونده‌های موضوعی',
+  'layout.nav.collections': 'مجموعه‌ها و پرونده‌ها',
+  'layout.footer.linkCollections': 'مجموعه‌ها و پرونده‌ها',
+  'admin.nav.collections': 'مجموعه‌ها و دوره‌ها',
+
+  'collections.kind.all': 'همه مجموعه‌ها',
+  'collections.kind.Dossier': 'پرونده موضوعی',
+  'collections.kind.Course': 'دوره و مسیر یادگیری',
+  'collections.kind.Series': 'مجموعه چندقسمتی',
+  'collections.status.1': 'پیش‌نویس',
+  'collections.status.2': 'منتشرشده',
+  'collections.status.3': 'بایگانی‌شده',
+
+  'collections.portal.title': 'مجموعه‌ها، دوره‌ها و پرونده‌های موضوعی',
+  'collections.portal.subtitle':
+    'مسیرهای یادگیری ساختارمند، پرونده‌های تحریریه و مجموعه‌های چندقسمتی گردآوری‌شده از محتواهای برگزیده معراج اندیشه.',
+  'collections.portal.searchLabel': 'جستجو در مجموعه‌ها',
+  'collections.portal.searchPlaceholder': 'عنوان پرونده، دوره یا کلیدواژه...',
+  'collections.portal.searchButton': 'جستجو',
+  'collections.portal.clearSearch': 'پاک کردن جستجو',
+  'collections.portal.loading': 'در حال بارگذاری مجموعه‌ها و پرونده‌ها...',
+  'collections.portal.emptyTitle': 'هنوز مجموعه‌ای متناسب با فیلتر فعلی منتشر نشده است.',
+  'collections.portal.emptyBody':
+    'فیلترها یا عبارت جستجو را تغییر دهید یا از بانک محتوا دیدن کنید.',
+  'collections.portal.stepsCount': '{count} گام',
+  'collections.portal.durationMinutes': '{minutes} دقیقه',
+  'collections.portal.allAges': 'همه رده‌های سنی',
+  'collections.portal.featuredLabel': 'برگزیده',
+  'collections.portal.progressSummary': '{completed} از {total} گام تکمیل شده',
+  'collections.portal.openAction': 'مشاهده مسیر',
+  'collections.portal.resultsCount': '{count} مجموعه',
+
+  'collections.detail.breadcrumbHome': 'صفحه اصلی',
+  'collections.detail.breadcrumbCollections': 'مجموعه‌ها و پرونده‌ها',
+  'collections.detail.loading': 'در حال بارگذاری سرفصل‌ها و گام‌های مجموعه...',
+  'collections.detail.backToPortal': 'بازگشت به فهرست مجموعه‌ها',
+  'collections.detail.progressLabel': '{completed} از {total} گام تکمیل شده',
+  'collections.detail.progressPercent': '{percent}٪',
+  'collections.detail.startCta': 'شروع مسیر',
+  'collections.detail.continueCta': 'ادامه از گام بعدی',
+  'collections.detail.reviewCta': 'مرور مجدد از ابتدا',
+  'collections.detail.curriculumTitle': 'فهرست گام‌ها و سرفصل‌ها',
+  'collections.detail.ungroupedSection': 'گام‌های این مجموعه',
+  'collections.detail.stepNumber': 'گام {number}',
+  'collections.detail.lastVisited': 'آخرین گام دیده‌شده',
+  'collections.detail.markCompleteAria': 'علامت‌گذاری گام به‌عنوان تکمیل‌شده',
+  'collections.detail.unmarkCompleteAria': 'لغو وضعیت تکمیل این گام',
+  'collections.detail.completedLabel': 'تکمیل شده',
+  'collections.detail.openStep': 'مشاهده محتوا',
+  'collections.detail.emptyStepsTitle':
+    'در حال حاضر محتوایی متناسب با رده‌ی سنی فعال در این مجموعه در دسترس نیست.',
+  'collections.detail.emptyStepsBody':
+    'می‌توانید به فهرست مجموعه‌ها بازگردید یا رده‌ی سنی نمایش را تغییر دهید.',
+
+  'collections.banner.partOf': 'بخشی از',
+  'collections.banner.stepPosition': 'بخش {current} از {total}',
+  'collections.banner.markStep': 'تکمیل این گام',
+  'collections.banner.stepCompleted': 'تکمیل شده',
+  'collections.banner.completeAndNext': 'تکمیل و گام بعدی',
+  'collections.banner.prevStep': 'گام قبلی',
+  'collections.banner.nextStep': 'گام بعدی',
+  'collections.banner.viewCollection': 'فهرست مجموعه',
+  'collections.banner.switchCollection': 'سایر مجموعه‌ها ({count})',
+
+  'admin.collections.title': 'مدیریت مجموعه‌ها، دوره‌ها و پرونده‌های موضوعی',
+  'admin.collections.subtitle':
+    'ساخت و سازماندهی پرونده‌های تحریریه، دوره‌های آموزشی و مجموعه‌های چندقسمتی با استفاده مجدد از محتواهای موجود بدون تکثیر فایل.',
+  'admin.collections.newButton': 'ایجاد مجموعه جدید',
+  'admin.collections.filter.searchLabel': 'جستجو در عنوان یا اسلاگ',
+  'admin.collections.filter.searchPlaceholder': 'عنوان، خلاصه یا اسلاگ مجموعه...',
+  'admin.collections.filter.statusAll': 'همه وضعیت‌ها',
+  'admin.collections.filter.kindAll': 'همه انواع',
+  'admin.collections.loading': 'در حال بارگذاری فهرست مجموعه‌ها...',
+  'admin.collections.emptyTitle': 'هنوز هیچ مجموعه‌ای ثبت نشده است.',
+  'admin.collections.emptyBody':
+    'با کلیک بر «ایجاد مجموعه جدید»، نخستین پرونده موضوعی یا دوره یادگیری خود را بسازید.',
+  'admin.collections.col.title': 'عنوان و اسلاگ',
+  'admin.collections.col.kind': 'نوع مجموعه',
+  'admin.collections.col.status': 'وضعیت',
+  'admin.collections.col.steps': 'گام‌ها',
+  'admin.collections.col.updatedAt': 'آخرین بروزرسانی',
+  'admin.collections.col.actions': 'عملیات',
+  'admin.collections.stepsSummary': '{published} منتشرشده / {total} گام',
+  'admin.collections.editButton': 'ویرایش و چیدمان گام‌ها',
+  'admin.collections.deleteButton': 'حذف',
+  'admin.collections.viewPublicButton': 'مشاهده عمومی',
+  'admin.collections.confirmDeleteTitle': 'حذف مجموعه',
+  'admin.collections.confirmDeleteBody':
+    'آیا از حذف «{title}» اطمینان دارید؟ فهرست گام‌ها و سوابق پیشرفت این مجموعه حذف می‌شود اما خود محتواهای اصلی دست‌نخورده باقی می‌مانند.',
+  'admin.collections.confirmDeleteAction': 'بله، حذف شود',
+  'admin.collections.cancelButton': 'انصراف',
+
+  'admin.collections.editor.createTitle': 'ایجاد مجموعه جدید',
+  'admin.collections.editor.editTitle': 'ویرایش مجموعه و سرفصل‌ها',
+  'admin.collections.editor.metadataSection': 'مشخصات پایه و تنظیمات انتشار',
+  'admin.collections.editor.titleLabel': 'عنوان مجموعه',
+  'admin.collections.editor.titlePlaceholder': 'مثلاً: پرونده سواد رسانه‌ای برای نوجوانان',
+  'admin.collections.editor.slugLabel': 'نشانی (Slug)',
+  'admin.collections.editor.slugPlaceholder': 'در صورت خالی بودن از عنوان ساخته می‌شود',
+  'admin.collections.editor.slugHint': 'یکتا؛ حداکثر ۲۲۰ نویسه.',
+  'admin.collections.editor.kindLabel': 'نوع مجموعه',
+  'admin.collections.editor.statusLabel': 'وضعیت انتشار',
+  'admin.collections.editor.summaryLabel': 'خلاصه معرفی',
+  'admin.collections.editor.summaryPlaceholder':
+    'توضیح کوتاه و روشن درباره هدف این دوره یا پرونده (حداکثر ۶۰۰ نویسه)...',
+  'admin.collections.editor.introLabel': 'مقدمه تحریریه (اختیاری، HTML مجاز پاک‌سازی‌شده)',
+  'admin.collections.editor.introPlaceholder':
+    '<p>توضیح کامل‌تر، پیش‌نیازها یا راهنمای مطالعه این مجموعه...</p>',
+  'admin.collections.editor.introHint':
+    'تگ‌های ناامن به‌صورت خودکار پاک‌سازی می‌شوند.',
+  'admin.collections.editor.coverLabel': 'تصویر کاور (اختیاری)',
+  'admin.collections.editor.coverUploadButton': 'بارگذاری تصویر کاور',
+  'admin.collections.editor.coverUploading': 'در حال بارگذاری تصویر...',
+  'admin.collections.editor.coverRemoveButton': 'حذف کاور',
+  'admin.collections.editor.ageGroupsLabel': 'رده‌های سنی مجاز',
+  'admin.collections.editor.ageGroupsHint':
+    'اگر هیچ رده‌ای انتخاب نشود، مجموعه برای همه رده‌های سنی (عمومی) محسوب می‌شود.',
+  'admin.collections.editor.featuredLabel': 'نمایش به‌عنوان مجموعه برگزیده',
+
+  'admin.collections.editor.stepsSection': 'گام‌ساز و چیدمان محتواها ({count})',
+  'admin.collections.editor.stepsHint':
+    'محتواهای موجود در بانک محتوا را جستجو کرده و به ترتیب دلخواه اضافه کنید. برای انتشار، وجود دست‌کم یک محتوای منتشرشده الزامی است.',
+  'admin.collections.editor.searchContentLabel': 'افزودن محتوا از بانک محتوا',
+  'admin.collections.editor.searchContentPlaceholder':
+    'جستجو با عنوان یا اسلاگ محتوا...',
+  'admin.collections.editor.addStepButton': 'افزودن به گام‌ها',
+  'admin.collections.editor.alreadyAdded': 'اضافه‌شده',
+  'admin.collections.editor.noContentMatches': 'محتوایی با این عبارت یافت نشد.',
+  'admin.collections.editor.emptySteps':
+    'هنوز گامی اضافه نشده است. از کادر جستجوی بالا محتواهای دلخواه را به این مجموعه بیفزایید.',
+  'admin.collections.editor.sectionTitlePlaceholder':
+    'عنوان فصل یا بخش (اختیاری، مثلاً: فصل اول: مبانی)',
+  'admin.collections.editor.stepNotePlaceholder':
+    'یادداشت کوتاه تحریریه برای این گام (اختیاری، حداکثر ۳۰۰ نویسه)',
+  'admin.collections.editor.moveUp': 'انتقال به بالا',
+  'admin.collections.editor.moveDown': 'انتقال به پایین',
+  'admin.collections.editor.removeStep': 'حذف گام',
+  'admin.collections.editor.saveButton': 'ذخیره مجموعه',
+  'admin.collections.editor.savingButton': 'در حال ذخیره...',
+
+  'admin.collections.feedback.saved': 'مجموعه و چیدمان گام‌ها با موفقیت ذخیره شد.',
+  'admin.collections.feedback.deleted': 'مجموعه با موفقیت حذف شد.',
+  'admin.collections.error.TITLE_REQUIRED': 'وارد کردن عنوان مجموعه الزامی است.',
+  'admin.collections.error.TITLE_TOO_LONG': 'عنوان مجموعه نباید بیشتر از ۲۰۰ نویسه باشد.',
+  'admin.collections.error.SUMMARY_REQUIRED':
+    'برای انتشار مجموعه، وارد کردن خلاصه معرفی الزامی است.',
+  'admin.collections.error.SUMMARY_TOO_LONG':
+    'خلاصه معرفی نباید بیشتر از ۶۰۰ نویسه باشد.',
+  'admin.collections.error.INVALID_KIND': 'نوع مجموعه معتبر نیست.',
+  'admin.collections.error.PUBLISH_REQUIRES_ITEM':
+    'برای انتشار مجموعه، باید دست‌کم یک محتوای منتشرشده (Published) در گام‌ها وجود داشته باشد.',
+  'admin.collections.error.COLLECTION_NOT_FOUND': 'مجموعه مورد نظر یافت نشد.',
+  'admin.collections.error.generic': 'ذخیره مجموعه با خطا مواجه شد.',
+  'admin.collections.error.coverUploadFailed': 'بارگذاری تصویر کاور ناموفق بود.',
+
+  // Stage 32 Unit Tests
+  'tests.stage32.idbV22MigrationAndStageConfig.name':
+    'مهاجرت IndexedDB نسخه ۲۲ (collections، collectionItems، collectionProgress) و تنظیمات مرحله ۳۲',
+  'tests.stage32.idbV22MigrationAndStageConfig.desc':
+    'بررسی ایجاد سه ObjectStore جدید مرحله ۳۲ با ایندکس‌های استاندارد و تطابق envConfig.stageNumber >= 32 و databaseVersion >= 22.',
+  'tests.stage32.adminRbacAndContentReuse.name':
+    'کنترل دسترسی content.manage، ترتیب‌دهی گام‌ها و استفاده مجدد از یک محتوا در دو مجموعه',
+  'tests.stage32.adminRbacAndContentReuse.desc':
+    'مهمان/عضو ۴۰۴، همکار بدون content.manage خطای ۴۰۳+WARN و همکار مجاز/مدیرکل ۲۰۰ می‌گیرند؛ یک ContentItem در دو مجموعه بدون تکثیر فایل ثبت و مرتب‌سازی می‌شود.',
+  'tests.stage32.childSafetyCollectionAndInnerItems.name':
+    'فیلتر سخت ایمنی کودک برای مجموعه‌های غیرکودک و آیتم‌های غیرکودک درون مجموعه عمومی',
+  'tests.stage32.childSafetyCollectionAndInnerItems.desc':
+    'در رده‌ی کودک، مجموعه ویژه‌ی بزرگسال در فهرست و مسیر مستقیم با not_found مسدود و آیتم بزرگسال داخل مجموعه عمومی پنهان می‌شود، در حالی که برای بزرگسال نمایش داده می‌شوند.',
+  'tests.stage32.progressTrackingAndContentBannerNav.name':
+    'ثبت پیشرفت کاربر و مهمان (toggleStepCompletedAsync) و ناوبری گام قبلی/بعدی در صفحه محتوا',
+  'tests.stage32.progressTrackingAndContentBannerNav.desc':
+    'تکمیل و لغو تکمیل گام برای کاربر و مهمان درصد پیشرفت و nextRecommendedContentId را محاسبه کرده و getCollectionsContainingContentAsync گام قبلی و بعدی را دقیق برمی‌گرداند.',
 } as const;
 
 export type ResourceKey = keyof typeof faResources;
+

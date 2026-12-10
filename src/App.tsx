@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { envConfig } from './infrastructure/config/envConfig';
 import { AuthProvider } from './web/auth/AuthContext';
 import { AgeGateModal } from './web/components/AgeGateModal';
@@ -31,6 +31,10 @@ ThemeManager.initialize();
 appContainer.recordStartupLogOnce();
 void appContainer.ensureInitializedAtStartup();
 
+const LazyCollectionsPortalPage = lazy(
+  () => import('./web/pages/CollectionsPortalPage'),
+);
+
 const routes: HashRouteConfig[] = [
   {
     path: '/',
@@ -39,6 +43,14 @@ const routes: HashRouteConfig[] = [
   {
     path: '/content',
     render: (currentRoute) => <ContentBankPage currentRoute={currentRoute} />,
+  },
+  {
+    path: '/collections',
+    render: (currentRoute) => (
+      <Suspense fallback={<div className="min-h-[40vh]" />}>
+        <LazyCollectionsPortalPage currentRoute={currentRoute} />
+      </Suspense>
+    ),
   },
   {
     path: '/films',

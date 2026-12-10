@@ -97,6 +97,8 @@ export function MainLayout({
   const normalizedPath = currentRoute.split('?')[0].replace(/^#/, '') || '/';
   const isContentBankActive =
     normalizedPath === '/content' || normalizedPath.startsWith('/content/');
+  const isCollectionsActive =
+    normalizedPath === '/collections' || normalizedPath.startsWith('/collections/');
   const isFilmsActive =
     normalizedPath === '/films' || normalizedPath.startsWith('/films/');
   const isBooksActive =
@@ -483,6 +485,17 @@ export function MainLayout({
                   {t('layout.nav.contentBank')}
                 </a>
 
+                <a
+                  href="#/collections"
+                  className={`whitespace-nowrap shrink-0 py-1 hover:underline underline-offset-4 transition-colors ${
+                    isCollectionsActive
+                      ? 'font-bold text-[var(--color-text)] underline'
+                      : 'text-[var(--color-muted)] hover:text-[var(--color-text)]'
+                  }`}
+                >
+                  {t('layout.nav.collections')}
+                </a>
+
                 {isFilmsEnabled && (
                   <a
                     href="#/films"
@@ -601,6 +614,17 @@ export function MainLayout({
                     }`}
                   >
                     {t('layout.nav.contentBank')}
+                  </a>
+                  <a
+                    href="#/collections"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={`py-1 whitespace-nowrap ${
+                      isCollectionsActive
+                        ? 'font-bold text-[var(--color-text)] underline underline-offset-4'
+                        : 'text-[var(--color-muted)]'
+                    }`}
+                  >
+                    {t('layout.nav.collections')}
                   </a>
                   {isFilmsEnabled && (
                     <a
@@ -812,6 +836,11 @@ export function MainLayout({
                 <li>
                   <a href="#/content" className="hover:text-[var(--color-text)] hover:underline underline-offset-4">
                     {t('layout.footer.linkContentBank')}
+                  </a>
+                </li>
+                <li>
+                  <a href="#/collections" className="hover:text-[var(--color-text)] hover:underline underline-offset-4">
+                    {t('layout.footer.linkCollections')}
                   </a>
                 </li>
                 {isFilmsEnabled && (

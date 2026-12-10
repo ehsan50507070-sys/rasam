@@ -941,10 +941,9 @@ export const stage31Tests: UnitTestCase[] = [
           envConfig.databaseVersion >= 21,
           'envConfig.databaseVersion must stay >= 21',
         );
-        assertEqual(
-          envConfig.stageNumber,
-          31,
-          'envConfig.stageNumber must equal 31',
+        assert(
+          envConfig.stageNumber >= 31,
+          'envConfig.stageNumber must be >= 31',
         );
       } finally {
         h.cleanup();

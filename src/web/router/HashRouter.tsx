@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { canAccessAdminRoute } from '../../core/services/navigationGuardService';
 import { AdminForbiddenPage } from '../admin/AdminForbiddenPage';
 import { AdminHomePage } from '../admin/AdminHomePage';
@@ -33,6 +33,13 @@ import { ChangePasswordPage } from '../pages/account/ChangePasswordPage';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { appContainer } from '../services/appContainer';
 import { ThemeManager } from '../theme/ThemeManager';
+
+const LazyCollectionDetailPage = lazy(
+  () => import('../pages/CollectionDetailPage'),
+);
+const LazyAdminCollectionsPage = lazy(
+  () => import('../admin/pages/AdminCollectionsPage'),
+);
 
 export interface HashRouteConfig {
   path: string;
@@ -268,6 +275,28 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
     );
   }
 
+  // Public Collection Detail Route (#/collections/:slug)
+  if (normalizedRouteLower.startsWith('/collections/')) {
+    const rawSlug = routeState.path.slice('/collections/'.length);
+    let decodedSlug = rawSlug;
+    try {
+      decodedSlug = decodeURIComponent(rawSlug);
+    } catch {
+      decodedSlug = rawSlug;
+    }
+    if (!decodedSlug.trim()) {
+      return <NotFoundPage currentRoute={routeState.fullHash} />;
+    }
+    return (
+      <Suspense fallback={<div className="min-h-[40vh]" />}>
+        <LazyCollectionDetailPage
+          currentRoute={routeState.fullHash}
+          slug={decodedSlug}
+        />
+      </Suspense>
+    );
+  }
+
   // Public Film Detail Route (#/films/:slug)
   if (normalizedRouteLower.startsWith('/films/')) {
     const rawSlug = routeState.path.slice('/films/'.length);
@@ -418,6 +447,12 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
         }
         return <AdminContentListPage currentRoute={routeState.fullHash} />;
       }
+      case 'collections':
+        return (
+          <Suspense fallback={<div className="min-h-[40vh]" />}>
+            <LazyAdminCollectionsPage currentRoute={routeState.fullHash} />
+          </Suspense>
+        );
       case 'storage-test':
         return <AdminStorageTestPage currentRoute={routeState.fullHash} />;
       default:

@@ -9,6 +9,7 @@ import {
   Home,
   Inbox,
   KeyRound,
+  Layers,
   LayoutTemplate,
   LogOut,
   Menu,
@@ -41,6 +42,8 @@ function renderNavIcon(id: string) {
       return <BarChart3 className={iconClass} aria-hidden="true" />;
     case 'content':
       return <FileText className={iconClass} aria-hidden="true" />;
+    case 'collections':
+      return <Layers className={iconClass} aria-hidden="true" />;
     case 'taxonomy':
       return <FolderTree className={iconClass} aria-hidden="true" />;
     case 'requests':

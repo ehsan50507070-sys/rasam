@@ -20,6 +20,7 @@ import { ContentFileKind, FileStorageType, type ContentFile } from '../../core/d
 import type { BookInfo } from '../../core/domain/portals';
 import type { ContentDetailData } from '../../core/services/contentDetailService';
 import { useAuth } from '../auth/AuthContext';
+import { ContentCollectionBanner } from '../components/ContentCollectionBanner';
 import { ContentCommentsSection } from '../components/ContentCommentsSection';
 import { StoryGeneratorModal } from '../components/StoryGeneratorModal';
 import { AudioPlayerBox } from '../components/players/AudioPlayerBox';
@@ -892,6 +893,9 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
           items={breadcrumbItems}
           ariaLabel={t('catalog.breadcrumb.ariaLabel')}
         />
+
+        {/* Contextual Collection / Course Navigation Banner */}
+        <ContentCollectionBanner contentId={item.id} />
 
         {/* Hero Header Card */}
         <header className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-8 space-y-4">
