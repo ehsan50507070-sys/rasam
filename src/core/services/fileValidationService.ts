@@ -40,6 +40,10 @@ const ALLOWED_EXTENSION_SPECS: Readonly<Record<string, ExtensionSpec>> = {
     mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   },
   zip: { category: 'archive', mimeType: 'application/zip' },
+  vtt: { category: 'subtitle', mimeType: 'text/vtt' },
+  srt: { category: 'subtitle', mimeType: 'application/x-subrip' },
+  m3u8: { category: 'stream', mimeType: 'application/vnd.apple.mpegurl' },
+  mpd: { category: 'stream', mimeType: 'application/dash+xml' },
 };
 
 export const ALLOWED_FILE_EXTENSIONS: readonly string[] = Object.keys(ALLOWED_EXTENSION_SPECS);
@@ -188,6 +192,65 @@ export function matchesExtensionMagicBytes(extension: string, bytes: Uint8Array)
     case 'doc':
     case 'ppt':
       return startsWithBytes(bytes, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+    case 'vtt':
+    case 'srt': {
+      // Reject binary NUL bytes in text-based subtitle formats
+      for (let i = 0; i < bytes.length; i += 1) {
+        if (bytes[i] === 0x00) {
+          return false;
+        }
+      }
+      const decoded = new TextDecoder('utf-8', { fatal: false })
+        .decode(bytes)
+        .replace(/^\uFEFF/, '');
+      if (/<script\b|<svg\b|<iframe\b|javascript:/i.test(decoded)) {
+        return false;
+      }
+      if (ext === 'vtt') {
+        const trimmed = decoded.trimStart();
+        if (!trimmed.startsWith('WEBVTT')) {
+          return false;
+        }
+        return (
+          trimmed.length === 6 ||
+          /[\s\t\r\n\-:]/.test(trimmed.charAt(6))
+        );
+      }
+      // srt: must contain at least one valid SRT timestamp range
+      return /\d{1,2}:\d{2}:\d{2}[,.]\d{3}\s*-->\s*\d{1,2}:\d{2}:\d{2}[,.]\d{3}/.test(
+        decoded,
+      );
+    }
+    case 'm3u8':
+    case 'mpd': {
+      // Reject binary NUL bytes in text/XML manifest formats
+      for (let i = 0; i < bytes.length; i += 1) {
+        if (bytes[i] === 0x00) {
+          return false;
+        }
+      }
+      const decoded = new TextDecoder('utf-8', { fatal: false })
+        .decode(bytes)
+        .replace(/^\uFEFF/, '');
+      if (/<script\b|<svg\b|<iframe\b|javascript:/i.test(decoded)) {
+        return false;
+      }
+      if (ext === 'm3u8') {
+        const trimmed = decoded.trimStart();
+        if (!trimmed.startsWith('#EXTM3U')) {
+          return false;
+        }
+        return (
+          trimmed.length === 7 ||
+          /[\s\r\n]/.test(trimmed.charAt(7))
+        );
+      }
+      // mpd: reject XML external entity / DOCTYPE declarations (XXE protection) and verify <MPD> root
+      if (/<!\s*entity\b|<!\s*doctype\b/i.test(decoded)) {
+        return false;
+      }
+      return /<mpd\b/i.test(decoded);
+    }
     default:
       return false;
   }

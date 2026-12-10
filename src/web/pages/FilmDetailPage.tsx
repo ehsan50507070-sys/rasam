@@ -17,14 +17,36 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ContentFileKind, FileStorageType, type ContentFile } from '../../core/domain/content';
+import {
+  CONTENT_LANGUAGE_LABELS,
+  ContentFileKind,
+  FileStorageType,
+  type AdaptiveStreamProtocol,
+  type ContentFile,
+} from '../../core/domain/content';
 import type { FilmKind, PublicFilmDetailData } from '../../core/domain/portals';
+import {
+  detectStreamProtocol,
+  parseQualityHeight,
+  resolveVideoPlaybackSources,
+} from '../../core/services/adaptiveStreamService';
+import type { PublicContentTranslationItem } from '../../core/services/contentTranslationService';
+import { validateExternalUrl } from '../../core/services/externalLinkService';
+import {
+  normalizeContentLanguageCode,
+  prepareSubtitleVttBlob,
+} from '../../core/services/subtitleService';
 import { useAuth } from '../auth/AuthContext';
 import { ContentCommentsSection } from '../components/ContentCommentsSection';
+import { ContentTranslationsBar } from '../components/ContentTranslationsBar';
 import { StoryGeneratorModal } from '../components/StoryGeneratorModal';
 import { DocumentAttachmentCard } from '../components/players/DocumentAttachmentCard';
 import { SanitizedArticleBody } from '../components/players/SanitizedArticleBody';
-import { VideoPlayerBox } from '../components/players/VideoPlayerBox';
+import {
+  VideoPlayerBox,
+  type VideoQualityRendition,
+  type VideoSubtitleTrack,
+} from '../components/players/VideoPlayerBox';
 import { Breadcrumb, Button, ContentCard, type BreadcrumbItem } from '../components/ui';
 import { useAge } from '../context/AgeContext';
 import { usePageMeta } from '../hooks/usePageMeta';
@@ -75,6 +97,15 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
   });
 
   const [mainMedia, setMainMedia] = useState<LoadedVideoAsset | null>(null);
+  const [streamSource, setStreamSource] = useState<{
+    url: string;
+    protocol: AdaptiveStreamProtocol;
+  } | null>(null);
+  const [qualityRenditions, setQualityRenditions] = useState<VideoQualityRendition[]>([]);
+  const [subtitleTracks, setSubtitleTracks] = useState<VideoSubtitleTrack[]>([]);
+  const [siblingTranslations, setSiblingTranslations] = useState<PublicContentTranslationItem[]>(
+    [],
+  );
   const [isLoadingMedia, setIsLoadingMedia] = useState(false);
   const [relatedThumbUrls, setRelatedThumbUrls] = useState<Record<number, string>>({});
 
@@ -190,16 +221,30 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
     };
   }, [slug, effectiveAgeGroup, isAgeReady, isAuthReady, isFilmsEnabled, currentUser?.id, currentUser?.ageGroupId]);
 
+  const videoSources = useMemo(
+    () => resolveVideoPlaybackSources(detail?.files ?? []),
+    [detail],
+  );
+
+  const streamManifestFile = videoSources.streamManifestFile;
+  const progressiveRenditions = videoSources.progressiveRenditions;
+  const subtitleFiles = videoSources.subtitleFiles;
+
   const primaryFile = useMemo<ContentFile | null>(() => {
     if (!detail || detail.files.length === 0) {
       return null;
     }
     return (
-      detail.files.find((f) => f.kind === ContentFileKind.Main) ??
-      detail.files.find((f) => f.kind !== ContentFileKind.Preview) ??
-      detail.files[0]
+      progressiveRenditions[0] ??
+      detail.files.find(
+        (f) =>
+          f.kind !== ContentFileKind.Preview &&
+          f.kind !== ContentFileKind.Subtitle &&
+          f.kind !== ContentFileKind.StreamManifest,
+      ) ??
+      null
     );
-  }, [detail]);
+  }, [detail, progressiveRenditions]);
 
   const attachmentFiles = useMemo<ContentFile[]>(() => {
     if (!detail) return [];
@@ -257,6 +302,241 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
       }
     };
   }, [detailItemId, primaryFile?.id, primaryFile?.storageType, primaryFile?.storageKey]);
+
+  const adaptiveMediaSignature = useMemo(() => {
+    const manifestSig = streamManifestFile
+      ? `${streamManifestFile.id}:${streamManifestFile.storageType}:${streamManifestFile.storageKey ?? ''}:${streamManifestFile.externalUrl ?? ''}:${streamManifestFile.streamProtocol ?? ''}`
+      : 'none';
+    const renditionsSig = progressiveRenditions
+      .map(
+        (f) =>
+          `${f.id}:${f.storageType}:${f.storageKey ?? ''}:${f.externalUrl ?? ''}:${f.qualityLabel ?? ''}:${f.bandwidthKbps ?? ''}`,
+      )
+      .join('|');
+    return `${manifestSig}||${renditionsSig}`;
+  }, [streamManifestFile, progressiveRenditions]);
+
+  // Resolve adaptive stream manifest & multi-quality progressive film renditions (with Blob cleanup)
+  useEffect(() => {
+    if (!detailItemId) {
+      setStreamSource(null);
+      setQualityRenditions([]);
+      return;
+    }
+
+    let active = true;
+    const createdUrls: string[] = [];
+
+    const loadAdaptiveAndRenditions = async () => {
+      let nextStream: { url: string; protocol: AdaptiveStreamProtocol } | null = null;
+
+      if (streamManifestFile) {
+        const protocol =
+          streamManifestFile.streamProtocol ??
+          detectStreamProtocol(
+            streamManifestFile.externalUrl || streamManifestFile.originalFileName,
+            streamManifestFile.mimeType,
+          );
+
+        if (
+          streamManifestFile.storageType === FileStorageType.External &&
+          streamManifestFile.externalUrl
+        ) {
+          const check = validateExternalUrl(streamManifestFile.externalUrl);
+          if (check.isValid && check.normalizedUrl) {
+            nextStream = { url: check.normalizedUrl, protocol };
+          }
+        } else if (streamManifestFile.storageKey) {
+          const opened = await appContainer.filmPortalService.openPlaybackMediaAsync(
+            detailItemId,
+            streamManifestFile.storageKey,
+            activeAgeGroupRef.current,
+          );
+          if (active && opened) {
+            const copy = new Uint8Array(opened.bytes.byteLength);
+            copy.set(opened.bytes);
+            const blob = new Blob([copy.buffer], {
+              type:
+                opened.mimeType ||
+                (protocol === 'dash'
+                  ? 'application/dash+xml'
+                  : 'application/vnd.apple.mpegurl'),
+            });
+            const url = URL.createObjectURL(blob);
+            createdUrls.push(url);
+            nextStream = { url, protocol };
+          }
+        }
+      }
+
+      const nextRenditions: VideoQualityRendition[] = [];
+      if (progressiveRenditions.length >= 2) {
+        for (let i = 0; i < progressiveRenditions.length; i += 1) {
+          const file = progressiveRenditions[i];
+          const label = file.qualityLabel || `${progressiveRenditions.length - i}`;
+          const height = parseQualityHeight(file.qualityLabel);
+
+          if (file.storageType === FileStorageType.External && file.externalUrl) {
+            const check = validateExternalUrl(file.externalUrl);
+            if (check.isValid && check.normalizedUrl) {
+              nextRenditions.push({
+                id: file.id,
+                label,
+                height,
+                bandwidthKbps: file.bandwidthKbps ?? null,
+                src: check.normalizedUrl,
+              });
+            }
+          } else if (file.storageKey) {
+            const opened = await appContainer.filmPortalService.openPlaybackMediaAsync(
+              detailItemId,
+              file.storageKey,
+              activeAgeGroupRef.current,
+            );
+            if (active && opened) {
+              const copy = new Uint8Array(opened.bytes.byteLength);
+              copy.set(opened.bytes);
+              const blob = new Blob([copy.buffer], { type: opened.mimeType });
+              const url = URL.createObjectURL(blob);
+              createdUrls.push(url);
+              nextRenditions.push({
+                id: file.id,
+                label,
+                height,
+                bandwidthKbps: file.bandwidthKbps ?? null,
+                src: url,
+              });
+            }
+          }
+        }
+      }
+
+      if (active) {
+        setStreamSource(nextStream);
+        setQualityRenditions(nextRenditions);
+      }
+    };
+
+    void loadAdaptiveAndRenditions();
+
+    return () => {
+      active = false;
+      for (const url of createdUrls) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [detailItemId, adaptiveMediaSignature]);
+
+  const subtitleSignature = useMemo(
+    () =>
+      subtitleFiles
+        .map(
+          (f) =>
+            `${f.id}:${f.storageType}:${f.storageKey ?? ''}:${f.externalUrl ?? ''}:${f.subtitleLang ?? ''}:${f.subtitleLabel ?? ''}:${f.isDefaultTrack ? '1' : '0'}`,
+        )
+        .join('|'),
+    [subtitleFiles],
+  );
+
+  // Load local/S3 subtitle blobs, convert SRT->VTT safely, and revoke object URLs on unmount
+  useEffect(() => {
+    if (!detailItemId || subtitleFiles.length === 0) {
+      setSubtitleTracks([]);
+      return;
+    }
+
+    let active = true;
+    const createdUrls: string[] = [];
+
+    const loadSubtitles = async () => {
+      const resolvedTracks: VideoSubtitleTrack[] = [];
+      for (const subFile of subtitleFiles) {
+        const lang = normalizeContentLanguageCode(subFile.subtitleLang);
+        const label =
+          (subFile.subtitleLabel ?? '').trim() || CONTENT_LANGUAGE_LABELS[lang];
+
+        if (subFile.storageType === FileStorageType.External && subFile.externalUrl) {
+          const check = validateExternalUrl(subFile.externalUrl);
+          if (check.isValid && check.normalizedUrl) {
+            resolvedTracks.push({
+              id: subFile.id,
+              lang,
+              label,
+              src: check.normalizedUrl,
+              isDefault: Boolean(subFile.isDefaultTrack),
+            });
+          }
+          continue;
+        }
+
+        if (subFile.storageKey) {
+          const opened = await appContainer.filmPortalService.openPlaybackMediaAsync(
+            detailItemId,
+            subFile.storageKey,
+            activeAgeGroupRef.current,
+          );
+          if (!active || !opened) {
+            continue;
+          }
+          const prepared = prepareSubtitleVttBlob(
+            opened.bytes,
+            subFile.originalFileName,
+            opened.mimeType,
+          );
+          const blob = new Blob([prepared.vttText], {
+            type: 'text/vtt;charset=utf-8',
+          });
+          const url = URL.createObjectURL(blob);
+          createdUrls.push(url);
+          resolvedTracks.push({
+            id: subFile.id,
+            lang,
+            label,
+            src: url,
+            isDefault: Boolean(subFile.isDefaultTrack),
+          });
+        }
+      }
+
+      if (active) {
+        setSubtitleTracks(resolvedTracks);
+      }
+    };
+
+    void loadSubtitles();
+
+    return () => {
+      active = false;
+      for (const url of createdUrls) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [detailItemId, subtitleSignature]);
+
+  // Load age-filtered sibling translations for Other Languages switcher
+  useEffect(() => {
+    if (!detailItemId || !isAgeReady) {
+      setSiblingTranslations([]);
+      return;
+    }
+
+    let active = true;
+    const loadTranslations = async () => {
+      const items =
+        await appContainer.contentTranslationService.getPublicTranslationsForContentAsync(
+          detailItemId,
+          effectiveAgeGroup,
+        );
+      if (active) {
+        setSiblingTranslations(items);
+      }
+    };
+
+    void loadTranslations();
+    return () => {
+      active = false;
+    };
+  }, [detailItemId, effectiveAgeGroup, isAgeReady]);
 
   const relatedThumbSignature = useMemo(() => {
     if (!detail || detail.relatedFilms.length === 0) return '';
@@ -667,6 +947,8 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
             {item.summary}
           </p>
 
+          <ContentTranslationsBar translations={siblingTranslations} />
+
           {filmInfo.ageRatingNote && (
             <div className="rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-alt)] px-4 py-3 flex items-start gap-2.5 text-xs sm:text-sm">
               <ShieldAlert
@@ -800,9 +1082,13 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
             externalUrl={primaryFile?.externalUrl ?? null}
             embedUrl={embedUrl}
             title={item.title}
-            fileName={primaryFile?.originalFileName}
+            fileName={primaryFile?.originalFileName ?? streamManifestFile?.originalFileName}
             sizeBytes={primaryFile?.sizeBytes}
             isLoading={isLoadingMedia}
+            subtitleTracks={subtitleTracks}
+            streamUrl={streamSource?.url ?? null}
+            streamProtocol={streamSource?.protocol ?? null}
+            qualityRenditions={qualityRenditions}
           />
 
           {primaryFile &&

@@ -31,10 +31,15 @@ import {
 } from 'react';
 import {
   CONTENT_FORMATS,
+  CONTENT_LANGUAGE_CODES,
+  CONTENT_LANGUAGE_LABELS,
   ContentFileKind,
   ContentStatus,
   FileStorageType,
+  VIDEO_QUALITY_LABELS,
   type ContentFormat,
+  type ContentLanguageCode,
+  type VideoQualityLabel,
 } from '../../../core/domain/content';
 import {
   BOOK_AUTHOR_MAX_LENGTH,
@@ -63,11 +68,10 @@ import {
   type SaveContentFileInput,
   type SaveContentSourceInput,
 } from '../../../core/services/contentManagementService';
-import type { SupportedLanguage } from '../../../core/domain/i18n';
 import { validateExternalUrl } from '../../../core/services/externalLinkService';
 import { isSafeAnchorHref } from '../../../core/services/htmlSanitizer';
-import { normalizeSupportedLanguage } from '../../../core/services/localizationService';
 import { generateSlug } from '../../../core/services/slugService';
+import { normalizeContentLanguageCode } from '../../../core/services/subtitleService';
 import type { SmartImportSuggestions } from '../../../core/services/smartImportParser';
 import type { TopicTreeNode } from '../../../core/services/taxonomyService';
 import { useAuth } from '../../auth/AuthContext';
@@ -88,6 +92,9 @@ import { navigateToHash } from '../../router/HashRouter';
 import { appContainer } from '../../services/appContainer';
 import { smartImportDraftBridge } from '../../services/smartImportDraftBridge';
 import { AdminLayout } from '../AdminLayout';
+import { AdminAdaptiveStreamSection } from '../components/AdminAdaptiveStreamSection';
+import { AdminTranslationLinkerCard } from '../components/AdminTranslationLinkerCard';
+import { AdminVideoSubtitlesSection } from '../components/AdminVideoSubtitlesSection';
 
 interface AdminContentFormPageProps {
   currentRoute: string;
@@ -124,6 +131,10 @@ function getFileKindResourceKey(kind: ContentFileKind): ResourceKey {
       return 'content.fileKind.Preview';
     case ContentFileKind.Attachment:
       return 'content.fileKind.Attachment';
+    case ContentFileKind.Subtitle:
+      return 'content.fileKind.Subtitle';
+    case ContentFileKind.StreamManifest:
+      return 'content.fileKind.StreamManifest';
     case ContentFileKind.Main:
     default:
       return 'content.fileKind.Main';
@@ -218,7 +229,7 @@ export function AdminContentFormPage({ currentRoute, contentId }: AdminContentFo
   const [slugManuallyEdited, setSlugManuallyEdited] = useState(Boolean(contentId));
   const [summary, setSummary] = useState('');
   const [format, setFormat] = useState<ContentFormat>('Article');
-  const [languageCode, setLanguageCode] = useState<SupportedLanguage>('fa');
+  const [languageCode, setLanguageCode] = useState<ContentLanguageCode>('fa');
   const [readWatchMinutes, setReadWatchMinutes] = useState('');
   const [isFeatured, setIsFeatured] = useState(false);
   const [thumbnailKey, setThumbnailKey] = useState<string | null>(null);
@@ -355,7 +366,7 @@ export function AdminContentFormPage({ currentRoute, contentId }: AdminContentFo
         setSlugManuallyEdited(true);
         setSummary(agg.item.summary);
         setFormat(agg.item.format);
-        setLanguageCode(normalizeSupportedLanguage(agg.item.languageCode));
+        setLanguageCode(normalizeContentLanguageCode(agg.item.languageCode));
         setReadWatchMinutes(
           agg.item.readWatchMinutes !== null ? String(agg.item.readWatchMinutes) : '',
         );
@@ -383,6 +394,12 @@ export function AdminContentFormPage({ currentRoute, contentId }: AdminContentFo
             sizeBytes: f.sizeBytes,
             isDownloadable: f.isDownloadable,
             sortOrder: f.sortOrder,
+            subtitleLang: f.subtitleLang ?? null,
+            subtitleLabel: f.subtitleLabel ?? null,
+            isDefaultTrack: Boolean(f.isDefaultTrack),
+            qualityLabel: f.qualityLabel ?? null,
+            bandwidthKbps: f.bandwidthKbps ?? null,
+            streamProtocol: f.streamProtocol ?? null,
           })),
         );
         setTopicIds(agg.topicIds);
@@ -598,10 +615,11 @@ export function AdminContentFormPage({ currentRoute, contentId }: AdminContentFo
   );
 
   const languageOptions: SelectOption[] = useMemo(
-    () => [
-      { value: 'fa', label: t('admin.content.field.languageCode.fa') },
-      { value: 'en', label: t('admin.content.field.languageCode.en') },
-    ],
+    () =>
+      CONTENT_LANGUAGE_CODES.map((code) => ({
+        value: code,
+        label: `${CONTENT_LANGUAGE_LABELS[code]} (${code})`,
+      })),
     [],
   );
 
@@ -1471,7 +1489,7 @@ export function AdminContentFormPage({ currentRoute, contentId }: AdminContentFo
                     label={t('admin.content.field.languageCode')}
                     kind="select"
                     value={languageCode}
-                    onChange={(val) => setLanguageCode(normalizeSupportedLanguage(val))}
+                    onChange={(val) => setLanguageCode(normalizeContentLanguageCode(val))}
                     options={languageOptions}
                     hint={t('admin.content.field.languageCodeHint')}
                   />
@@ -1862,6 +1880,13 @@ export function AdminContentFormPage({ currentRoute, contentId }: AdminContentFo
               </section>
             )}
 
+            {activeTab === 'basic' && (
+              <AdminTranslationLinkerCard
+                contentId={editingId}
+                contentFormat={format}
+              />
+            )}
+
             {/* Tab 2: Files (Hybrid Local IFileStorage + External URL) */}
             {activeTab === 'files' && (
               <section className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-6">
@@ -1967,114 +1992,178 @@ export function AdminContentFormPage({ currentRoute, contentId }: AdminContentFo
                   </div>
                 </div>
 
-                {/* Attached Files List */}
+                {/* Attached Files List (non-subtitle files when Video/Film) */}
                 <div className="space-y-3">
-                  {files.length === 0 ? (
-                    <p className="text-xs sm:text-sm text-[var(--color-muted)] py-4 text-center border border-dashed border-[var(--color-border)] rounded-[var(--radius-control)]">
-                      {t('admin.content.files.empty')}
-                    </p>
-                  ) : (
-                    <ul className="divide-y divide-[var(--color-border)] border border-[var(--color-border)] rounded-[var(--radius-control)]">
-                      {files.map((file, idx) => {
-                        const isExternal = file.storageType === FileStorageType.External;
-                        const extValidation =
-                          isExternal && file.externalUrl
-                            ? validateExternalUrl(file.externalUrl)
-                            : null;
+                  {(() => {
+                    const isVideoOrFilm = format === 'Video' || format === 'Film';
+                    const displayedFiles = files
+                      .map((file, idx) => ({ file, idx }))
+                      .filter(
+                        ({ file }) =>
+                          !isVideoOrFilm ||
+                          (file.kind !== ContentFileKind.Subtitle &&
+                            file.kind !== ContentFileKind.StreamManifest),
+                      );
 
-                        return (
-                          <li
-                            key={`${file.storageKey ?? file.externalUrl ?? idx}-${idx}`}
-                            className="p-3.5 flex flex-wrap items-center justify-between gap-3"
-                          >
-                            <div className="min-w-0 space-y-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-semibold text-sm text-[var(--color-text)]">
-                                  {file.originalFileName}
-                                </span>
-                                <Tag label={t(getFileKindResourceKey(file.kind))} variant="neutral" />
-                                <Tag
-                                  label={
-                                    isExternal
-                                      ? t('content.storageType.External')
-                                      : t('content.storageType.Local')
-                                  }
-                                  variant={isExternal ? 'accent' : 'primary'}
-                                />
-                                {extValidation && (
+                    if (displayedFiles.length === 0) {
+                      return (
+                        <p className="text-xs sm:text-sm text-[var(--color-muted)] py-4 text-center border border-dashed border-[var(--color-border)] rounded-[var(--radius-control)]">
+                          {t('admin.content.files.empty')}
+                        </p>
+                      );
+                    }
+
+                    return (
+                      <ul className="divide-y divide-[var(--color-border)] border border-[var(--color-border)] rounded-[var(--radius-control)]">
+                        {displayedFiles.map(({ file, idx }) => {
+                          const isExternal = file.storageType === FileStorageType.External;
+                          const extValidation =
+                            isExternal && file.externalUrl
+                              ? validateExternalUrl(file.externalUrl)
+                              : null;
+
+                          return (
+                            <li
+                              key={`${file.storageKey ?? file.externalUrl ?? idx}-${idx}`}
+                              className="p-3.5 flex flex-wrap items-center justify-between gap-3"
+                            >
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-semibold text-sm text-[var(--color-text)]">
+                                    {file.originalFileName}
+                                  </span>
+                                  <Tag label={t(getFileKindResourceKey(file.kind))} variant="neutral" />
                                   <Tag
                                     label={
-                                      extValidation.isEmbedAllowed
-                                        ? t('admin.content.files.embedAllowedBadge')
-                                        : t('admin.content.files.externalLinkOnlyBadge')
+                                      isExternal
+                                        ? t('content.storageType.External')
+                                        : t('content.storageType.Local')
                                     }
-                                    variant={extValidation.isEmbedAllowed ? 'success' : 'neutral'}
+                                    variant={isExternal ? 'accent' : 'primary'}
                                   />
+                                  {extValidation && (
+                                    <Tag
+                                      label={
+                                        extValidation.isEmbedAllowed
+                                          ? t('admin.content.files.embedAllowedBadge')
+                                          : t('admin.content.files.externalLinkOnlyBadge')
+                                      }
+                                      variant={extValidation.isEmbedAllowed ? 'success' : 'neutral'}
+                                    />
+                                  )}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--color-muted)] tabular-nums-strict">
+                                  <span>{formatFileSize(file.sizeBytes)}</span>
+                                  {isExternal && file.externalUrl ? (
+                                    <span dir="ltr" className="font-mono truncate max-w-xs">
+                                      {file.externalUrl}
+                                    </span>
+                                  ) : file.storageKey ? (
+                                    <span dir="ltr" className="font-mono truncate max-w-xs">
+                                      {file.storageKey}
+                                    </span>
+                                  ) : null}
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-2">
+                                {isVideoOrFilm && file.kind === ContentFileKind.Main && (
+                                  <label className="inline-flex items-center gap-1.5 text-xs text-[var(--color-text)]">
+                                    <span className="text-[var(--color-muted)] whitespace-nowrap">
+                                      {t('admin.content.files.qualityLabel')}:
+                                    </span>
+                                    <select
+                                      aria-label={t('admin.content.files.qualityLabel')}
+                                      value={file.qualityLabel ?? ''}
+                                      onChange={(e) => {
+                                        const val = e.target.value as VideoQualityLabel | '';
+                                        setFiles((prev) =>
+                                          prev.map((item, fIdx) =>
+                                            fIdx === idx
+                                              ? {
+                                                  ...item,
+                                                  qualityLabel: val ? val : null,
+                                                }
+                                              : item,
+                                          ),
+                                        );
+                                      }}
+                                      className="min-h-[32px] px-2 py-1 text-xs rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)]"
+                                    >
+                                      <option value="">
+                                        {t('admin.content.files.qualityUnset')}
+                                      </option>
+                                      {VIDEO_QUALITY_LABELS.filter((q) => q !== 'auto').map((q) => (
+                                        <option key={q} value={q}>
+                                          {q}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </label>
                                 )}
+
+                                <label className="inline-flex items-center gap-1.5 text-xs text-[var(--color-text)] select-none">
+                                  <input
+                                    type="checkbox"
+                                    checked={isExternal ? false : file.isDownloadable}
+                                    disabled={isExternal}
+                                    onChange={(e) => toggleFileDownloadable(idx, e.target.checked)}
+                                    className="w-4 h-4 accent-[var(--color-primary)]"
+                                  />
+                                  <span>{t('admin.content.files.downloadableLabel')}</span>
+                                </label>
+
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  disabled={idx === 0}
+                                  aria-label={t('admin.content.files.moveUp')}
+                                  onClick={() => moveFile(idx, -1)}
+                                  startIcon={<ArrowUp className="w-3.5 h-3.5" />}
+                                >
+                                  {toPersianDigits(idx + 1)}
+                                </Button>
+
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  disabled={idx === files.length - 1}
+                                  aria-label={t('admin.content.files.moveDown')}
+                                  onClick={() => moveFile(idx, 1)}
+                                  startIcon={<ArrowDown className="w-3.5 h-3.5" />}
+                                >
+                                  {t('admin.content.files.sortLabel')}
+                                </Button>
+
+                                <Button
+                                  size="sm"
+                                  variant="danger"
+                                  onClick={() => removeFileAt(idx)}
+                                  startIcon={<Trash2 className="w-3.5 h-3.5" />}
+                                >
+                                  {t('admin.content.files.remove')}
+                                </Button>
                               </div>
-                              <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--color-muted)] tabular-nums-strict">
-                                <span>{formatFileSize(file.sizeBytes)}</span>
-                                {isExternal && file.externalUrl ? (
-                                  <span dir="ltr" className="font-mono truncate max-w-xs">
-                                    {file.externalUrl}
-                                  </span>
-                                ) : file.storageKey ? (
-                                  <span dir="ltr" className="font-mono truncate max-w-xs">
-                                    {file.storageKey}
-                                  </span>
-                                ) : null}
-                              </div>
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-2">
-                              <label className="inline-flex items-center gap-1.5 text-xs text-[var(--color-text)] select-none">
-                                <input
-                                  type="checkbox"
-                                  checked={isExternal ? false : file.isDownloadable}
-                                  disabled={isExternal}
-                                  onChange={(e) => toggleFileDownloadable(idx, e.target.checked)}
-                                  className="w-4 h-4 accent-[var(--color-primary)]"
-                                />
-                                <span>{t('admin.content.files.downloadableLabel')}</span>
-                              </label>
-
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                disabled={idx === 0}
-                                aria-label={t('admin.content.files.moveUp')}
-                                onClick={() => moveFile(idx, -1)}
-                                startIcon={<ArrowUp className="w-3.5 h-3.5" />}
-                              >
-                                {toPersianDigits(idx + 1)}
-                              </Button>
-
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                disabled={idx === files.length - 1}
-                                aria-label={t('admin.content.files.moveDown')}
-                                onClick={() => moveFile(idx, 1)}
-                                startIcon={<ArrowDown className="w-3.5 h-3.5" />}
-                              >
-                                {t('admin.content.files.sortLabel')}
-                              </Button>
-
-                              <Button
-                                size="sm"
-                                variant="danger"
-                                onClick={() => removeFileAt(idx)}
-                                startIcon={<Trash2 className="w-3.5 h-3.5" />}
-                              >
-                                {t('admin.content.files.remove')}
-                              </Button>
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    );
+                  })()}
                 </div>
+
+                {(format === 'Video' || format === 'Film') && (
+                  <>
+                    <AdminVideoSubtitlesSection
+                      files={files}
+                      onChangeFiles={setFiles}
+                    />
+                    <AdminAdaptiveStreamSection
+                      files={files}
+                      onChangeFiles={setFiles}
+                    />
+                  </>
+                )}
               </section>
             )}
 

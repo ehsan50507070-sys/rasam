@@ -17,3 +17,4 @@ export * from './dailyStatRepository';
 export * from './gameRepository';
 export * from './cultureStorage';
 export * from './collectionRepository';
+export * from './contentTranslationRepository';

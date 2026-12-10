@@ -16,19 +16,41 @@ import {
   Share2,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ContentFileKind, FileStorageType, type ContentFile } from '../../core/domain/content';
+import {
+  CONTENT_LANGUAGE_LABELS,
+  ContentFileKind,
+  FileStorageType,
+  type AdaptiveStreamProtocol,
+  type ContentFile,
+} from '../../core/domain/content';
 import type { BookInfo } from '../../core/domain/portals';
+import {
+  detectStreamProtocol,
+  parseQualityHeight,
+  resolveVideoPlaybackSources,
+} from '../../core/services/adaptiveStreamService';
 import type { ContentDetailData } from '../../core/services/contentDetailService';
+import type { PublicContentTranslationItem } from '../../core/services/contentTranslationService';
+import { validateExternalUrl } from '../../core/services/externalLinkService';
+import {
+  normalizeContentLanguageCode,
+  prepareSubtitleVttBlob,
+} from '../../core/services/subtitleService';
 import { useAuth } from '../auth/AuthContext';
 import { ContentCollectionBanner } from '../components/ContentCollectionBanner';
 import { ContentCommentsSection } from '../components/ContentCommentsSection';
+import { ContentTranslationsBar } from '../components/ContentTranslationsBar';
 import { StoryGeneratorModal } from '../components/StoryGeneratorModal';
 import { AudioPlayerBox } from '../components/players/AudioPlayerBox';
 import { DocumentAttachmentCard } from '../components/players/DocumentAttachmentCard';
 import { ImageZoomViewer } from '../components/players/ImageZoomViewer';
 import { PdfLocalViewer } from '../components/players/PdfLocalViewer';
 import { SanitizedArticleBody } from '../components/players/SanitizedArticleBody';
-import { VideoPlayerBox } from '../components/players/VideoPlayerBox';
+import {
+  VideoPlayerBox,
+  type VideoQualityRendition,
+  type VideoSubtitleTrack,
+} from '../components/players/VideoPlayerBox';
 import {
   Breadcrumb,
   Button,
@@ -91,6 +113,15 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
 
   const [mainMedia, setMainMedia] = useState<LoadedMediaAsset | null>(null);
   const [previewPdfMedia, setPreviewPdfMedia] = useState<LoadedMediaAsset | null>(null);
+  const [streamSource, setStreamSource] = useState<{
+    url: string;
+    protocol: AdaptiveStreamProtocol;
+  } | null>(null);
+  const [qualityRenditions, setQualityRenditions] = useState<VideoQualityRendition[]>([]);
+  const [subtitleTracks, setSubtitleTracks] = useState<VideoSubtitleTrack[]>([]);
+  const [siblingTranslations, setSiblingTranslations] = useState<PublicContentTranslationItem[]>(
+    [],
+  );
   const [isLoadingMedia, setIsLoadingMedia] = useState<boolean>(false);
   const [relatedThumbUrls, setRelatedThumbUrls] = useState<Record<number, string>>({});
 
@@ -221,16 +252,30 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
     };
   }, [slug, effectiveAgeGroup, isAgeReady, isAuthReady, isBooksEnabled, currentUser?.id]);
 
+  const videoSources = useMemo(
+    () => resolveVideoPlaybackSources(detail?.files ?? []),
+    [detail],
+  );
+
+  const streamManifestFile = videoSources.streamManifestFile;
+  const progressiveRenditions = videoSources.progressiveRenditions;
+  const subtitleFiles = videoSources.subtitleFiles;
+
   const primaryFile = useMemo<ContentFile | null>(() => {
     if (!detail || detail.files.length === 0) {
       return null;
     }
     return (
-      detail.files.find((f) => f.kind === ContentFileKind.Main) ??
-      detail.files.find((f) => f.kind !== ContentFileKind.Preview) ??
-      detail.files[0]
+      progressiveRenditions[0] ??
+      detail.files.find(
+        (f) =>
+          f.kind !== ContentFileKind.Preview &&
+          f.kind !== ContentFileKind.Subtitle &&
+          f.kind !== ContentFileKind.StreamManifest,
+      ) ??
+      null
     );
-  }, [detail]);
+  }, [detail, progressiveRenditions]);
 
   const previewPdfFile = useMemo<ContentFile | null>(() => {
     if (!detail) {
@@ -344,6 +389,242 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
     previewPdfFile?.storageType,
     previewPdfFile?.storageKey,
   ]);
+
+  const adaptiveMediaSignature = useMemo(() => {
+    const manifestSig = streamManifestFile
+      ? `${streamManifestFile.id}:${streamManifestFile.storageType}:${streamManifestFile.storageKey ?? ''}:${streamManifestFile.externalUrl ?? ''}:${streamManifestFile.streamProtocol ?? ''}`
+      : 'none';
+    const renditionsSig = progressiveRenditions
+      .map(
+        (f) =>
+          `${f.id}:${f.storageType}:${f.storageKey ?? ''}:${f.externalUrl ?? ''}:${f.qualityLabel ?? ''}:${f.bandwidthKbps ?? ''}`,
+      )
+      .join('|');
+    return `${manifestSig}||${renditionsSig}`;
+  }, [streamManifestFile, progressiveRenditions]);
+
+  // Resolve adaptive stream manifest & multi-quality progressive video renditions (with Blob cleanup)
+  const detailFormat = detail?.item.format ?? null;
+  useEffect(() => {
+    if (!detailItemId || (detailFormat !== 'Video' && detailFormat !== 'Film')) {
+      setStreamSource(null);
+      setQualityRenditions([]);
+      return;
+    }
+
+    let active = true;
+    const createdUrls: string[] = [];
+
+    const loadAdaptiveAndRenditions = async () => {
+      let nextStream: { url: string; protocol: AdaptiveStreamProtocol } | null = null;
+
+      if (streamManifestFile) {
+        const protocol =
+          streamManifestFile.streamProtocol ??
+          detectStreamProtocol(
+            streamManifestFile.externalUrl || streamManifestFile.originalFileName,
+            streamManifestFile.mimeType,
+          );
+
+        if (
+          streamManifestFile.storageType === FileStorageType.External &&
+          streamManifestFile.externalUrl
+        ) {
+          const check = validateExternalUrl(streamManifestFile.externalUrl);
+          if (check.isValid && check.normalizedUrl) {
+            nextStream = { url: check.normalizedUrl, protocol };
+          }
+        } else if (streamManifestFile.storageKey) {
+          const opened = await appContainer.contentDetailService.openPlaybackMediaAsync(
+            detailItemId,
+            streamManifestFile.storageKey,
+            activeAgeGroupRef.current,
+          );
+          if (active && opened) {
+            const copy = new Uint8Array(opened.bytes.byteLength);
+            copy.set(opened.bytes);
+            const blob = new Blob([copy.buffer], {
+              type:
+                opened.mimeType ||
+                (protocol === 'dash'
+                  ? 'application/dash+xml'
+                  : 'application/vnd.apple.mpegurl'),
+            });
+            const url = URL.createObjectURL(blob);
+            createdUrls.push(url);
+            nextStream = { url, protocol };
+          }
+        }
+      }
+
+      const nextRenditions: VideoQualityRendition[] = [];
+      if (progressiveRenditions.length >= 2) {
+        for (let i = 0; i < progressiveRenditions.length; i += 1) {
+          const file = progressiveRenditions[i];
+          const label = file.qualityLabel || `${progressiveRenditions.length - i}`;
+          const height = parseQualityHeight(file.qualityLabel);
+
+          if (file.storageType === FileStorageType.External && file.externalUrl) {
+            const check = validateExternalUrl(file.externalUrl);
+            if (check.isValid && check.normalizedUrl) {
+              nextRenditions.push({
+                id: file.id,
+                label,
+                height,
+                bandwidthKbps: file.bandwidthKbps ?? null,
+                src: check.normalizedUrl,
+              });
+            }
+          } else if (file.storageKey) {
+            const opened = await appContainer.contentDetailService.openPlaybackMediaAsync(
+              detailItemId,
+              file.storageKey,
+              activeAgeGroupRef.current,
+            );
+            if (active && opened) {
+              const copy = new Uint8Array(opened.bytes.byteLength);
+              copy.set(opened.bytes);
+              const blob = new Blob([copy.buffer], { type: opened.mimeType });
+              const url = URL.createObjectURL(blob);
+              createdUrls.push(url);
+              nextRenditions.push({
+                id: file.id,
+                label,
+                height,
+                bandwidthKbps: file.bandwidthKbps ?? null,
+                src: url,
+              });
+            }
+          }
+        }
+      }
+
+      if (active) {
+        setStreamSource(nextStream);
+        setQualityRenditions(nextRenditions);
+      }
+    };
+
+    void loadAdaptiveAndRenditions();
+
+    return () => {
+      active = false;
+      for (const url of createdUrls) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [detailItemId, detailFormat, adaptiveMediaSignature]);
+
+  const subtitleSignature = useMemo(
+    () =>
+      subtitleFiles
+        .map(
+          (f) =>
+            `${f.id}:${f.storageType}:${f.storageKey ?? ''}:${f.externalUrl ?? ''}:${f.subtitleLang ?? ''}:${f.subtitleLabel ?? ''}:${f.isDefaultTrack ? '1' : '0'}`,
+        )
+        .join('|'),
+    [subtitleFiles],
+  );
+
+  // Load local/S3 subtitle blobs, convert SRT->VTT safely, and revoke created object URLs on unmount
+  useEffect(() => {
+    if (!detailItemId || subtitleFiles.length === 0) {
+      setSubtitleTracks([]);
+      return;
+    }
+
+    let active = true;
+    const createdUrls: string[] = [];
+
+    const loadSubtitles = async () => {
+      const resolvedTracks: VideoSubtitleTrack[] = [];
+      for (const subFile of subtitleFiles) {
+        const lang = normalizeContentLanguageCode(subFile.subtitleLang);
+        const label =
+          (subFile.subtitleLabel ?? '').trim() || CONTENT_LANGUAGE_LABELS[lang];
+
+        if (subFile.storageType === FileStorageType.External && subFile.externalUrl) {
+          const check = validateExternalUrl(subFile.externalUrl);
+          if (check.isValid && check.normalizedUrl) {
+            resolvedTracks.push({
+              id: subFile.id,
+              lang,
+              label,
+              src: check.normalizedUrl,
+              isDefault: Boolean(subFile.isDefaultTrack),
+            });
+          }
+          continue;
+        }
+
+        if (subFile.storageKey) {
+          const opened = await appContainer.contentDetailService.openPlaybackMediaAsync(
+            detailItemId,
+            subFile.storageKey,
+            activeAgeGroupRef.current,
+          );
+          if (!active || !opened) {
+            continue;
+          }
+          const prepared = prepareSubtitleVttBlob(
+            opened.bytes,
+            subFile.originalFileName,
+            opened.mimeType,
+          );
+          const blob = new Blob([prepared.vttText], {
+            type: 'text/vtt;charset=utf-8',
+          });
+          const url = URL.createObjectURL(blob);
+          createdUrls.push(url);
+          resolvedTracks.push({
+            id: subFile.id,
+            lang,
+            label,
+            src: url,
+            isDefault: Boolean(subFile.isDefaultTrack),
+          });
+        }
+      }
+
+      if (active) {
+        setSubtitleTracks(resolvedTracks);
+      }
+    };
+
+    void loadSubtitles();
+
+    return () => {
+      active = false;
+      for (const url of createdUrls) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [detailItemId, subtitleSignature]);
+
+  // Load age-filtered sibling translations for Other Languages switcher
+  useEffect(() => {
+    if (!detailItemId || !isAgeReady) {
+      setSiblingTranslations([]);
+      return;
+    }
+
+    let active = true;
+    const loadTranslations = async () => {
+      const items =
+        await appContainer.contentTranslationService.getPublicTranslationsForContentAsync(
+          detailItemId,
+          effectiveAgeGroup,
+        );
+      if (active) {
+        setSiblingTranslations(items);
+      }
+    };
+
+    void loadTranslations();
+    return () => {
+      active = false;
+    };
+  }, [detailItemId, effectiveAgeGroup, isAgeReady]);
 
   const relatedThumbSignature = useMemo(() => {
     if (!detail || detail.relatedContents.length === 0) {
@@ -735,9 +1016,13 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
             externalUrl={primaryFile?.externalUrl ?? null}
             embedUrl={embedUrl}
             title={item.title}
-            fileName={primaryFile?.originalFileName}
+            fileName={primaryFile?.originalFileName ?? streamManifestFile?.originalFileName}
             sizeBytes={primaryFile?.sizeBytes}
             isLoading={isLoadingMedia}
+            subtitleTracks={subtitleTracks}
+            streamUrl={streamSource?.url ?? null}
+            streamProtocol={streamSource?.protocol ?? null}
+            qualityRenditions={qualityRenditions}
           />
           {renderPrimaryDownloadBar(primaryFile)}
         </div>
@@ -969,6 +1254,8 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
           <p className="text-sm sm:text-base text-[var(--color-muted)] leading-relaxed max-w-3xl">
             {item.summary}
           </p>
+
+          <ContentTranslationsBar translations={siblingTranslations} />
 
           {/* Like, Bookmark, Share & Copy Actions */}
           <div className="pt-3 border-t border-[var(--color-border)] space-y-2.5">

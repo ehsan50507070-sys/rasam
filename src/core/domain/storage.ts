@@ -6,7 +6,9 @@ export type FileCategory =
   | 'image'
   | 'document'
   | 'presentation'
-  | 'archive';
+  | 'archive'
+  | 'subtitle'
+  | 'stream';
 
 export type FileValidationErrorCode =
   | 'EMPTY_FILE'

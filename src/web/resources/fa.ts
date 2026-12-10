@@ -4170,7 +4170,135 @@ export const faResources = {
     'ثبت پیشرفت کاربر و مهمان (toggleStepCompletedAsync) و ناوبری گام قبلی/بعدی در صفحه محتوا',
   'tests.stage32.progressTrackingAndContentBannerNav.desc':
     'تکمیل و لغو تکمیل گام برای کاربر و مهمان درصد پیشرفت و nextRecommendedContentId را محاسبه کرده و getCollectionsContainingContentAsync گام قبلی و بعدی را دقیق برمی‌گرداند.',
+
+  // Stage 33: Multi-Subtitle Video Support (.vtt / .srt) & Multilingual Content Translation Linking
+  'content.fileKind.Subtitle': 'زیرنویس ویدیو',
+  'contentDetail.player.subtitleLabel': 'زیرنویس',
+  'contentDetail.player.subtitleOff': 'خاموش',
+  'contentDetail.translations.label': 'نسخه‌های زبان دیگر',
+  'contentDetail.translations.ariaLabel': 'انتخاب زبان دیگر برای این محتوا',
+
+  'admin.subtitles.sectionTitle': 'زیرنویس‌های ویدیو (.vtt / .srt)',
+  'admin.subtitles.sectionHint':
+    'فایل زیرنویس با فرمت .vtt یا .srt بارگذاری کنید (به‌صورت خصوصی ذخیره و هنگام پخش ایمن به WebVTT تبدیل می‌شود) یا لینک مستقیم فایل .vtt خارجی اضافه کنید.',
+  'admin.subtitles.uploadButton': 'بارگذاری فایل زیرنویس (.vtt / .srt)',
+  'admin.subtitles.uploading': 'در حال بارگذاری زیرنویس...',
+  'admin.subtitles.externalToggle': 'افزودن زیرنویس از لینک خارجی (.vtt)',
+  'admin.subtitles.externalUrlLabel': 'نشانی مستقیم فایل زیرنویس (.vtt)',
+  'admin.subtitles.externalUrlPlaceholder': 'https://cdn.example.com/subtitles/fa.vtt',
+  'admin.subtitles.externalAddButton': 'افزودن لینک زیرنویس',
+  'admin.subtitles.langLabel': 'زبان زیرنویس',
+  'admin.subtitles.trackLabel': 'برچسب نمایشی در پخش‌کننده',
+  'admin.subtitles.trackLabelPlaceholder': 'مثلاً: فارسی، English، العربية',
+  'admin.subtitles.defaultTrack': 'زیرنویس پیش‌فرض',
+  'admin.subtitles.setAsDefault': 'تنظیم به عنوان پیش‌فرض',
+  'admin.subtitles.removeButton': 'حذف زیرنویس',
+  'admin.subtitles.empty': 'هنوز زیرنویسی برای این ویدیو ثبت نشده است.',
+  'admin.subtitles.sourceLocal': 'فایل ذخیره‌شده',
+  'admin.subtitles.sourceExternal': 'لینک خارجی',
+  'admin.subtitles.error.invalidUrl':
+    'نشانی زیرنویس معتبر نیست؛ فقط لینک http:// یا https:// مجاز است.',
+  'admin.subtitles.feedback.added': 'زیرنویس به فهرست اضافه شد. برای ثبت نهایی، محتوا را ذخیره کنید.',
+
+  'admin.translations.sectionTitle': 'پیوند نسخه‌های چندزبانه',
+  'admin.translations.sectionHint':
+    'ترجمه‌های همین محتوا به زبان‌های دیگر را به یکدیگر متصل کنید تا کاربران بتوانند بین نسخه‌های زبان مختلف جابه‌جا شوند.',
+  'admin.translations.saveFirstHint':
+    'برای اتصال این محتوا به نسخه‌های زبان دیگر، ابتدا یک‌بار محتوا را به‌عنوان پیش‌نویس ذخیره کنید.',
+  'admin.translations.linkedListTitle': 'نسخه‌های متصل فعلی ({count})',
+  'admin.translations.emptyLinked': 'هنوز هیچ نسخه زبان دیگری به این محتوا متصل نشده است.',
+  'admin.translations.unlinkButton': 'قطع پیوند',
+  'admin.translations.editSiblingLink': 'ویرایش',
+  'admin.translations.searchLabel': 'جستجو و اتصال نسخه زبان دیگر',
+  'admin.translations.searchPlaceholder': 'عنوان یا اسلاگ محتوای ترجمه‌شده را بنویسید...',
+  'admin.translations.searchButton': 'جستجو',
+  'admin.translations.searching': 'در حال جستجو...',
+  'admin.translations.linkButton': 'اتصال ترجمه',
+  'admin.translations.linking': 'در حال اتصال...',
+  'admin.translations.noMatches': 'محتوای قابل اتصالی با این عبارت یافت نشد.',
+  'admin.translations.sameFormatHint': 'هم‌قالب',
+  'admin.translations.feedback.linked': 'پیوند نسخه ترجمه با موفقیت ثبت شد.',
+  'admin.translations.feedback.unlinked': 'پیوند نسخه ترجمه با موفقیت حذف شد.',
+  'admin.translations.error.notFound': 'محتوای انتخاب‌شده برای پیوند یافت نشد.',
+  'admin.translations.error.selfLink': 'امکان اتصال یک محتوا به خودش وجود ندارد.',
+  'admin.translations.error.duplicateLanguage':
+    'در این گروه ترجمه، پیش‌تر محتوایی با همین زبان ثبت شده است.',
+  'admin.translations.error.generic': 'عملیات پیوند ترجمه با خطا مواجه شد.',
+
+  // Stage 33 Unit Tests
+  'tests.stage33.idbV23MigrationAndConfig.name':
+    'مهاجرت IndexedDB نسخه ۲۳ (contentTranslations) و تنظیمات مرحله ۳۳',
+  'tests.stage33.idbV23MigrationAndConfig.desc':
+    'بررسی ایجاد ObjectStore جدید contentTranslations با ایندکس‌های by_groupKey و by_contentId یکتا و تطابق envConfig.stageNumber >= 33.',
+  'tests.stage33.subtitleValidationAndSrtConversion.name':
+    'اعتبارسنجی فایل‌های .vtt/.srt، رد فایل مخرب (<script>) و تبدیل دقیق SRT به WebVTT',
+  'tests.stage33.subtitleValidationAndSrtConversion.desc':
+    'فایل‌های .vtt و .srt معتبر پذیرفته می‌شوند، فایل مخرب حاوی تگ script با FILE_SIGNATURE_MISMATCH رد می‌شود و convertSrtToVtt زمان‌ها را به فرمت استاندارد WEBVTT تبدیل می‌کند.',
+  'tests.stage33.multiSubtitlePersistenceAndPublishRule.name':
+    'ذخیره چند زیرنویس (fa/en/ar)، تک‌زیرنویس پیش‌فرض و عدم احتساب زیرنویس به‌عنوان فایل اصلی',
+  'tests.stage33.multiSubtitlePersistenceAndPublishRule.desc':
+    'فراداده‌های subtitleLang و subtitleLabel و فقط یک isDefaultTrack ذخیره شده و validateForPublish زیرنویس را جایگزین فایل Main حساب نمی‌کند.',
+  'tests.stage33.translationLinkingChildSafetyAndRbac.name':
+    'پیوند چندزبانه (fa/en/ar)، رد زبان تکراری، فیلتر ایمنی کودک و کنترل دسترسی ۴۰۳/۴۰۴',
+  'tests.stage33.translationLinkingChildSafetyAndRbac.desc':
+    'اتصال نسخه‌های زبان مختلف پیوند عمومی می‌سازد، زبان تکراری با ۴۰۰ رد می‌شود، کودک لینک بزرگسال را نمی‌بیند و همکار غیرمجاز ۴۰۳+WARN و عضو/مهمان ۴۰۴ می‌گیرند.',
+
+  // Stage 34: Adaptive Video Streaming (HLS / DASH) & Multi-Quality Playback
+  'content.fileKind.StreamManifest': 'مانیفست استریم تطبیقی',
+  'contentDetail.player.qualityLabel': 'کیفیت',
+  'contentDetail.player.qualityAuto': 'خودکار',
+  'contentDetail.player.qualityAutoActive': 'خودکار ({quality})',
+  'contentDetail.player.modeHls': 'HLS تطبیقی',
+  'contentDetail.player.modeDash': 'DASH تطبیقی',
+  'contentDetail.player.modeMultiQuality': 'چندکیفیته',
+  'contentDetail.player.fallbackToProgressiveNotice':
+    'پخش استریم تطبیقی در دسترس نبود؛ پخش به‌صورت خودکار به فایل ویدیویی جایگزین منتقل شد.',
+  'contentDetail.player.dashUnsupportedNotice':
+    'مرورگر فعلی از پخش مستقیم DASH (.mpd) پشتیبانی نمی‌کند و فایل ویدیویی جایگزینی برای این محتوا ثبت نشده است.',
+  'contentDetail.player.streamErrorNotice':
+    'در بارگذاری استریم تطبیقی خطا رخ داد. لطفاً اتصال شبکه را بررسی کرده یا دوباره تلاش کنید.',
+
+  'admin.content.files.qualityLabel': 'کیفیت ویدیو',
+  'admin.content.files.qualityUnset': 'تعیین‌نشده',
+
+  'admin.stream.sectionTitle': 'استریم تطبیقی (HLS .m3u8 / DASH .mpd)',
+  'admin.stream.sectionHint':
+    'نشانی HTTPS/S3 مانیفست .m3u8 یا .mpd را اضافه کنید یا فایل مانیفست را بارگذاری نمایید تا پخش‌کننده کیفیت ویدیو را متناسب با سرعت اینترنت کاربر تنظیم کند. وجود مانیفست معتبر شرط فایل اصلی انتشار را برای ویدیو و فیلم برآورده می‌کند.',
+  'admin.stream.urlLabel': 'نشانی مانیفست استریم (.m3u8 / .mpd)',
+  'admin.stream.urlPlaceholder': 'https://stream.example.com/videos/lesson/master.m3u8',
+  'admin.stream.protocolLabel': 'پروتکل استریم',
+  'admin.stream.protocolAuto': 'تشخیص خودکار از نشانی',
+  'admin.stream.addUrlButton': 'افزودن لینک استریم',
+  'admin.stream.uploadButton': 'بارگذاری فایل مانیفست (.m3u8 / .mpd)',
+  'admin.stream.uploading': 'در حال بارگذاری مانیفست...',
+  'admin.stream.empty': 'هنوز مانیفست استریم تطبیقی برای این ویدیو ثبت نشده است.',
+  'admin.stream.sourceExternal': 'لینک خارجی / S3',
+  'admin.stream.sourceLocal': 'فایل ذخیره‌شده',
+  'admin.stream.removeButton': 'حذف مانیفست',
+  'admin.stream.error.invalidUrl':
+    'نشانی مانیفست معتبر نیست؛ فقط لینک http:// یا https:// مجاز است.',
+  'admin.stream.feedback.added':
+    'مانیفست استریم به فهرست اضافه شد. برای ثبت نهایی، محتوا را ذخیره کنید.',
+
+  // Stage 34 Unit Tests
+  'tests.stage34.manifestValidationAndSecurity.name':
+    'اعتبارسنجی فایل‌های .m3u8 و .mpd و مسدودسازی پیلودهای XSS و XXE',
+  'tests.stage34.manifestValidationAndSecurity.desc':
+    'مانیفست‌های معتبر #EXTM3U و <MPD> پذیرفته شده و پیلودهای مخرب حاوی <script> یا <!ENTITY با خطای FILE_SIGNATURE_MISMATCH رد می‌شوند.',
+  'tests.stage34.manifestParsingAndQualityPicker.name':
+    'تجزیه مانیفست‌های HLS/DASH و انتخاب هوشمند کیفیت بر اساس وضعیت شبکه',
+  'tests.stage34.manifestParsingAndQualityPicker.desc':
+    'parseHlsMasterPlaylist و parseDashManifest رزولوشن و پهنای باند را استخراج کرده و pickRecommendedQualityIndex در شبکه کند/saveData کیفیت پایین و در 4g سریع کیفیت بالا انتخاب می‌کند.',
+  'tests.stage34.publishValidatorStreamManifest.name':
+    'پذیرش مانیفست استریم برای انتشار ویدیو/فیلم و رد محتوای فقط‌زیرنویس',
+  'tests.stage34.publishValidatorStreamManifest.desc':
+    'validateForPublish انتشار ویدیو و فیلم دارای StreamManifest معتبر را بدون نیاز به فایل Main جداگانه مجاز می‌داند و همچنان محتوای دارای زیرنویس تنها را رد می‌کند.',
+  'tests.stage34.playbackSourcesCspAndConfig.name':
+    'تفکیک منابع پخش چندکیفیته، انطباق سیاست CSP مرحله ۳۴ و تنظیمات نسخه',
+  'tests.stage34.playbackSourcesCspAndConfig.desc':
+    'resolveVideoPlaybackSources مانیفست، کیفیت‌های مرتب‌شده و زیرنویس‌ها را تفکیک کرده و سیاست CSP به‌روزشده (media-src/connect-src https:) با validateCspPolicy و stageNumber >= 34 تأیید می‌شود.',
 } as const;
 
 export type ResourceKey = keyof typeof faResources;
+
 

@@ -25,11 +25,40 @@ export enum ContentStatus {
   Archived = 3,
 }
 
+export const CONTENT_LANGUAGE_CODES = ['fa', 'en', 'ar', 'tr', 'ur', 'fr'] as const;
+
+export type ContentLanguageCode = (typeof CONTENT_LANGUAGE_CODES)[number];
+
+export const CONTENT_LANGUAGE_LABELS: Readonly<Record<ContentLanguageCode, string>> = Object.freeze({
+  fa: 'فارسی',
+  en: 'English',
+  ar: 'العربية',
+  tr: 'Türkçe',
+  ur: 'اردو',
+  fr: 'Français',
+});
+
 export enum ContentFileKind {
   Main = 1,
   Preview = 2,
   Attachment = 3,
+  Subtitle = 4,
+  StreamManifest = 5,
 }
+
+export const VIDEO_QUALITY_LABELS = [
+  'auto',
+  '2160p',
+  '1080p',
+  '720p',
+  '480p',
+  '360p',
+  '240p',
+] as const;
+
+export type VideoQualityLabel = (typeof VIDEO_QUALITY_LABELS)[number];
+
+export type AdaptiveStreamProtocol = 'hls' | 'dash' | 'progressive';
 
 export enum FileStorageType {
   Local = 1,
@@ -92,6 +121,29 @@ export interface ContentFile {
   /** Default true */
   isDownloadable: boolean;
   sortOrder: number;
+  /** Optional subtitle language code (for ContentFileKind.Subtitle) */
+  subtitleLang?: ContentLanguageCode | null;
+  /** Optional human-readable subtitle track label (e.g. فارسی, English) */
+  subtitleLabel?: string | null;
+  /** Whether this subtitle track is the default track */
+  isDefaultTrack?: boolean;
+  /** Optional video quality label (e.g. '1080p', '720p', '480p', 'auto') */
+  qualityLabel?: VideoQualityLabel | null;
+  /** Optional video bitrate in kilobits per second */
+  bandwidthKbps?: number | null;
+  /** Optional streaming protocol for video or manifest files */
+  streamProtocol?: AdaptiveStreamProtocol | null;
+}
+
+export interface ContentTranslationLink {
+  id: number;
+  /** Shared group identifier linking equivalent translations */
+  groupKey: string;
+  /** Unique per content item */
+  contentId: number;
+  languageCode: ContentLanguageCode;
+  /** ISO 8601 UTC timestamp */
+  createdAt: string;
 }
 
 export interface ContentTopic {

@@ -9,15 +9,18 @@ import type { ITaxonomyRepository } from '../abstractions/taxonomyRepository';
 import type { AppUser } from '../domain/auth';
 import {
   CONTENT_FORMATS,
+  CONTENT_LANGUAGE_LABELS,
   ContentFileKind,
   ContentStatus,
   FileStorageType,
+  type AdaptiveStreamProtocol,
   type ContentFile,
   type ContentFormat,
   type ContentItem,
+  type ContentLanguageCode,
   type ContentSource,
+  type VideoQualityLabel,
 } from '../domain/content';
-import type { SupportedLanguage } from '../domain/i18n';
 import type { PermissionKey } from '../domain/permissions';
 import type { StoredFileMetadata } from '../domain/storage';
 import type {
@@ -38,10 +41,14 @@ import { validateExternalUrl } from './externalLinkService';
 import { FileUploadService, type UploadFileInput } from './fileUploadService';
 import { sanitizeHtml } from './htmlSanitizer';
 import { normalizeDigits } from './identifierService';
-import { normalizeSupportedLanguage } from './localizationService';
 import { PermissionPolicyService } from './permissionPolicyService';
 import { matchesNormalizedQuery } from './searchNormalizer';
+import {
+  detectStreamProtocol,
+  normalizeVideoQualityLabel,
+} from './adaptiveStreamService';
 import { ensureUniqueSlug } from './slugService';
+import { normalizeContentLanguageCode } from './subtitleService';
 import { buildTopicTree, type TopicTreeNode } from './taxonomyService';
 
 export const CONTENT_ROUTE_PATH = '#/admin/content';
@@ -109,6 +116,12 @@ export interface SaveContentFileInput {
   sizeBytes?: number | null;
   isDownloadable: boolean;
   sortOrder?: number;
+  subtitleLang?: ContentLanguageCode | null;
+  subtitleLabel?: string | null;
+  isDefaultTrack?: boolean;
+  qualityLabel?: VideoQualityLabel | null;
+  bandwidthKbps?: number | null;
+  streamProtocol?: AdaptiveStreamProtocol | null;
 }
 
 export interface SaveContentDraftInput {
@@ -122,7 +135,7 @@ export interface SaveContentDraftInput {
   readWatchMinutes?: number | string | null;
   thumbnailKey?: string | null;
   isFeatured: boolean;
-  languageCode?: SupportedLanguage;
+  languageCode?: ContentLanguageCode | string;
   sources: SaveContentSourceInput[];
   files: SaveContentFileInput[];
   topicIds: number[];
@@ -649,8 +662,55 @@ export class ContentManagementService {
 
     // Validate files (enforce Rule 3.6: external links always have isDownloadable = false)
     const normalizedFiles: Omit<ContentFile, 'id'>[] = [];
+    let hasDefaultSubtitleTrack = false;
     for (let i = 0; i < (input.files ?? []).length; i += 1) {
       const f = input.files[i];
+      const isSubtitle = f.kind === ContentFileKind.Subtitle;
+      const isStreamManifest = f.kind === ContentFileKind.StreamManifest;
+      let subtitleFields: Pick<
+        ContentFile,
+        'subtitleLang' | 'subtitleLabel' | 'isDefaultTrack'
+      > = {};
+
+      if (isSubtitle) {
+        const subLang = normalizeContentLanguageCode(f.subtitleLang);
+        const rawLabel = (f.subtitleLabel ?? '').trim().slice(0, 60);
+        const isDefault = Boolean(f.isDefaultTrack) && !hasDefaultSubtitleTrack;
+        if (isDefault) {
+          hasDefaultSubtitleTrack = true;
+        }
+        subtitleFields = {
+          subtitleLang: subLang,
+          subtitleLabel: rawLabel || CONTENT_LANGUAGE_LABELS[subLang],
+          isDefaultTrack: isDefault,
+        };
+      }
+
+      const normalizedQuality = normalizeVideoQualityLabel(f.qualityLabel);
+      const normalizedBandwidth =
+        typeof f.bandwidthKbps === 'number' &&
+        Number.isFinite(f.bandwidthKbps) &&
+        f.bandwidthKbps > 0
+          ? Math.round(f.bandwidthKbps)
+          : null;
+      const detectedProtocol: AdaptiveStreamProtocol | null =
+        f.streamProtocol ??
+        (isStreamManifest
+          ? detectStreamProtocol(
+              f.externalUrl || f.originalFileName || f.storageKey || '',
+              f.mimeType,
+            )
+          : null);
+
+      const adaptiveFields: Pick<
+        ContentFile,
+        'qualityLabel' | 'bandwidthKbps' | 'streamProtocol'
+      > = {
+        ...(normalizedQuality ? { qualityLabel: normalizedQuality } : {}),
+        ...(normalizedBandwidth !== null ? { bandwidthKbps: normalizedBandwidth } : {}),
+        ...(detectedProtocol ? { streamProtocol: detectedProtocol } : {}),
+      };
+
       if (f.storageType === FileStorageType.External) {
         const urlCheck = validateExternalUrl(f.externalUrl);
         if (!urlCheck.isValid || !urlCheck.normalizedUrl) {
@@ -671,6 +731,14 @@ export class ContentManagementService {
           };
         }
 
+        const defaultExternalMime = isSubtitle
+          ? 'text/vtt'
+          : isStreamManifest
+            ? detectedProtocol === 'dash'
+              ? 'application/dash+xml'
+              : 'application/vnd.apple.mpegurl'
+            : 'text/html';
+
         normalizedFiles.push({
           contentId: input.id ?? 0,
           kind: f.kind,
@@ -678,10 +746,12 @@ export class ContentManagementService {
           storageKey: null,
           externalUrl: urlCheck.normalizedUrl,
           originalFileName: fileName,
-          mimeType: f.mimeType || 'text/html',
+          mimeType: f.mimeType || defaultExternalMime,
           sizeBytes: null,
           isDownloadable: false, // Rule 3.6: never downloadable for external links
           sortOrder: f.sortOrder ?? i + 1,
+          ...subtitleFields,
+          ...adaptiveFields,
         });
       } else {
         const key = (f.storageKey ?? '').trim();
@@ -693,17 +763,30 @@ export class ContentManagementService {
             messageKey: 'admin.content.error.localFileMissingKey',
           };
         }
+        const defaultLocalMime = isSubtitle
+          ? 'text/vtt'
+          : isStreamManifest
+            ? detectedProtocol === 'dash'
+              ? 'application/dash+xml'
+              : 'application/vnd.apple.mpegurl'
+            : 'application/octet-stream';
+
         normalizedFiles.push({
           contentId: input.id ?? 0,
           kind: f.kind,
-          storageType: FileStorageType.Local,
+          storageType:
+            f.storageType === FileStorageType.S3
+              ? FileStorageType.S3
+              : FileStorageType.Local,
           storageKey: key,
           externalUrl: null,
           originalFileName: (f.originalFileName ?? '').trim() || key,
-          mimeType: f.mimeType || 'application/octet-stream',
+          mimeType: f.mimeType || defaultLocalMime,
           sizeBytes: f.sizeBytes ?? null,
-          isDownloadable: Boolean(f.isDownloadable),
+          isDownloadable: isSubtitle || isStreamManifest ? false : Boolean(f.isDownloadable),
           sortOrder: f.sortOrder ?? i + 1,
+          ...subtitleFields,
+          ...adaptiveFields,
         });
       }
     }
@@ -777,7 +860,7 @@ export class ContentManagementService {
     });
 
     const nowIso = this.clock.nowUtcIso();
-    const resolvedLanguageCode = normalizeSupportedLanguage(
+    const resolvedLanguageCode = normalizeContentLanguageCode(
       input.languageCode ?? existingItem?.languageCode,
     );
     let savedItem: ContentItem;

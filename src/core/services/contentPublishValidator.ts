@@ -50,11 +50,12 @@ function isValidFormat(format: unknown): format is ContentFormat {
   return typeof format === 'string' && (CONTENT_FORMATS as readonly string[]).includes(format);
 }
 
-function hasValidMainFile(
+function hasValidFileOfKind(
   files: readonly Pick<ContentFile, 'kind' | 'storageType' | 'storageKey' | 'externalUrl'>[],
+  targetKind: ContentFileKind,
 ): boolean {
   return files.some((file) => {
-    if (file.kind !== ContentFileKind.Main) {
+    if (file.kind !== targetKind) {
       return false;
     }
     if (file.storageType === FileStorageType.External) {
@@ -62,6 +63,18 @@ function hasValidMainFile(
     }
     return isNonEmptyText(file.storageKey);
   });
+}
+
+function hasValidMainFile(
+  files: readonly Pick<ContentFile, 'kind' | 'storageType' | 'storageKey' | 'externalUrl'>[],
+): boolean {
+  return hasValidFileOfKind(files, ContentFileKind.Main);
+}
+
+function hasValidStreamManifestFile(
+  files: readonly Pick<ContentFile, 'kind' | 'storageType' | 'storageKey' | 'externalUrl'>[],
+): boolean {
+  return hasValidFileOfKind(files, ContentFileKind.StreamManifest);
 }
 
 export function validateForPublish(input: PublishValidationInput): PublishValidationResult {
@@ -132,6 +145,7 @@ export function validateForPublish(input: PublishValidationInput): PublishValida
   }
 
   const hasMainFile = hasValidMainFile(input.files);
+  const hasStreamManifest = hasValidStreamManifestFile(input.files);
   if (formatValid) {
     if (input.item.format === 'Article') {
       const hasBody = isNonEmptyText(input.item.body);
@@ -140,6 +154,14 @@ export function validateForPublish(input: PublishValidationInput): PublishValida
           field: 'body',
           code: 'ARTICLE_BODY_OR_FILE_REQUIRED',
           messageKey: 'publish.error.articleBodyOrMainFileRequired',
+        });
+      }
+    } else if (input.item.format === 'Video' || input.item.format === 'Film') {
+      if (!hasMainFile && !hasStreamManifest) {
+        errors.push({
+          field: 'files',
+          code: 'MAIN_FILE_REQUIRED',
+          messageKey: 'publish.error.mainFileRequired',
         });
       }
     } else if (!hasMainFile) {

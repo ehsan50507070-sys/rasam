@@ -46,6 +46,7 @@ export const STORE_NAMES = {
   COLLECTIONS: 'collections',
   COLLECTION_ITEMS: 'collectionItems',
   COLLECTION_PROGRESS: 'collectionProgress',
+  CONTENT_TRANSLATIONS: 'contentTranslations',
 } as const;
 
 export const STAGE3_OBJECT_STORES: readonly string[] = [
@@ -152,6 +153,10 @@ export const STAGE32_OBJECT_STORES: readonly string[] = [
   STORE_NAMES.COLLECTIONS,
   STORE_NAMES.COLLECTION_ITEMS,
   STORE_NAMES.COLLECTION_PROGRESS,
+] as const;
+
+export const STAGE33_OBJECT_STORES: readonly string[] = [
+  STORE_NAMES.CONTENT_TRANSLATIONS,
 ] as const;
 
 interface IndexSpec {
@@ -664,6 +669,18 @@ const STAGE32_STORE_SPECS: readonly StoreSpec[] = [
   },
 ];
 
+const STAGE33_STORE_SPECS: readonly StoreSpec[] = [
+  {
+    name: STORE_NAMES.CONTENT_TRANSLATIONS,
+    keyPath: 'id',
+    autoIncrement: true,
+    indexes: [
+      { name: 'by_groupKey', keyPath: 'groupKey' },
+      { name: 'by_contentId', keyPath: 'contentId', unique: true },
+    ],
+  },
+];
+
 export const DATABASE_MIGRATIONS: readonly MigrationStep[] = [
   {
     version: 1,
@@ -947,6 +964,14 @@ export const DATABASE_MIGRATIONS: readonly MigrationStep[] = [
     version: 22,
     up: (db, transaction) => {
       for (const spec of STAGE32_STORE_SPECS) {
+        ensureStore(db, transaction, spec);
+      }
+    },
+  },
+  {
+    version: 23,
+    up: (db, transaction) => {
+      for (const spec of STAGE33_STORE_SPECS) {
         ensureStore(db, transaction, spec);
       }
     },

@@ -329,5 +329,134 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
     'User/guest progress tracking and prev/next navigation in content detail banner',
   'tests.stage32.progressTrackingAndContentBannerNav.desc':
     'Verifies toggleStepCompletedAsync progress percentages and getCollectionsContainingContentAsync prev/next step resolution.',
+
+  // Stage 33: Multi-Subtitle Video Support (.vtt / .srt) & Multilingual Content Translation Linking
+  'content.fileKind.Subtitle': 'Video Subtitle',
+  'contentDetail.player.subtitleLabel': 'Subtitles',
+  'contentDetail.player.subtitleOff': 'Off',
+  'contentDetail.translations.label': 'Other Languages',
+  'contentDetail.translations.ariaLabel': 'Switch to another language version of this content',
+
+  'admin.subtitles.sectionTitle': 'Video Subtitles (.vtt / .srt)',
+  'admin.subtitles.sectionHint':
+    'Upload .vtt or .srt subtitle files (stored privately and safely converted to WebVTT on playback) or attach a direct external .vtt URL.',
+  'admin.subtitles.uploadButton': 'Upload Subtitle (.vtt / .srt)',
+  'admin.subtitles.uploading': 'Uploading subtitle...',
+  'admin.subtitles.externalToggle': 'Attach external .vtt subtitle URL',
+  'admin.subtitles.externalUrlLabel': 'Direct Subtitle URL (.vtt)',
+  'admin.subtitles.externalUrlPlaceholder': 'https://cdn.example.com/subtitles/en.vtt',
+  'admin.subtitles.externalAddButton': 'Add Subtitle URL',
+  'admin.subtitles.langLabel': 'Subtitle Language',
+  'admin.subtitles.trackLabel': 'Player Track Label',
+  'admin.subtitles.trackLabelPlaceholder': 'e.g. فارسی, English, العربية',
+  'admin.subtitles.defaultTrack': 'Default track',
+  'admin.subtitles.setAsDefault': 'Set as default',
+  'admin.subtitles.removeButton': 'Remove subtitle',
+  'admin.subtitles.empty': 'No subtitle tracks attached to this video yet.',
+  'admin.subtitles.sourceLocal': 'Stored file',
+  'admin.subtitles.sourceExternal': 'External URL',
+  'admin.subtitles.error.invalidUrl':
+    'Invalid subtitle URL; only valid http:// or https:// links are allowed.',
+  'admin.subtitles.feedback.added':
+    'Subtitle added to list. Save the content item to persist changes.',
+
+  'admin.translations.sectionTitle': 'Multilingual Translation Links',
+  'admin.translations.sectionHint':
+    'Link translated versions of this item across languages so visitors can switch seamlessly between editions.',
+  'admin.translations.saveFirstHint':
+    'Save this content item as a draft first to link it with other language versions.',
+  'admin.translations.linkedListTitle': 'Linked Language Versions ({count})',
+  'admin.translations.emptyLinked': 'No other language versions are linked to this item yet.',
+  'admin.translations.unlinkButton': 'Unlink',
+  'admin.translations.editSiblingLink': 'Edit',
+  'admin.translations.searchLabel': 'Search & Link Another Language Version',
+  'admin.translations.searchPlaceholder': 'Search translated item by title or slug...',
+  'admin.translations.searchButton': 'Search',
+  'admin.translations.searching': 'Searching...',
+  'admin.translations.linkButton': 'Link Translation',
+  'admin.translations.linking': 'Linking...',
+  'admin.translations.noMatches': 'No linkable content items matched your search.',
+  'admin.translations.sameFormatHint': 'Same format',
+  'admin.translations.feedback.linked': 'Translation link saved successfully.',
+  'admin.translations.feedback.unlinked': 'Translation link removed successfully.',
+  'admin.translations.error.notFound': 'Selected content item was not found.',
+  'admin.translations.error.selfLink': 'A content item cannot be linked to itself.',
+  'admin.translations.error.duplicateLanguage':
+    'Another item with the same language already exists in this translation group.',
+  'admin.translations.error.generic': 'Failed to update translation link.',
+
+  // Stage 33 Unit Tests
+  'tests.stage33.idbV23MigrationAndConfig.name':
+    'IndexedDB v23 migration (contentTranslations) and Stage 33 config',
+  'tests.stage33.idbV23MigrationAndConfig.desc':
+    'Verifies contentTranslations object store creation with by_groupKey and unique by_contentId indexes plus envConfig.stageNumber >= 33.',
+  'tests.stage33.subtitleValidationAndSrtConversion.name':
+    'Subtitle .vtt/.srt validation, malicious <script> rejection, and SRT-to-VTT conversion',
+  'tests.stage33.subtitleValidationAndSrtConversion.desc':
+    'Validates .vtt/.srt files, rejects script payloads with FILE_SIGNATURE_MISMATCH, and verifies comma-to-dot WEBVTT conversion.',
+  'tests.stage33.multiSubtitlePersistenceAndPublishRule.name':
+    'Multi-subtitle persistence (fa/en/ar), single default track, and publish main-file exclusion',
+  'tests.stage33.multiSubtitlePersistenceAndPublishRule.desc':
+    'Persists subtitleLang, subtitleLabel, and a single isDefaultTrack without letting validateForPublish treat subtitles as Main files.',
+  'tests.stage33.translationLinkingChildSafetyAndRbac.name':
+    'Multilingual linking (fa/en/ar), duplicate language 400, child-safety filter, and RBAC 403/404',
+  'tests.stage33.translationLinkingChildSafetyAndRbac.desc':
+    'Links fa/en/ar items, rejects duplicate languages (400), hides adult-only links for children, and enforces 403+WARN for unauthorized Staff and 404 for Member/Guest.',
+
+  // Stage 34: Adaptive Video Streaming (HLS / DASH) & Multi-Quality Playback
+  'content.fileKind.StreamManifest': 'Adaptive Stream Manifest',
+  'contentDetail.player.qualityLabel': 'Quality',
+  'contentDetail.player.qualityAuto': 'Auto',
+  'contentDetail.player.qualityAutoActive': 'Auto ({quality})',
+  'contentDetail.player.modeHls': 'Adaptive HLS',
+  'contentDetail.player.modeDash': 'Adaptive DASH',
+  'contentDetail.player.modeMultiQuality': 'Multi-Quality',
+  'contentDetail.player.fallbackToProgressiveNotice':
+    'Adaptive stream was unavailable; playback switched automatically to the progressive video file.',
+  'contentDetail.player.dashUnsupportedNotice':
+    'This browser does not support native DASH (.mpd) playback and no progressive video fallback is attached.',
+  'contentDetail.player.streamErrorNotice':
+    'Unable to load the adaptive stream. Please check your connection or try again.',
+
+  'admin.content.files.qualityLabel': 'Video Quality',
+  'admin.content.files.qualityUnset': 'Unspecified',
+
+  'admin.stream.sectionTitle': 'Adaptive Streaming (HLS .m3u8 / DASH .mpd)',
+  'admin.stream.sectionHint':
+    'Attach an HTTPS/S3 .m3u8 or .mpd manifest URL or upload a manifest file so the player adapts video quality to viewer bandwidth. A valid stream manifest satisfies the main media requirement for Video and Film publishing.',
+  'admin.stream.urlLabel': 'Stream Manifest URL (.m3u8 / .mpd)',
+  'admin.stream.urlPlaceholder': 'https://stream.example.com/videos/lesson/master.m3u8',
+  'admin.stream.protocolLabel': 'Stream Protocol',
+  'admin.stream.protocolAuto': 'Auto-detect from URL',
+  'admin.stream.addUrlButton': 'Add Stream URL',
+  'admin.stream.uploadButton': 'Upload Manifest File (.m3u8 / .mpd)',
+  'admin.stream.uploading': 'Uploading manifest...',
+  'admin.stream.empty': 'No adaptive stream manifest attached to this video yet.',
+  'admin.stream.sourceExternal': 'External / S3 URL',
+  'admin.stream.sourceLocal': 'Stored file',
+  'admin.stream.removeButton': 'Remove manifest',
+  'admin.stream.error.invalidUrl':
+    'Invalid manifest URL; only valid http:// or https:// links are allowed.',
+  'admin.stream.feedback.added':
+    'Stream manifest added to list. Save the content item to persist changes.',
+
+  // Stage 34 Unit Tests
+  'tests.stage34.manifestValidationAndSecurity.name':
+    'Manifest .m3u8/.mpd validation and XSS/XXE payload rejection',
+  'tests.stage34.manifestValidationAndSecurity.desc':
+    'Accepts valid #EXTM3U and <MPD> manifests while rejecting <script> XSS and <!ENTITY XXE payloads with FILE_SIGNATURE_MISMATCH.',
+  'tests.stage34.manifestParsingAndQualityPicker.name':
+    'HLS/DASH manifest parsing and network-aware quality selection',
+  'tests.stage34.manifestParsingAndQualityPicker.desc':
+    'Verifies parseHlsMasterPlaylist and parseDashManifest resolution/bandwidth extraction plus pickRecommendedQualityIndex across saveData, 2g, 3g, and fast 4g.',
+  'tests.stage34.publishValidatorStreamManifest.name':
+    'Publish validation accepts StreamManifest for Video/Film and rejects Subtitle-only items',
+  'tests.stage34.publishValidatorStreamManifest.desc':
+    'Confirms validateForPublish accepts valid StreamManifest files for Video/Film without a separate Main file while still rejecting Subtitle-only items.',
+  'tests.stage34.playbackSourcesCspAndConfig.name':
+    'Playback source resolution, Stage 34 CSP validation, and envConfig stage 34',
+  'tests.stage34.playbackSourcesCspAndConfig.desc':
+    'Verifies resolveVideoPlaybackSources separation/sorting, updated index.html CSP passing validateCspPolicy, and envConfig.stageNumber >= 34.',
 };
+
 

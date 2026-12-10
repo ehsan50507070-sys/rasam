@@ -12,6 +12,7 @@ import { ContentDetailService } from '../../core/services/contentDetailService';
 import { ContentIntegrityService } from '../../core/services/contentIntegrityService';
 import { ContentManagementService } from '../../core/services/contentManagementService';
 import { ContentRequestService } from '../../core/services/contentRequestService';
+import { ContentTranslationService } from '../../core/services/contentTranslationService';
 import { DailyStatAggregationService } from '../../core/services/dailyStatAggregationService';
 import { DownloadService } from '../../core/services/downloadService';
 import { FileUploadService } from '../../core/services/fileUploadService';
@@ -54,6 +55,7 @@ import { IndexedDbCollectionRepository } from '../../infrastructure/data/Indexed
 import { IndexedDbCommentRepository } from '../../infrastructure/data/IndexedDbCommentRepository';
 import { IndexedDbContentRepository } from '../../infrastructure/data/IndexedDbContentRepository';
 import { IndexedDbContentRequestRepository } from '../../infrastructure/data/IndexedDbContentRequestRepository';
+import { IndexedDbContentTranslationRepository } from '../../infrastructure/data/IndexedDbContentTranslationRepository';
 import { IndexedDbDailyStatRepository } from '../../infrastructure/data/IndexedDbDailyStatRepository';
 import { IndexedDbDataStore } from '../../infrastructure/data/IndexedDbDataStore';
 import { IndexedDbDownloadEventRepository } from '../../infrastructure/data/IndexedDbDownloadEventRepository';
@@ -110,6 +112,7 @@ export interface AppContainer {
   bookRepository: IndexedDbBookRepository;
   gameRepository: IndexedDbGameRepository;
   collectionRepository: IndexedDbCollectionRepository;
+  contentTranslationRepository: IndexedDbContentTranslationRepository;
   gamePackageStorage: Html5GamePackageService;
   studioExclusiveGameCatalog: StudioExclusiveGameCatalog;
   accountCleanupRepository: IndexedDbAccountCleanupRepository;
@@ -154,6 +157,7 @@ export interface AppContainer {
   gamePortalService: GamePortalService;
   studioExclusiveGameService: StudioExclusiveGameService;
   collectionService: CollectionService;
+  contentTranslationService: ContentTranslationService;
   homePageService: HomePageService;
   layoutManagementService: LayoutManagementService;
   announcementService: AnnouncementService;
@@ -200,6 +204,7 @@ const filmRepository = new IndexedDbFilmRepository(dataStore);
 const bookRepository = new IndexedDbBookRepository(dataStore);
 const gameRepository = new IndexedDbGameRepository(dataStore);
 const collectionRepository = new IndexedDbCollectionRepository(dataStore);
+const contentTranslationRepository = new IndexedDbContentTranslationRepository(dataStore);
 const gamePackageStorage = new Html5GamePackageService(dataStore);
 const studioExclusiveGameCatalog = new StudioExclusiveGameCatalog();
 const accountCleanupRepository = new IndexedDbAccountCleanupRepository(dataStore);
@@ -424,6 +429,14 @@ const collectionService = new CollectionService({
   collectionRepository,
   contentRepository,
   taxonomyRepository,
+  policyService: permissionPolicyService,
+  searchNormalizer,
+  clock,
+  logger,
+});
+const contentTranslationService = new ContentTranslationService({
+  translationRepository: contentTranslationRepository,
+  contentRepository,
   policyService: permissionPolicyService,
   searchNormalizer,
   clock,
@@ -781,6 +794,7 @@ export const appContainer: AppContainer = {
   bookRepository,
   gameRepository,
   collectionRepository,
+  contentTranslationRepository,
   gamePackageStorage,
   studioExclusiveGameCatalog,
   accountCleanupRepository,
@@ -825,6 +839,7 @@ export const appContainer: AppContainer = {
   gamePortalService,
   studioExclusiveGameService,
   collectionService,
+  contentTranslationService,
   homePageService,
   layoutManagementService,
   announcementService,
