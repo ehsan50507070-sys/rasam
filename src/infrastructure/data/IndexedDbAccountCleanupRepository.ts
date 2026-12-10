@@ -145,4 +145,21 @@ export class IndexedDbAccountCleanupRepository implements IAccountCleanupReposit
     }
     return count;
   }
+
+  public async deleteOptionalStudyNotesByUserId(userId: number): Promise<number> {
+    const storeNames = await this.dataStore.getObjectStoreNames();
+    if (!storeNames.includes(STORE_NAMES.STUDY_NOTES)) {
+      return 0;
+    }
+    const actorKey = `user:${userId}`;
+    const userNotes = await this.dataStore.getAllByIndex<{ id: number }>(
+      STORE_NAMES.STUDY_NOTES,
+      'by_actorKey',
+      actorKey,
+    );
+    for (const note of userNotes) {
+      await this.dataStore.deleteByKey(STORE_NAMES.STUDY_NOTES, note.id);
+    }
+    return userNotes.length;
+  }
 }

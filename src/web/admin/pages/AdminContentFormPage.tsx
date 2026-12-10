@@ -9,6 +9,7 @@ import {
   FileUp,
   Heading2,
   Heading3,
+  History,
   ImagePlus,
   Italic,
   Link2,
@@ -22,6 +23,8 @@ import {
   Upload,
 } from 'lucide-react';
 import {
+  Suspense,
+  lazy,
   useCallback,
   useEffect,
   useMemo,
@@ -29,6 +32,7 @@ import {
   useState,
   type ChangeEvent,
 } from 'react';
+import type { ContentAggregate } from '../../../core/abstractions/contentRepository';
 import {
   CONTENT_FORMATS,
   CONTENT_LANGUAGE_CODES,
@@ -68,6 +72,7 @@ import {
   type SaveContentFileInput,
   type SaveContentSourceInput,
 } from '../../../core/services/contentManagementService';
+import { MAX_CHANGE_NOTE_LENGTH } from '../../../core/services/contentRevisionService';
 import { validateExternalUrl } from '../../../core/services/externalLinkService';
 import { isSafeAnchorHref } from '../../../core/services/htmlSanitizer';
 import { generateSlug } from '../../../core/services/slugService';
@@ -95,6 +100,10 @@ import { AdminLayout } from '../AdminLayout';
 import { AdminAdaptiveStreamSection } from '../components/AdminAdaptiveStreamSection';
 import { AdminTranslationLinkerCard } from '../components/AdminTranslationLinkerCard';
 import { AdminVideoSubtitlesSection } from '../components/AdminVideoSubtitlesSection';
+
+const LazyContentRevisionHistoryModal = lazy(
+  () => import('../components/ContentRevisionHistoryModal'),
+);
 
 interface AdminContentFormPageProps {
   currentRoute: string;
@@ -293,11 +302,27 @@ export function AdminContentFormPage({ currentRoute, contentId }: AdminContentFo
   } | null>(null);
   const [validationErrors, setValidationErrors] = useState<PublishValidationError[]>([]);
   const [archiveModalOpen, setArchiveModalOpen] = useState(false);
+  const [changeNote, setChangeNote] = useState('');
+  const [revisionCount, setRevisionCount] = useState<number>(0);
+  const [revisionHistoryOpen, setRevisionHistoryOpen] = useState(false);
   const [smartImportPrefilled, setSmartImportPrefilled] = useState(false);
   const [remainingSuggestions, setRemainingSuggestions] = useState<SmartImportSuggestions | null>(
     null,
   );
   const justCreatedIdRef = useRef<number | null>(null);
+
+  const refreshRevisionCount = useCallback(
+    async (targetId: number) => {
+      const countsRes = await appContainer.contentRevisionService.getRevisionCountsMapAsync(
+        currentUser,
+        [targetId],
+      );
+      if (countsRes.ok && countsRes.data) {
+        setRevisionCount(countsRes.data[targetId] ?? 0);
+      }
+    },
+    [currentUser],
+  );
 
   const loadThumbnailPreview = useCallback(async (key: string | null) => {
     setThumbnailPreviewUrl((prev) => {
@@ -407,6 +432,7 @@ export function AdminContentFormPage({ currentRoute, contentId }: AdminContentFo
         setPersonIds(agg.personIds);
         setImpactLevelId(agg.item.impactLevelId !== null ? String(agg.item.impactLevelId) : '');
         setAgeGroupIds(agg.ageGroupIds);
+        void refreshRevisionCount(agg.item.id);
         if (agg.item.format === 'Film') {
           const filmRes = await appContainer.filmPortalService.getFilmInfoByContentIdForAdminAsync(
             currentUser,
@@ -911,6 +937,7 @@ export function AdminContentFormPage({ currentRoute, contentId }: AdminContentFo
     tagIds,
     personIds,
     ageGroupIds,
+    changeNote: changeNote.trim() || null,
   });
 
   const handleSave = async (): Promise<number | null> => {
@@ -1007,6 +1034,8 @@ export function AdminContentFormPage({ currentRoute, contentId }: AdminContentFo
         }
       }
 
+      setChangeNote('');
+      void refreshRevisionCount(saved.item.id);
       setFeedback({
         variant: 'success',
         message: t('admin.content.form.savedSuccess'),
@@ -1135,6 +1164,8 @@ export function AdminContentFormPage({ currentRoute, contentId }: AdminContentFo
       }
 
       setStatus(pubRes.data.item.status);
+      setChangeNote('');
+      void refreshRevisionCount(savedId);
       setValidationErrors([]);
       setFeedback({
         variant: 'success',
@@ -1157,9 +1188,12 @@ export function AdminContentFormPage({ currentRoute, contentId }: AdminContentFo
       const res = await appContainer.contentManagementService.archiveContent(
         currentUser,
         editingId,
+        changeNote.trim() || null,
       );
       if (res.ok && res.data) {
         setStatus(res.data.status);
+        setChangeNote('');
+        void refreshRevisionCount(editingId);
         setArchiveModalOpen(false);
         setFeedback({
           variant: 'warning',
@@ -1184,9 +1218,12 @@ export function AdminContentFormPage({ currentRoute, contentId }: AdminContentFo
       const res = await appContainer.contentManagementService.restoreToDraft(
         currentUser,
         editingId,
+        changeNote.trim() || null,
       );
       if (res.ok && res.data) {
         setStatus(res.data.status);
+        setChangeNote('');
+        void refreshRevisionCount(editingId);
         setFeedback({
           variant: 'success',
           message: t('admin.content.list.feedback.restored', { title: res.data.title }),
@@ -1200,6 +1237,48 @@ export function AdminContentFormPage({ currentRoute, contentId }: AdminContentFo
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleRolledBack = (updatedAggregate: ContentAggregate) => {
+    setStatus(updatedAggregate.item.status);
+    setTitle(updatedAggregate.item.title);
+    setSlug(updatedAggregate.item.slug);
+    setSummary(updatedAggregate.item.summary);
+    setFormat(updatedAggregate.item.format);
+    setLanguageCode(normalizeContentLanguageCode(updatedAggregate.item.languageCode));
+    setReadWatchMinutes(
+      updatedAggregate.item.readWatchMinutes !== null
+        ? String(updatedAggregate.item.readWatchMinutes)
+        : '',
+    );
+    setIsFeatured(updatedAggregate.item.isFeatured);
+    setThumbnailKey(updatedAggregate.item.thumbnailKey);
+    void loadThumbnailPreview(updatedAggregate.item.thumbnailKey);
+    setBody(updatedAggregate.item.body ?? '');
+    setSources(
+      updatedAggregate.sources.map((s) => ({
+        title: s.title,
+        url: s.url ?? '',
+        note: s.note ?? '',
+        sortOrder: s.sortOrder,
+      })),
+    );
+    setTopicIds(updatedAggregate.topicIds);
+    setTagIds(updatedAggregate.tagIds);
+    setPersonIds(updatedAggregate.personIds);
+    setImpactLevelId(
+      updatedAggregate.item.impactLevelId !== null
+        ? String(updatedAggregate.item.impactLevelId)
+        : '',
+    );
+    setAgeGroupIds(updatedAggregate.ageGroupIds);
+    setValidationErrors([]);
+    setChangeNote('');
+    void refreshRevisionCount(updatedAggregate.item.id);
+    setFeedback({
+      variant: 'success',
+      message: t('admin.content.form.rollbackReloadSuccess'),
+    });
   };
 
   const statusInfo = getStatusInfo(status);
@@ -1240,6 +1319,21 @@ export function AdminContentFormPage({ currentRoute, contentId }: AdminContentFo
                 startIcon={<Sparkles className="w-4 h-4" />}
               >
                 {t('admin.content.list.smartImportAction')}
+              </Button>
+            )}
+
+            {editingId !== undefined && (
+              <Button
+                variant="outline"
+                disabled={isLoading}
+                onClick={() => setRevisionHistoryOpen(true)}
+                startIcon={<History className="w-4 h-4" />}
+              >
+                {revisionCount > 0
+                  ? t('admin.content.form.historyButtonWithCount', {
+                      count: toPersianDigits(revisionCount),
+                    })
+                  : t('admin.content.form.historyButton')}
               </Button>
             )}
 
@@ -1300,6 +1394,27 @@ export function AdminContentFormPage({ currentRoute, contentId }: AdminContentFo
             )}
           </div>
         </header>
+
+        {/* Optional Revision Change Note Bar */}
+        {!isLoading && (
+          <div className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2.5">
+            <label
+              htmlFor="content-revision-change-note"
+              className="text-xs font-semibold text-[var(--color-text)] shrink-0"
+            >
+              {t('admin.content.form.changeNoteLabel')}
+            </label>
+            <input
+              id="content-revision-change-note"
+              type="text"
+              maxLength={MAX_CHANGE_NOTE_LENGTH}
+              value={changeNote}
+              onChange={(e) => setChangeNote(e.target.value)}
+              placeholder={t('admin.content.form.changeNotePlaceholder')}
+              className="flex-1 rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-1.5 text-xs sm:text-sm text-[var(--color-text)]"
+            />
+          </div>
+        )}
 
         {/* Smart Import Prefill Notice & Remaining Suggestions */}
         {smartImportPrefilled && (
@@ -2498,6 +2613,19 @@ export function AdminContentFormPage({ currentRoute, contentId }: AdminContentFo
           {t('admin.content.list.archiveConfirmBody', { title: title || slug })}
         </p>
       </Modal>
+
+      {/* Lazy-loaded Revision History & Diff Modal (Stage 36) */}
+      <Suspense fallback={null}>
+        {revisionHistoryOpen && editingId !== undefined && (
+          <LazyContentRevisionHistoryModal
+            open={revisionHistoryOpen}
+            contentId={editingId}
+            contentTitle={title || slug || String(editingId)}
+            onClose={() => setRevisionHistoryOpen(false)}
+            onRolledBack={handleRolledBack}
+          />
+        )}
+      </Suspense>
     </AdminLayout>
   );
 }

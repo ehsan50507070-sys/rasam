@@ -5,17 +5,19 @@ import {
   BookOpen,
   Check,
   Clock,
+  CloudOff,
   Copy,
   Download,
   Eye,
   ExternalLink,
   Film,
+  HardDriveDownload,
   Heart,
   Image as ImageIcon,
   Lock,
   Share2,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CONTENT_LANGUAGE_LABELS,
   ContentFileKind,
@@ -24,6 +26,7 @@ import {
   type ContentFile,
 } from '../../core/domain/content';
 import type { BookInfo } from '../../core/domain/portals';
+import type { OfflineContentPack } from '../../core/domain/study';
 import {
   detectStreamProtocol,
   parseQualityHeight,
@@ -58,6 +61,7 @@ import {
   type BreadcrumbItem,
 } from '../components/ui';
 import { useAge } from '../context/AgeContext';
+import { useContentStudyAndOffline } from '../hooks/useContentStudyAndOffline';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { MainLayout } from '../layouts/MainLayout';
 import { formatDate, formatNumber } from '../resources/formatters';
@@ -66,6 +70,8 @@ import { t } from '../resources/i18n';
 import { navigateToHash } from '../router/HashRouter';
 import { appContainer } from '../services/appContainer';
 import { NotFoundPage } from './NotFoundPage';
+
+const LazyStudyToolsPanel = lazy(() => import('../components/StudyToolsPanel'));
 
 export interface ContentDetailPageProps {
   currentRoute: string;
@@ -100,15 +106,25 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
   const { effectiveAgeGroup, isAgeReady } = useAge();
 
   const [detail, setDetail] = useState<ContentDetailData | null>(null);
+  const [offlineFallbackPack, setOfflineFallbackPack] =
+    useState<OfflineContentPack | null>(null);
   const [bookMeta, setBookMeta] = useState<BookInfo | null>(null);
   const [isNotFound, setIsNotFound] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
+  const studyAndOffline = useContentStudyAndOffline({
+    contentId: detail?.item.id ?? offlineFallbackPack?.contentId ?? null,
+    contentSlug: detail?.item.slug ?? offlineFallbackPack?.slug ?? slug,
+    contentTitle: detail?.item.title ?? offlineFallbackPack?.title ?? '',
+    currentUser,
+    effectiveAgeGroup,
+  });
+
   usePageMeta({
     currentRoute,
     siteTitle,
-    pageTitle: detail?.item.title ?? null,
-    description: detail?.item.summary ?? null,
+    pageTitle: detail?.item.title ?? offlineFallbackPack?.title ?? null,
+    description: detail?.item.summary ?? offlineFallbackPack?.summary ?? null,
   });
 
   const [mainMedia, setMainMedia] = useState<LoadedMediaAsset | null>(null);
@@ -165,6 +181,7 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
         setIsLoading(true);
         setIsNotFound(false);
         setDetail(null);
+        setOfflineFallbackPack(null);
         setBookMeta(null);
         setShareFeedback(null);
         setDownloadFeedback(null);
@@ -185,14 +202,31 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
         loadedSlugRef.current = slug;
 
         if (res.status === 'not_found') {
+          const fallbackPack =
+            await appContainer.offlineReadingService.getOfflinePackBySlugAsync(
+              slug,
+              effectiveAgeGroup,
+            );
+          if (!active) {
+            return;
+          }
+          if (fallbackPack) {
+            setOfflineFallbackPack(fallbackPack);
+            setIsNotFound(false);
+            setDetail(null);
+            setBookMeta(null);
+            return;
+          }
           setIsNotFound(true);
           setDetail(null);
+          setOfflineFallbackPack(null);
           setBookMeta(null);
           return;
         }
 
         const isSameContentItem = detailRef.current?.item.id === res.data.item.id;
         setIsNotFound(false);
+        setOfflineFallbackPack(null);
         setDetail(res.data);
 
         if (res.data.item.format === 'Book' && isBooksEnabled) {
@@ -923,6 +957,78 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
     );
   }
 
+  if ((isNotFound || !detail) && offlineFallbackPack) {
+    return (
+      <MainLayout currentRoute={currentRoute}>
+        <div className="max-w-5xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6">
+          <div
+            role="status"
+            className="rounded-[var(--radius-control)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] text-[var(--color-info-text)] px-4 py-3 flex items-center gap-2 text-xs sm:text-sm font-medium"
+          >
+            <CloudOff className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{t('offline.viewer.fallbackNotice')}</span>
+          </div>
+
+          <header className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-8 space-y-3">
+            <h1 className="text-xl sm:text-3xl font-bold text-[var(--color-text)] leading-snug">
+              {offlineFallbackPack.title}
+            </h1>
+            <p className="text-sm sm:text-base text-[var(--color-muted)] leading-relaxed">
+              {offlineFallbackPack.summary}
+            </p>
+          </header>
+
+          {offlineFallbackPack.bodyHtml && (
+            <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-8">
+              <SanitizedArticleBody
+                html={offlineFallbackPack.bodyHtml}
+                highlights={studyAndOffline.articleHighlights}
+                onCreateHighlight={studyAndOffline.handleCreateHighlightFromBody}
+                onSelectHighlight={studyAndOffline.setHighlightedEntryId}
+              />
+            </section>
+          )}
+
+          {offlineFallbackPack.sources.length > 0 && (
+            <section className="bg-[var(--color-surface-alt)] border border-[var(--color-border-strong)] rounded-[var(--radius-card)] p-5 sm:p-7 space-y-3">
+              <h2 className="text-base font-bold text-[var(--color-text)]">
+                {t('contentDetail.sources.title')}
+              </h2>
+              <ol className="space-y-2 text-sm">
+                {offlineFallbackPack.sources.map((src, idx) => (
+                  <li key={`${src.url}-${idx}`} className="text-[var(--color-text)]">
+                    <span className="font-semibold">{src.title}</span>
+                    {src.url && (
+                      <span dir="ltr" className="block text-xs font-mono text-[var(--color-muted)]">
+                        {src.url}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
+          <Suspense fallback={null}>
+            <LazyStudyToolsPanel
+              contentId={offlineFallbackPack.contentId}
+              contentSlug={offlineFallbackPack.slug}
+              contentTitle={offlineFallbackPack.title}
+              entries={studyAndOffline.studyEntries}
+              isLoading={studyAndOffline.isLoadingStudy}
+              draftHighlight={studyAndOffline.draftHighlight}
+              highlightedEntryId={studyAndOffline.highlightedEntryId}
+              onClearDraft={studyAndOffline.clearDraft}
+              onCreateEntry={studyAndOffline.createStudyEntry}
+              onUpdateEntry={studyAndOffline.updateStudyEntry}
+              onDeleteEntry={studyAndOffline.deleteStudyEntry}
+            />
+          </Suspense>
+        </div>
+      </MainLayout>
+    );
+  }
+
   if (isNotFound || !detail) {
     return <NotFoundPage currentRoute={currentRoute} />;
   }
@@ -1023,6 +1129,10 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
             streamUrl={streamSource?.url ?? null}
             streamProtocol={streamSource?.protocol ?? null}
             qualityRenditions={qualityRenditions}
+            seekRequest={studyAndOffline.seekRequest}
+            timestampMarkers={studyAndOffline.timestampMarkers}
+            onAddTimestampBookmark={studyAndOffline.handleAddTimestampBookmark}
+            onTimeChange={studyAndOffline.setCurrentMediaSeconds}
           />
           {renderPrimaryDownloadBar(primaryFile)}
         </div>
@@ -1039,6 +1149,10 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
             fileName={primaryFile?.originalFileName}
             sizeBytes={primaryFile?.sizeBytes}
             isLoading={isLoadingMedia}
+            seekRequest={studyAndOffline.seekRequest}
+            timestampMarkers={studyAndOffline.timestampMarkers}
+            onAddTimestampBookmark={studyAndOffline.handleAddTimestampBookmark}
+            onTimeChange={studyAndOffline.setCurrentMediaSeconds}
           />
           {renderPrimaryDownloadBar(primaryFile)}
         </div>
@@ -1332,18 +1446,36 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
                     {t('story.action.createButton')}
                   </Button>
                 )}
+                <Button
+                  variant={studyAndOffline.isSavedOffline ? 'primary' : 'outline'}
+                  size="sm"
+                  disabled={studyAndOffline.isTogglingOffline}
+                  aria-pressed={studyAndOffline.isSavedOffline}
+                  onClick={() => void studyAndOffline.handleToggleOfflineSave()}
+                  startIcon={
+                    studyAndOffline.isSavedOffline ? (
+                      <Check className="w-4 h-4" />
+                    ) : (
+                      <HardDriveDownload className="w-4 h-4" />
+                    )
+                  }
+                >
+                  {studyAndOffline.isSavedOffline
+                    ? t('offline.action.savedButton')
+                    : t('offline.action.saveButton')}
+                </Button>
               </div>
 
-              {shareFeedback && (
+              {(shareFeedback || studyAndOffline.offlineNotice) && (
                 <p
                   role="status"
                   className={`text-xs font-medium ${
-                    shareFeedback.type === 'success'
-                      ? 'text-[var(--color-success-text)]'
-                      : 'text-[var(--color-error-text)]'
+                    shareFeedback?.type === 'error'
+                      ? 'text-[var(--color-error-text)]'
+                      : 'text-[var(--color-success-text)]'
                   }`}
                 >
-                  {shareFeedback.text}
+                  {studyAndOffline.offlineNotice ?? shareFeedback?.text}
                 </p>
               )}
             </div>
@@ -1456,9 +1588,37 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
             <h2 className="text-base sm:text-lg font-bold text-[var(--color-text)] pb-3 border-b border-[var(--color-border)]">
               {t('contentDetail.article.title')}
             </h2>
-            <SanitizedArticleBody html={detail.sanitizedBodyHtml} />
+            <SanitizedArticleBody
+              html={detail.sanitizedBodyHtml}
+              highlights={studyAndOffline.articleHighlights}
+              onCreateHighlight={studyAndOffline.handleCreateHighlightFromBody}
+              onSelectHighlight={studyAndOffline.setHighlightedEntryId}
+            />
           </section>
         )}
+
+        {/* Stage 35: Lazy-loaded Deep Study Tools Panel */}
+        <Suspense fallback={null}>
+          <LazyStudyToolsPanel
+            contentId={item.id}
+            contentSlug={item.slug}
+            contentTitle={item.title}
+            supportsTimestamps={
+              item.format === 'Video' || item.format === 'Film' || item.format === 'Audio'
+            }
+            currentMediaSeconds={studyAndOffline.currentMediaSeconds}
+            entries={studyAndOffline.studyEntries}
+            isLoading={studyAndOffline.isLoadingStudy}
+            draftHighlight={studyAndOffline.draftHighlight}
+            draftTimestampSeconds={studyAndOffline.draftTimestampSeconds}
+            highlightedEntryId={studyAndOffline.highlightedEntryId}
+            onClearDraft={studyAndOffline.clearDraft}
+            onCreateEntry={studyAndOffline.createStudyEntry}
+            onUpdateEntry={studyAndOffline.updateStudyEntry}
+            onDeleteEntry={studyAndOffline.deleteStudyEntry}
+            onSeekTimestamp={studyAndOffline.handleSeekTimestamp}
+          />
+        </Suspense>
 
         {/* Attachment Files (when present) */}
         {attachmentFiles.length > 0 && (

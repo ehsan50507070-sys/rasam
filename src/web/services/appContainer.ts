@@ -12,6 +12,7 @@ import { ContentDetailService } from '../../core/services/contentDetailService';
 import { ContentIntegrityService } from '../../core/services/contentIntegrityService';
 import { ContentManagementService } from '../../core/services/contentManagementService';
 import { ContentRequestService } from '../../core/services/contentRequestService';
+import { ContentRevisionService } from '../../core/services/contentRevisionService';
 import { ContentTranslationService } from '../../core/services/contentTranslationService';
 import { DailyStatAggregationService } from '../../core/services/dailyStatAggregationService';
 import { DownloadService } from '../../core/services/downloadService';
@@ -23,6 +24,7 @@ import { HomePageService } from '../../core/services/homePageService';
 import { InitialSuperAdminService } from '../../core/services/initialSuperAdminService';
 import { InteractionService } from '../../core/services/interactionService';
 import { LayoutManagementService } from '../../core/services/layoutManagementService';
+import { OfflineReadingService } from '../../core/services/offlineReadingService';
 import { OtpService } from '../../core/services/otpService';
 import { PermissionPolicyService } from '../../core/services/permissionPolicyService';
 import { PersonalizationService } from '../../core/services/personalizationService';
@@ -38,6 +40,7 @@ import { StaffManagementService } from '../../core/services/staffManagementServi
 import { StorageMigrationService } from '../../core/services/storageMigrationService';
 import { StoryService } from '../../core/services/storyService';
 import { StudioExclusiveGameService } from '../../core/services/studioExclusiveGameService';
+import { StudyToolsService } from '../../core/services/studyToolsService';
 import { TaxonomyService } from '../../core/services/taxonomyService';
 import { UserManagementService } from '../../core/services/userManagementService';
 import { ViewTrackerService } from '../../core/services/viewTrackerService';
@@ -55,6 +58,7 @@ import { IndexedDbCollectionRepository } from '../../infrastructure/data/Indexed
 import { IndexedDbCommentRepository } from '../../infrastructure/data/IndexedDbCommentRepository';
 import { IndexedDbContentRepository } from '../../infrastructure/data/IndexedDbContentRepository';
 import { IndexedDbContentRequestRepository } from '../../infrastructure/data/IndexedDbContentRequestRepository';
+import { IndexedDbContentRevisionRepository } from '../../infrastructure/data/IndexedDbContentRevisionRepository';
 import { IndexedDbContentTranslationRepository } from '../../infrastructure/data/IndexedDbContentTranslationRepository';
 import { IndexedDbDailyStatRepository } from '../../infrastructure/data/IndexedDbDailyStatRepository';
 import { IndexedDbDataStore } from '../../infrastructure/data/IndexedDbDataStore';
@@ -63,6 +67,7 @@ import { IndexedDbFilmRepository } from '../../infrastructure/data/IndexedDbFilm
 import { IndexedDbGameRepository } from '../../infrastructure/data/IndexedDbGameRepository';
 import { IndexedDbInteractionRepository } from '../../infrastructure/data/IndexedDbInteractionRepository';
 import { IndexedDbLayoutRepository } from '../../infrastructure/data/IndexedDbLayoutRepository';
+import { IndexedDbStudyRepository } from '../../infrastructure/data/IndexedDbStudyRepository';
 import { IndexedDbTaxonomyRepository } from '../../infrastructure/data/IndexedDbTaxonomyRepository';
 import { IndexedDbUserTopicAffinityRepository } from '../../infrastructure/data/IndexedDbUserTopicAffinityRepository';
 import { IndexedDbViewEventRepository } from '../../infrastructure/data/IndexedDbViewEventRepository';
@@ -113,6 +118,8 @@ export interface AppContainer {
   gameRepository: IndexedDbGameRepository;
   collectionRepository: IndexedDbCollectionRepository;
   contentTranslationRepository: IndexedDbContentTranslationRepository;
+  contentRevisionRepository: IndexedDbContentRevisionRepository;
+  studyRepository: IndexedDbStudyRepository;
   gamePackageStorage: Html5GamePackageService;
   studioExclusiveGameCatalog: StudioExclusiveGameCatalog;
   accountCleanupRepository: IndexedDbAccountCleanupRepository;
@@ -158,6 +165,9 @@ export interface AppContainer {
   studioExclusiveGameService: StudioExclusiveGameService;
   collectionService: CollectionService;
   contentTranslationService: ContentTranslationService;
+  contentRevisionService: ContentRevisionService;
+  studyToolsService: StudyToolsService;
+  offlineReadingService: OfflineReadingService;
   homePageService: HomePageService;
   layoutManagementService: LayoutManagementService;
   announcementService: AnnouncementService;
@@ -205,6 +215,8 @@ const bookRepository = new IndexedDbBookRepository(dataStore);
 const gameRepository = new IndexedDbGameRepository(dataStore);
 const collectionRepository = new IndexedDbCollectionRepository(dataStore);
 const contentTranslationRepository = new IndexedDbContentTranslationRepository(dataStore);
+const contentRevisionRepository = new IndexedDbContentRevisionRepository(dataStore);
+const studyRepository = new IndexedDbStudyRepository(dataStore);
 const gamePackageStorage = new Html5GamePackageService(dataStore);
 const studioExclusiveGameCatalog = new StudioExclusiveGameCatalog();
 const accountCleanupRepository = new IndexedDbAccountCleanupRepository(dataStore);
@@ -315,6 +327,12 @@ const taxonomyService = new TaxonomyService(
   fileUploadService,
   logger,
 );
+const contentRevisionService = new ContentRevisionService(
+  contentRevisionRepository,
+  permissionPolicyService,
+  clock,
+  logger,
+);
 const contentManagementService = new ContentManagementService(
   contentRepository,
   taxonomyRepository,
@@ -323,6 +341,7 @@ const contentManagementService = new ContentManagementService(
   searchNormalizer,
   clock,
   logger,
+  contentRevisionService,
 );
 const contentCatalogService = new ContentCatalogService(
   contentRepository,
@@ -439,6 +458,18 @@ const contentTranslationService = new ContentTranslationService({
   contentRepository,
   policyService: permissionPolicyService,
   searchNormalizer,
+  clock,
+  logger,
+});
+const studyToolsService = new StudyToolsService({
+  studyRepository,
+  contentRepository,
+  clock,
+  logger,
+});
+const offlineReadingService = new OfflineReadingService({
+  studyRepository,
+  contentRepository,
   clock,
   logger,
 });
@@ -795,6 +826,8 @@ export const appContainer: AppContainer = {
   gameRepository,
   collectionRepository,
   contentTranslationRepository,
+  contentRevisionRepository,
+  studyRepository,
   gamePackageStorage,
   studioExclusiveGameCatalog,
   accountCleanupRepository,
@@ -840,6 +873,9 @@ export const appContainer: AppContainer = {
   studioExclusiveGameService,
   collectionService,
   contentTranslationService,
+  contentRevisionService,
+  studyToolsService,
+  offlineReadingService,
   homePageService,
   layoutManagementService,
   announcementService,

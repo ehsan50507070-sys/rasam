@@ -47,6 +47,9 @@ export const STORE_NAMES = {
   COLLECTION_ITEMS: 'collectionItems',
   COLLECTION_PROGRESS: 'collectionProgress',
   CONTENT_TRANSLATIONS: 'contentTranslations',
+  STUDY_NOTES: 'studyNotes',
+  OFFLINE_PACKS: 'offlinePacks',
+  CONTENT_REVISIONS: 'contentRevisions',
 } as const;
 
 export const STAGE3_OBJECT_STORES: readonly string[] = [
@@ -157,6 +160,15 @@ export const STAGE32_OBJECT_STORES: readonly string[] = [
 
 export const STAGE33_OBJECT_STORES: readonly string[] = [
   STORE_NAMES.CONTENT_TRANSLATIONS,
+] as const;
+
+export const STAGE35_OBJECT_STORES: readonly string[] = [
+  STORE_NAMES.STUDY_NOTES,
+  STORE_NAMES.OFFLINE_PACKS,
+] as const;
+
+export const STAGE36_OBJECT_STORES = [
+  STORE_NAMES.CONTENT_REVISIONS,
 ] as const;
 
 interface IndexSpec {
@@ -681,6 +693,42 @@ const STAGE33_STORE_SPECS: readonly StoreSpec[] = [
   },
 ];
 
+const STAGE35_STORE_SPECS: readonly StoreSpec[] = [
+  {
+    name: STORE_NAMES.STUDY_NOTES,
+    keyPath: 'id',
+    autoIncrement: true,
+    indexes: [
+      { name: 'by_actorKey', keyPath: 'actorKey' },
+      { name: 'by_contentId', keyPath: 'contentId' },
+      { name: 'by_actor_content', keyPath: ['actorKey', 'contentId'] },
+      { name: 'by_kind', keyPath: 'kind' },
+      { name: 'by_updatedAt', keyPath: 'updatedAt' },
+    ],
+  },
+  {
+    name: STORE_NAMES.OFFLINE_PACKS,
+    keyPath: 'contentId',
+    indexes: [
+      { name: 'by_slug', keyPath: 'slug', unique: true },
+      { name: 'by_savedAt', keyPath: 'savedAt' },
+    ],
+  },
+];
+
+const STAGE36_STORE_SPECS: readonly StoreSpec[] = [
+  {
+    name: STORE_NAMES.CONTENT_REVISIONS,
+    keyPath: 'id',
+    autoIncrement: true,
+    indexes: [
+      { name: 'by_contentId', keyPath: 'contentId' },
+      { name: 'by_content_version', keyPath: ['contentId', 'versionNumber'], unique: true },
+      { name: 'by_createdAt', keyPath: 'createdAt' },
+    ],
+  },
+];
+
 export const DATABASE_MIGRATIONS: readonly MigrationStep[] = [
   {
     version: 1,
@@ -972,6 +1020,22 @@ export const DATABASE_MIGRATIONS: readonly MigrationStep[] = [
     version: 23,
     up: (db, transaction) => {
       for (const spec of STAGE33_STORE_SPECS) {
+        ensureStore(db, transaction, spec);
+      }
+    },
+  },
+  {
+    version: 24,
+    up: (db, transaction) => {
+      for (const spec of STAGE35_STORE_SPECS) {
+        ensureStore(db, transaction, spec);
+      }
+    },
+  },
+  {
+    version: 25,
+    up: (db, transaction) => {
+      for (const spec of STAGE36_STORE_SPECS) {
         ensureStore(db, transaction, spec);
       }
     },

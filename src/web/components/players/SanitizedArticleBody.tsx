@@ -1,8 +1,40 @@
-import { createElement, Fragment, type ReactNode } from 'react';
+import { Highlighter, StickyNote, X } from 'lucide-react';
+import {
+  createElement,
+  Fragment,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import type { HighlightColor } from '../../../core/domain/study';
 import { isSafeAnchorHref, sanitizeHtml } from '../../../core/services/htmlSanitizer';
+import { t } from '../../resources/i18n';
+
+export interface ArticleHighlightItem {
+  id: number;
+  quoteText: string;
+  highlightColor: HighlightColor;
+  noteText?: string;
+}
 
 export interface SanitizedArticleBodyProps {
   html: string;
+  highlights?: readonly ArticleHighlightItem[];
+  onCreateHighlight?: (
+    quoteText: string,
+    color: HighlightColor,
+    openNote?: boolean,
+  ) => void;
+  onSelectHighlight?: (entryId: number) => void;
+  onHighlightClick?: (entryId: number) => void;
+}
+
+interface FloatingSelectionState {
+  quoteText: string;
+  top: number;
+  left: number;
 }
 
 const ALLOWED_RENDER_TAGS = new Set([
@@ -25,6 +57,18 @@ const ALLOWED_RENDER_TAGS = new Set([
   'code',
   'pre',
 ]);
+
+function getHighlightMarkClassName(color: HighlightColor): string {
+  switch (color) {
+    case 'green':
+      return 'bg-emerald-200/80 text-[var(--color-text)] rounded px-0.5 cursor-pointer hover:bg-emerald-300/80 transition-colors';
+    case 'blue':
+      return 'bg-sky-200/80 text-[var(--color-text)] rounded px-0.5 cursor-pointer hover:bg-sky-300/80 transition-colors';
+    case 'yellow':
+    default:
+      return 'bg-amber-200/85 text-[var(--color-text)] rounded px-0.5 cursor-pointer hover:bg-amber-300/85 transition-colors';
+  }
+}
 
 function getTagClassName(tag: string): string | undefined {
   switch (tag) {
@@ -57,9 +101,91 @@ function getTagClassName(tag: string): string | undefined {
   }
 }
 
-function domNodeToReact(node: ChildNode, key: string): ReactNode {
+function splitTextWithHighlights(
+  text: string,
+  keyPrefix: string,
+  sortedHighlights: readonly ArticleHighlightItem[],
+  onSelectHighlight?: (entryId: number) => void,
+): ReactNode {
+  if (!text || sortedHighlights.length === 0) {
+    return text;
+  }
+
+  const pieces: ReactNode[] = [];
+  let cursor = 0;
+  let segmentIndex = 0;
+
+  while (cursor < text.length) {
+    let bestIndex = -1;
+    let bestHighlight: ArticleHighlightItem | null = null;
+
+    for (const hl of sortedHighlights) {
+      const needle = hl.quoteText;
+      if (!needle || needle.length < 2) {
+        continue;
+      }
+      const foundAt = text.indexOf(needle, cursor);
+      if (foundAt !== -1) {
+        if (
+          bestIndex === -1 ||
+          foundAt < bestIndex ||
+          (foundAt === bestIndex &&
+            bestHighlight &&
+            needle.length > bestHighlight.quoteText.length)
+        ) {
+          bestIndex = foundAt;
+          bestHighlight = hl;
+        }
+      }
+    }
+
+    if (bestIndex === -1 || !bestHighlight) {
+      pieces.push(text.slice(cursor));
+      break;
+    }
+
+    if (bestIndex > cursor) {
+      pieces.push(text.slice(cursor, bestIndex));
+    }
+
+    const matchedText = text.slice(bestIndex, bestIndex + bestHighlight.quoteText.length);
+    const matchedId = bestHighlight.id;
+    pieces.push(
+      createElement(
+        'mark',
+        {
+          key: `${keyPrefix}-hl-${matchedId}-${segmentIndex}`,
+          'data-highlight-id': matchedId,
+          title: bestHighlight.noteText || undefined,
+          className: getHighlightMarkClassName(bestHighlight.highlightColor),
+          onClick: onSelectHighlight
+            ? () => onSelectHighlight(matchedId)
+            : undefined,
+        },
+        matchedText,
+      ),
+    );
+
+    cursor = bestIndex + bestHighlight.quoteText.length;
+    segmentIndex += 1;
+  }
+
+  return pieces.length === 1 ? pieces[0] : pieces;
+}
+
+function domNodeToReact(
+  node: ChildNode,
+  key: string,
+  sortedHighlights: readonly ArticleHighlightItem[],
+  onSelectHighlight?: (entryId: number) => void,
+): ReactNode {
   if (node.nodeType === 3) {
-    return node.textContent;
+    return splitTextWithHighlights(
+      node.textContent ?? '',
+      key,
+      sortedHighlights,
+      onSelectHighlight,
+    );
   }
   if (node.nodeType !== 1) {
     return null;
@@ -68,7 +194,7 @@ function domNodeToReact(node: ChildNode, key: string): ReactNode {
   const el = node as Element;
   const tag = el.tagName.toLowerCase();
   const children = Array.from(el.childNodes).map((child, idx) =>
-    domNodeToReact(child, `${key}-${idx}`),
+    domNodeToReact(child, `${key}-${idx}`, sortedHighlights, onSelectHighlight),
   );
 
   if (!ALLOWED_RENDER_TAGS.has(tag)) {
@@ -104,21 +230,172 @@ function domNodeToReact(node: ChildNode, key: string): ReactNode {
   );
 }
 
-export function SanitizedArticleBody({ html }: SanitizedArticleBodyProps) {
-  const cleanHtml = sanitizeHtml(html);
+export function SanitizedArticleBody({
+  html,
+  highlights = [],
+  onCreateHighlight,
+  onSelectHighlight,
+  onHighlightClick,
+}: SanitizedArticleBodyProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [floatingSelection, setFloatingSelection] =
+    useState<FloatingSelectionState | null>(null);
+
+  const handleHighlightActivate = useCallback(
+    (entryId: number) => {
+      onHighlightClick?.(entryId);
+      onSelectHighlight?.(entryId);
+    },
+    [onHighlightClick, onSelectHighlight],
+  );
+  const activeHighlightCallback =
+    onHighlightClick || onSelectHighlight ? handleHighlightActivate : undefined;
+
+  const cleanHtml = useMemo(() => sanitizeHtml(html), [html]);
+
+  const sortedHighlights = useMemo(
+    () =>
+      [...highlights]
+        .filter((h) => h.quoteText.trim().length >= 2)
+        .sort((a, b) => b.quoteText.length - a.quoteText.length),
+    [highlights],
+  );
+
+  const renderedNodes = useMemo(() => {
+    if (!cleanHtml) {
+      return null;
+    }
+    if (typeof DOMParser === 'undefined') {
+      const plain = cleanHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      return (
+        <p className="text-sm sm:text-base text-[var(--color-text)] leading-[1.9]">
+          {splitTextWithHighlights(plain, 'art-plain', sortedHighlights, activeHighlightCallback)}
+        </p>
+      );
+    }
+    const doc = new DOMParser().parseFromString(cleanHtml, 'text/html');
+    return Array.from(doc.body.childNodes).map((node, idx) =>
+      domNodeToReact(node, `art-${idx}`, sortedHighlights, activeHighlightCallback),
+    );
+  }, [cleanHtml, sortedHighlights, activeHighlightCallback]);
+
+  const inspectSelection = useCallback(() => {
+    if (!onCreateHighlight || typeof window === 'undefined') {
+      return;
+    }
+    const container = containerRef.current;
+    const selection = window.getSelection();
+    if (!container || !selection || selection.isCollapsed || selection.rangeCount === 0) {
+      setFloatingSelection(null);
+      return;
+    }
+
+    const range = selection.getRangeAt(0);
+    if (!container.contains(range.commonAncestorContainer)) {
+      setFloatingSelection(null);
+      return;
+    }
+
+    const quoteText = selection.toString().replace(/\s+/g, ' ').trim();
+    if (quoteText.length < 2 || quoteText.length > 800) {
+      setFloatingSelection(null);
+      return;
+    }
+
+    const rect = range.getBoundingClientRect();
+    const containerRect = container.getBoundingClientRect();
+    const top = Math.max(0, rect.top - containerRect.top - 48);
+    const centerLeft = rect.left - containerRect.left + rect.width / 2;
+    const clampedLeft = Math.max(
+      110,
+      Math.min(centerLeft, Math.max(110, containerRect.width - 110)),
+    );
+
+    setFloatingSelection({
+      quoteText,
+      top,
+      left: clampedLeft,
+    });
+  }, [onCreateHighlight]);
+
+  const handleApplyHighlight = (color: HighlightColor, openNote = false) => {
+    if (!floatingSelection || !onCreateHighlight) {
+      return;
+    }
+    const selectedText = floatingSelection.quoteText;
+    setFloatingSelection(null);
+    if (typeof window !== 'undefined') {
+      window.getSelection()?.removeAllRanges();
+    }
+    onCreateHighlight(selectedText, color, openNote);
+  };
+
   if (!cleanHtml) {
     return null;
   }
 
-  if (typeof DOMParser === 'undefined') {
-    const plain = cleanHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-    return <p className="text-sm sm:text-base text-[var(--color-text)] leading-[1.9]">{plain}</p>;
-  }
-
-  const doc = new DOMParser().parseFromString(cleanHtml, 'text/html');
-  const nodes = Array.from(doc.body.childNodes).map((node, idx) =>
-    domNodeToReact(node, `art-${idx}`),
+  return (
+    <div
+      ref={containerRef}
+      onMouseUp={inspectSelection}
+      onKeyUp={inspectSelection}
+      onTouchEnd={inspectSelection}
+      className="relative max-w-prose text-right break-words"
+    >
+      {floatingSelection && onCreateHighlight && (
+        <div
+          role="toolbar"
+          aria-label={t('study.highlight.toolbarAria')}
+          style={{
+            top: `${floatingSelection.top}px`,
+            left: `${floatingSelection.left}px`,
+          }}
+          className="absolute z-30 -translate-x-1/2 flex items-center gap-1.5 px-2.5 py-1.5 rounded-[var(--radius-control)] bg-[var(--color-surface)] border border-[var(--color-border-strong)] shadow-lg"
+        >
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--color-muted)] whitespace-nowrap">
+            <Highlighter className="w-3.5 h-3.5 text-[var(--color-primary)]" aria-hidden="true" />
+            <span>{t('study.highlight.action')}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => handleApplyHighlight('yellow', false)}
+            aria-label={t('study.color.yellow')}
+            title={t('study.color.yellow')}
+            className="w-6 h-6 rounded-full bg-amber-300 border border-amber-500/60 hover:scale-110 transition-transform"
+          />
+          <button
+            type="button"
+            onClick={() => handleApplyHighlight('green', false)}
+            aria-label={t('study.color.green')}
+            title={t('study.color.green')}
+            className="w-6 h-6 rounded-full bg-emerald-300 border border-emerald-500/60 hover:scale-110 transition-transform"
+          />
+          <button
+            type="button"
+            onClick={() => handleApplyHighlight('blue', false)}
+            aria-label={t('study.color.blue')}
+            title={t('study.color.blue')}
+            className="w-6 h-6 rounded-full bg-sky-300 border border-sky-500/60 hover:scale-110 transition-transform"
+          />
+          <button
+            type="button"
+            onClick={() => handleApplyHighlight('yellow', true)}
+            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] text-[var(--color-text)] border border-[var(--color-border)] hover:border-[var(--color-primary)] whitespace-nowrap"
+          >
+            <StickyNote className="w-3 h-3" aria-hidden="true" />
+            <span>{t('study.highlight.withNote')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setFloatingSelection(null)}
+            aria-label={t('study.action.close')}
+            className="p-1 text-[var(--color-muted)] hover:text-[var(--color-text)]"
+          >
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+      {renderedNodes}
+    </div>
   );
-
-  return <div className="max-w-prose text-right break-words">{nodes}</div>;
 }

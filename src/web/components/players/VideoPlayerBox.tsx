@@ -1,4 +1,4 @@
-import { Captions, ExternalLink, Film, SlidersHorizontal } from 'lucide-react';
+import { BookmarkPlus, Captions, ExternalLink, Film, SlidersHorizontal } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AdaptiveStreamProtocol } from '../../../core/domain/content';
 import {
@@ -8,6 +8,7 @@ import {
   type AdaptiveQualityLevel,
   type NetworkConnectionHint,
 } from '../../../core/services/adaptiveStreamService';
+import { formatStudyTimestamp } from '../../../core/services/studyToolsService';
 import { formatFileSizeParts, toPersianDigits } from '../../resources/formatters';
 import { getActiveLanguage, t } from '../../resources/i18n';
 import {
@@ -35,6 +36,12 @@ export interface VideoQualityRendition {
   src: string;
 }
 
+export interface MediaTimestampMarker {
+  id: number;
+  seconds: number;
+  label: string;
+}
+
 export interface VideoPlayerBoxProps {
   blobUrl: string | null;
   externalUrl: string | null;
@@ -47,6 +54,11 @@ export interface VideoPlayerBoxProps {
   streamUrl?: string | null;
   streamProtocol?: AdaptiveStreamProtocol | null;
   qualityRenditions?: VideoQualityRendition[];
+  seekRequest?: { seconds: number; nonce: number } | null;
+  seekToSeconds?: number | null;
+  timestampMarkers?: readonly MediaTimestampMarker[];
+  onAddTimestampBookmark?: (currentSeconds: number) => void;
+  onTimeChange?: (currentSeconds: number) => void;
 }
 
 const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 2] as const;
@@ -141,6 +153,11 @@ export function VideoPlayerBox({
   streamUrl = null,
   streamProtocol = null,
   qualityRenditions = [],
+  seekRequest = null,
+  seekToSeconds = null,
+  timestampMarkers = [],
+  onAddTimestampBookmark,
+  onTimeChange,
 }: VideoPlayerBoxProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const adaptiveControllerRef = useRef<AdaptiveStreamController | null>(null);
@@ -242,6 +259,46 @@ export function VideoPlayerBox({
       videoRef.current.playbackRate = playbackRate;
     }
   }, [playbackRate, effectiveProgressiveSrc, streamUrl, fellBackToProgressive]);
+
+  useEffect(() => {
+    if (!seekRequest || !videoRef.current) {
+      return;
+    }
+    const videoEl = videoRef.current;
+    const safeSec = Math.max(0, seekRequest.seconds);
+    const clamped =
+      Number.isFinite(videoEl.duration) && videoEl.duration > 0
+        ? Math.min(safeSec, Math.max(0, videoEl.duration - 0.1))
+        : safeSec;
+    try {
+      videoEl.currentTime = clamped;
+      videoEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } catch {
+      // Ignore seek errors before metadata is loaded
+    }
+  }, [seekRequest?.nonce]);
+
+  useEffect(() => {
+    if (
+      typeof seekToSeconds !== 'number' ||
+      !Number.isFinite(seekToSeconds) ||
+      seekToSeconds < 0 ||
+      !videoRef.current
+    ) {
+      return;
+    }
+    const videoEl = videoRef.current;
+    const clamped =
+      Number.isFinite(videoEl.duration) && videoEl.duration > 0
+        ? Math.min(seekToSeconds, Math.max(0, videoEl.duration - 0.1))
+        : seekToSeconds;
+    try {
+      videoEl.currentTime = clamped;
+      videoEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } catch {
+      // Ignore seek errors before metadata is loaded
+    }
+  }, [seekToSeconds]);
 
   const applyTextTrackModes = useCallback(() => {
     const videoEl = videoRef.current;
@@ -452,6 +509,11 @@ export function VideoPlayerBox({
             preload="metadata"
             playsInline
             onLoadedMetadata={handleLoadedMetadata}
+            onTimeUpdate={() => {
+              if (videoRef.current && onTimeChange) {
+                onTimeChange(Math.floor(videoRef.current.currentTime || 0));
+              }
+            }}
             aria-label={title}
             className="w-full h-full object-contain"
           >
@@ -659,8 +721,52 @@ export function VideoPlayerBox({
                 );
               })}
             </div>
+
+            {onAddTimestampBookmark && (
+              <button
+                type="button"
+                onClick={() =>
+                  onAddTimestampBookmark(Math.floor(videoRef.current?.currentTime ?? 0))
+                }
+                className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 text-xs font-semibold rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-primary)] border border-[var(--color-primary)]/40 hover:bg-[var(--color-primary-button)] hover:text-[var(--color-on-primary)] transition-colors whitespace-nowrap shrink-0"
+              >
+                <BookmarkPlus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{t('study.timestamp.bookmarkMoment')}</span>
+              </button>
+            )}
           </div>
         </div>
+
+        {timestampMarkers.length > 0 && (
+          <div className="px-4 py-2 bg-[var(--color-surface)] border-t border-[var(--color-border)] flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-[var(--color-muted)] whitespace-nowrap">
+              {t('study.timestamp.savedMoments')}:
+            </span>
+            {timestampMarkers.map((marker) => (
+              <button
+                key={marker.id}
+                type="button"
+                onClick={() => {
+                  const videoEl = videoRef.current;
+                  if (videoEl) {
+                    try {
+                      videoEl.currentTime = marker.seconds;
+                    } catch {
+                      // Ignore seek error before ready
+                    }
+                  }
+                }}
+                title={marker.label}
+                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] text-[var(--color-text)] border border-[var(--color-border)] hover:border-[var(--color-primary)] transition-colors tabular-nums-strict max-w-[200px]"
+              >
+                <span dir="ltr" className="font-mono text-[var(--color-primary)] shrink-0">
+                  {formatStudyTimestamp(marker.seconds)}
+                </span>
+                {marker.label && <span className="truncate">{marker.label}</span>}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     );
   }

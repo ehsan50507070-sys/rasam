@@ -3,13 +3,14 @@ import {
   CheckCircle2,
   Edit3,
   FileText,
+  History,
   Image as ImageIcon,
   Plus,
   RotateCcw,
   Sparkles,
   Star,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CONTENT_FORMATS,
   ContentStatus,
@@ -40,6 +41,10 @@ import { t } from '../../resources/i18n';
 import { navigateToHash } from '../../router/HashRouter';
 import { appContainer } from '../../services/appContainer';
 import { AdminLayout } from '../AdminLayout';
+
+const LazyContentRevisionHistoryModal = lazy(
+  () => import('../components/ContentRevisionHistoryModal'),
+);
 
 interface AdminContentListPageProps {
   currentRoute: string;
@@ -130,6 +135,7 @@ export function AdminContentListPage({ currentRoute }: AdminContentListPageProps
   } | null>(null);
 
   const [archiveTarget, setArchiveTarget] = useState<AdminContentSummary | null>(null);
+  const [historyTarget, setHistoryTarget] = useState<{ id: number; title: string } | null>(null);
 
   const revokeThumbnailUrls = useCallback(() => {
     for (const url of objectUrlsRef.current) {
@@ -435,6 +441,17 @@ export function AdminContentListPage({ currentRoute }: AdminContentListPageProps
               {t('admin.content.list.editAction')}
             </Button>
 
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() =>
+                setHistoryTarget({ id: row.item.id, title: row.item.title })
+              }
+              startIcon={<History className="w-3.5 h-3.5" />}
+            >
+              {t('admin.content.list.historyAction')}
+            </Button>
+
             {row.item.status === ContentStatus.Draft && (
               <Button
                 size="sm"
@@ -656,6 +673,19 @@ export function AdminContentListPage({ currentRoute }: AdminContentListPageProps
             : ''}
         </p>
       </Modal>
+
+      {/* Lazy-loaded Revision History & Diff Modal (Stage 36) */}
+      <Suspense fallback={null}>
+        {historyTarget && (
+          <LazyContentRevisionHistoryModal
+            open={Boolean(historyTarget)}
+            contentId={historyTarget.id}
+            contentTitle={historyTarget.title}
+            onClose={() => setHistoryTarget(null)}
+            onRolledBack={() => void loadContents()}
+          />
+        )}
+      </Suspense>
     </AdminLayout>
   );
 }

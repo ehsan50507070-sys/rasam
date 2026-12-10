@@ -13,3 +13,5 @@ export * from './story';
 export * from './games';
 export * from './i18n';
 export * from './collections';
+export * from './study';
+export * from './revisions';

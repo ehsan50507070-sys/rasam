@@ -1,4 +1,5 @@
 import {
+  Download,
   Globe,
   Heart,
   KeyRound,
@@ -7,6 +8,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   User,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -24,6 +26,13 @@ import type { ResourceKey } from '../resources/fa';
 import { t } from '../resources/i18n';
 import { navigateToHash } from '../router/HashRouter';
 import { appContainer } from '../services/appContainer';
+import {
+  getPwaInstallState,
+  isBrowserOnline,
+  subscribeNetworkStatus,
+  subscribePwaInstallState,
+  triggerPwaInstallAsync,
+} from '../services/pwaOfflineService';
 import { Alert, Button } from '../components/ui';
 
 export interface MainLayoutProps {
@@ -80,6 +89,19 @@ export function MainLayout({
   const [footerPages, setFooterPages] = useState<StaticPage[]>([]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState<boolean>(() => isBrowserOnline());
+  const [pwaInstallState, setPwaInstallState] = useState(() => getPwaInstallState());
+
+  useEffect(() => {
+    const unsubNet = subscribeNetworkStatus(setIsOnline);
+    const unsubPwa = subscribePwaInstallState(() =>
+      setPwaInstallState(getPwaInstallState()),
+    );
+    return () => {
+      unsubNet();
+      unsubPwa();
+    };
+  }, []);
 
   useEffect(() => {
     if (lastSwitchNotice && effectiveAgeGroup) {
@@ -798,6 +820,41 @@ export function MainLayout({
               <Globe className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{t('layout.header.languageExperimentalNotice')}</span>
             </span>
+          </div>
+        </div>
+      )}
+
+      {/* Stage 35: Slim Offline Status Strip */}
+      {!isOnline && (
+        <div
+          role="status"
+          className="bg-[var(--color-surface-alt)] border-b border-[var(--color-border-strong)] text-[var(--color-text)] text-xs py-2 px-3 sm:px-6"
+        >
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2 font-medium">
+              <WifiOff className="w-3.5 h-3.5 text-[var(--color-primary)] shrink-0" aria-hidden="true" />
+              <span>{t('offline.banner.message')}</span>
+            </span>
+            <div className="flex items-center gap-3">
+              {currentUser && (
+                <a
+                  href="#/account/profile?tab=study"
+                  className="font-semibold text-[var(--color-primary)] hover:underline underline-offset-4 whitespace-nowrap"
+                >
+                  {t('offline.banner.openLibrary')}
+                </a>
+              )}
+              {pwaInstallState.canInstall && (
+                <button
+                  type="button"
+                  onClick={() => void triggerPwaInstallAsync()}
+                  className="inline-flex items-center gap-1 font-semibold text-[var(--color-primary)] hover:underline underline-offset-4 whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{t('pwa.install.button')}</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

@@ -407,7 +407,7 @@ export const stage34Tests: UnitTestCase[] = [
 
       assert(envConfig.stageNumber >= 34, 'envConfig.stageNumber must be >= 34');
       assert(envConfig.totalStages >= 34, 'envConfig.totalStages must be >= 34');
-      assertEqual(envConfig.databaseVersion, 23, 'envConfig.databaseVersion must stay 23');
+      assert(envConfig.databaseVersion >= 23, 'envConfig.databaseVersion must be >= 23');
     },
   },
 ];

@@ -23,4 +23,5 @@ export interface IAccountCleanupRepository {
   anonymizeDownloadEventsByUserId(userId: number): Promise<number>;
   anonymizeOptionalCommentsByUserId(userId: number, deletedDisplayName: string): Promise<number>;
   deleteOptionalTopicAffinitiesByUserId(userId: number): Promise<number>;
+  deleteOptionalStudyNotesByUserId?(userId: number): Promise<number>;
 }

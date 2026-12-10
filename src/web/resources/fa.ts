@@ -4297,6 +4297,188 @@ export const faResources = {
     'تفکیک منابع پخش چندکیفیته، انطباق سیاست CSP مرحله ۳۴ و تنظیمات نسخه',
   'tests.stage34.playbackSourcesCspAndConfig.desc':
     'resolveVideoPlaybackSources مانیفست، کیفیت‌های مرتب‌شده و زیرنویس‌ها را تفکیک کرده و سیاست CSP به‌روزشده (media-src/connect-src https:) با validateCspPolicy و stageNumber >= 34 تأیید می‌شود.',
+
+  // Stage 35: Deep Study Tools & Lightweight Offline Reading (PWA)
+  'study.highlight.toolbarAria': 'نوار ابزار هایلایت متن',
+  'study.highlight.action': 'هایلایت',
+  'study.highlight.withNote': 'هایلایت + یادداشت',
+  'study.color.label': 'رنگ هایلایت',
+  'study.color.yellow': 'زرد',
+  'study.color.green': 'سبز',
+  'study.color.blue': 'آبی',
+  'study.action.close': 'بستن',
+  'study.action.edit': 'ویرایش',
+  'study.action.delete': 'حذف',
+  'study.action.saveChanges': 'ذخیره تغییرات',
+  'study.action.cancel': 'انصراف',
+  'study.timestamp.bookmarkMoment': 'ثبت لحظه فعلی',
+  'study.timestamp.savedMoments': 'لحظه‌های نشان‌شده',
+  'study.timestamp.captureCurrent': 'دریافت زمان فعلی',
+  'study.panel.heading': 'ابزارهای مطالعه شخصی (یادداشت، هایلایت و نشانک)',
+  'study.panel.privateHint': 'یادداشت‌ها و هایلایت‌های شما کاملاً شخصی بوده و فقط برای شما ذخیره می‌شوند.',
+  'study.panel.empty': 'هنوز یادداشت، هایلایت یا نشانکی برای این محتوا ثبت نکرده‌اید.',
+  'study.export.markdown': 'خروجی Markdown',
+  'study.export.plainText': 'خروجی متن ساده',
+  'study.kind.note': 'یادداشت',
+  'study.kind.highlight': 'هایلایت',
+  'study.kind.timestamp': 'نشانک زمان',
+  'study.form.quoteLabel': 'متن انتخاب‌شده / نقل‌قول',
+  'study.form.quotePlaceholder': 'بخشی از متن محتوا را انتخاب کنید یا اینجا بنویسید...',
+  'study.form.timestampLabel': 'زمان (ثانیه)',
+  'study.form.noteLabel': 'یادداشت شخصی',
+  'study.form.notePlaceholder': 'نکته، خلاصه یا برداشت خود را بنویسید...',
+  'study.form.saveButton': 'ذخیره در دفتر مطالعه',
+  'study.filter.all': 'همه',
+  'study.filter.highlights': 'هایلایت‌ها',
+  'study.filter.notes': 'یادداشت‌ها',
+  'study.filter.timestamps': 'لحظه‌های رسانه',
+
+  'offline.action.saveButton': 'ذخیره برای مطالعه آفلاین',
+  'offline.action.savedButton': 'ذخیره‌شده برای مطالعه آفلاین',
+  'offline.action.savedNotice': 'بسته سبک مطالعه آفلاین با موفقیت روی این دستگاه ذخیره شد.',
+  'offline.action.removedNotice': 'این محتوا از کتابخانه مطالعه آفلاین حذف شد.',
+  'offline.viewer.fallbackNotice': 'در حال نمایش نسخه ذخیره‌شده آفلاین این محتوا (بدون نیاز به اینترنت).',
+  'offline.banner.message': 'اتصال اینترنت برقرار نیست — محتواهای ذخیره‌شده شما به‌صورت آفلاین در دسترس هستند.',
+  'offline.banner.openLibrary': 'کتابخانه آفلاین',
+
+  'pwa.install.button': 'نصب اپلیکیشن (PWA)',
+  'pwa.install.iosHint': 'در Safari آیفون/آیپد، دکمه Share را بزنید و گزینه «Add to Home Screen» را انتخاب کنید تا اپلیکیشن را نصب نمایید.',
+
+  'profile.tab.study': 'یادداشت‌ها و آفلاین',
+  'profile.study.notesTitle': 'دفتر یادداشت‌ها و هایلایت‌های من',
+  'profile.study.notesSubtitle': 'مرور، جست‌وجو و خروجی گرفتن از تمام هایلایت‌ها، یادداشت‌ها و نشانک‌های زمانی شخصی شما',
+  'profile.study.exportAllMarkdown': 'خروجی کامل (.md)',
+  'profile.study.searchPlaceholder': 'جست‌وجو در عنوان، نقل‌قول یا متن یادداشت...',
+  'profile.study.notesEmpty': 'هنوز هیچ یادداشت یا هایلایتی ثبت نشده است یا موردی مطابق جست‌وجو یافت نشد.',
+  'profile.study.offlineTitle': 'کتابخانه مطالعه آفلاین (PWA)',
+  'profile.study.offlineSubtitle': '{count} محتوای ذخیره‌شده برای مطالعه بدون اینترنت',
+  'profile.study.offlineEmpty': 'هنوز محتوایی برای مطالعه آفلاین ذخیره نکرده‌اید. در صفحه هر محتوا دکمه «ذخیره برای مطالعه آفلاین» را بزنید.',
+  'profile.study.openOfflineItem': 'باز کردن',
+  'profile.study.removeOfflineItem': 'حذف از حافظه آفلاین',
+
+  // Stage 35 Unit Tests
+  'tests.stage35.idbV24AndConfig.name':
+    'نسخه پایگاه‌داده ۲۴ (studyNotes / offlinePacks)، تنظیمات مرحله ۳۵ و ثبات پرچم‌ها',
+  'tests.stage35.idbV24AndConfig.desc':
+    'بررسی می‌کند envConfig.stageNumber >= 35، databaseVersion >= 24، مخازن جدید studyNotes و offlinePacks در مهاجرت ۲۴ ثبت شده و FEATURE_FLAG_KEYS دست‌نخورده (۷ کلید) باقی مانده است.',
+  'tests.stage35.studyCrudIsolationAndExport.name':
+    'ایجاد/ویرایش/حذف یادداشت و هایلایت، پاک‌سازی XSS، انزوای کاربر (۴۰۳) و خروجی Markdown/Text',
+  'tests.stage35.studyCrudIsolationAndExport.desc':
+    'تگ‌های <script> را حذف می‌کند، دسترسی کاربر دیگر برای ویرایش یا حذف را با کد ۴۰۳ مسدود می‌نماید و خروجی Markdown و متن ساده را با فرمت صحیح تولید می‌کند.',
+  'tests.stage35.offlinePackAndChildSafety.name':
+    'بسته‌های مطالعه آفلاین و اعمال فیلتر ایمنی کودک در کتابخانه آفلاین و یادداشت‌ها',
+  'tests.stage35.offlinePackAndChildSafety.desc':
+    'تأیید می‌کند getOfflinePackBySlugAsync، listOfflinePacksAsync و listAllEntriesForActorAsync در حالت «کودک» محتواهای مخصوص بزرگسال را پنهان می‌کنند.',
+  'tests.stage35.pwaCspAndBackupExclusion.name':
+    'انطباق CSP با فایل‌های PWA، حذف offlinePacks از پشتیبان‌گیری و ثبت ایمن Service Worker',
+  'tests.stage35.pwaCspAndBackupExclusion.desc':
+    'تأیید می‌کند سیاست CSP بدون خطا باقی می‌ماند، offlinePacks در پشتیبان‌گیری .bak قرار نمی‌گیرد و registerPwaServiceWorkerAsync در محیط‌های بدون پشتیبانی خطا پرتاب نمی‌کند.',
+
+  // Stage 36: Content Revision History, Diff Comparison & One-Click Rollback
+  'admin.content.form.changeNoteLabel': 'توضیح تغییر این نسخه (اختیاری):',
+  'admin.content.form.changeNotePlaceholder':
+    'مثلاً: اصلاح منابع مقاله، ویرایش خلاصه یا افزودن پاراگراف جدید...',
+  'admin.content.form.historyButton': 'تاریخچه نسخه‌ها',
+  'admin.content.form.historyButtonWithCount': 'تاریخچه نسخه‌ها ({count})',
+  'admin.content.form.rollbackReloadSuccess':
+    'نسخه انتخاب‌شده با موفقیت بازیابی و در فرم ویرایش بارگذاری شد.',
+  'admin.content.list.historyAction': 'تاریخچه',
+
+  'admin.revisions.modalTitle': 'تاریخچه نسخه‌ها — {title}',
+  'admin.revisions.loading': 'در حال بارگذاری تاریخچه نسخه‌ها...',
+  'admin.revisions.emptyTitle': 'هنوز هیچ نسخه‌ای برای این محتوا ثبت نشده است.',
+  'admin.revisions.emptyHint':
+    'با اولین ذخیره، انتشار یا تغییر وضعیت، تصویر لحظه‌ای نسخه به‌طور خودکار در این تاریخچه ثبت خواهد شد.',
+  'admin.revisions.timelineHeading': 'خط زمانی نسخه‌ها',
+  'admin.revisions.countBadge': '{count} نسخه',
+  'admin.revisions.versionLabel': 'نسخه {version}',
+  'admin.revisions.versionOption': 'نسخه {version} — {date}',
+  'admin.revisions.latestBadge': 'فعلی',
+  'admin.revisions.tab.preview': 'پیش‌نمایش نسخه',
+  'admin.revisions.tab.compare': 'مقایسه تغییرات',
+  'admin.revisions.common.close': 'بستن',
+  'admin.revisions.common.yes': 'بله',
+  'admin.revisions.common.no': 'خیر',
+
+  'admin.revisions.event.created': 'ایجاد اولیه',
+  'admin.revisions.event.updated': 'ویرایش و ذخیره',
+  'admin.revisions.event.published': 'انتشار',
+  'admin.revisions.event.archived': 'بایگانی',
+  'admin.revisions.event.restoredToDraft': 'بازگردانی به پیش‌نویس',
+  'admin.revisions.event.rollback': 'بازگشت به نسخه قبلی',
+  'admin.revisions.event.rollbackFrom': 'بازگشت به نسخه {version}',
+
+  'admin.revisions.meta.format': 'قالب محتوا',
+  'admin.revisions.meta.languageCode': 'زبان',
+  'admin.revisions.meta.isFeatured': 'محتوای ویژه',
+  'admin.revisions.meta.readWatchMinutes': 'مدت مطالعه/تماشا (دقیقه)',
+  'admin.revisions.meta.thumbnailKey': 'تصویر شاخص',
+  'admin.revisions.meta.statusAtSnapshot': 'وضعیت در زمان ثبت',
+  'admin.revisions.meta.sources': 'منابع و مآخذ',
+  'admin.revisions.meta.topicIds': 'موضوعات',
+  'admin.revisions.meta.tagIds': 'برچسب‌ها',
+  'admin.revisions.meta.personIds': 'افراد مرتبط',
+  'admin.revisions.meta.ageGroupIds': 'رده‌های سنی',
+
+  'admin.revisions.preview.minutes': '{count} دقیقه',
+  'admin.revisions.preview.bodyHeading': 'متن پاک‌سازی‌شده نسخه',
+  'admin.revisions.preview.emptyBody': 'این نسخه بدون متن بدنه ذخیره شده است.',
+  'admin.revisions.preview.sourcesHeading': 'منابع ثبت‌شده ({count})',
+  'admin.revisions.preview.noSources': 'منبعی در این نسخه ثبت نشده است.',
+
+  'admin.revisions.compare.fromLabel': 'نسخه مبدا (قدیمی‌تر)',
+  'admin.revisions.compare.toLabel': 'نسخه مقصد (جدیدتر)',
+
+  'admin.revisions.diff.added': 'افزوده‌شده',
+  'admin.revisions.diff.removed': 'حذف‌شده',
+  'admin.revisions.diff.noChanges': 'بدون تغییر',
+  'admin.revisions.diff.modeWord': 'مقایسه دقیق کلمه‌به‌کلمه',
+  'admin.revisions.diff.modeLine': 'مقایسه خط‌به‌خط (متن طولانی)',
+  'admin.revisions.diff.fieldTitle': 'عنوان',
+  'admin.revisions.diff.fieldSummary': 'خلاصه',
+  'admin.revisions.diff.fieldBody': 'متن محتوا',
+  'admin.revisions.diff.metadataHeading': 'تغییرات فراداده، منابع و دسته‌بندی‌ها',
+  'admin.revisions.diff.noMetadataChanges': 'تغییری در فراداده‌ها یا دسته‌بندی‌ها ثبت نشده است.',
+
+  'admin.revisions.rollback.button': 'بازگردانی به این نسخه',
+  'admin.revisions.rollback.confirmTitle': 'تایید بازگردانی محتوا به نسخه {version}',
+  'admin.revisions.rollback.safeHint':
+    'تاریخچه هرگز پاک نمی‌شود؛ با تایید، یک نسخه جدید با نوع «بازگشت» ثبت می‌شود و فایل‌های رسانه، نشانی (Slug) و آمار بازدید/دانلود بدون تغییر حفظ خواهند شد.',
+  'admin.revisions.rollback.noteLabel': 'دلیل بازگردانی (اختیاری)',
+  'admin.revisions.rollback.notePlaceholder':
+    'مثلاً: بازگشت به نسخه دقیق‌تر پیش از ویرایش اشتباه...',
+  'admin.revisions.rollback.confirmAction': 'تایید و بازگردانی',
+  'admin.revisions.rollback.downgradeToDraftAction': 'بازگردانی و تبدیل به پیش‌نویس',
+  'admin.revisions.rollback.publishValidationBlocked':
+    'این نسخه قدیمی شرایط انتشار فعلی را ندارد. می‌توانید بازگردانی را همراه با تبدیل وضعیت محتوا به «پیش‌نویس» انجام دهید.',
+  'admin.revisions.rollback.success':
+    'محتوا با موفقیت به نسخه {version} بازگردانی شد و نسخه جدید در تاریخچه ثبت گردید.',
+
+  'admin.revisions.error.notFound': 'نسخه مورد نظر یافت نشد.',
+  'admin.revisions.error.loadFailed': 'خطا در بارگذاری تاریخچه نسخه‌ها.',
+  'admin.revisions.error.rollbackFailed': 'بازگردانی نسخه با خطا مواجه شد.',
+
+  // Stage 36 Unit Tests
+  'tests.stage36.schemaConfigAndBackup.name':
+    'مهاجرت نسخه ۲۵ (contentRevisions)، ثبات وضعیت سه‌حالته، تنظیمات مرحله ۳۶ و پوشش پشتیبان .bak',
+  'tests.stage36.schemaConfigAndBackup.desc':
+    'بررسی می‌کند جدول contentRevisions در نسخه ۲۵ با ایندکس‌های لازم تعریف شده، ContentStatus دقیقاً سه‌حالته (Draft/Published/Archived) مانده، FEATURE_FLAG_KEYS دست‌نخورده و contentRevisions در پشتیبان‌گیری .bak لحاظ می‌شود.',
+  'tests.stage36.autoRevisionLifecycleAndDedup.name':
+    'ثبت خودکار چرخه نسخه‌ها (ایجاد، ویرایش با توضیح، جلوگیری از تکراری، انتشار، بایگانی، بازگردانی)',
+  'tests.stage36.autoRevisionLifecycleAndDedup.desc':
+    'ایجاد، ویرایش همراه با changeNote، صرف‌نظر از ذخیره تکراری بدون تغییر، انتشار، بایگانی و بازگردانی به پیش‌نویس را با شماره نسخه صعودی تأیید می‌کند.',
+  'tests.stage36.textDiffAndMetadataComparison.name':
+    'موتور مقایسه متنی فارسی/انگلیسی (کلمه‌به‌کلمه و خط‌به‌خط)، پاک‌سازی XSS و مقایسه فراداده‌ها',
+  'tests.stage36.textDiffAndMetadataComparison.desc':
+    'computeTextDiff تفاوت‌های فارسی/انگلیسی را دقیق استخراج می‌کند، متن طولانی به حالت خط‌به‌خط می‌رود، htmlToReadableLines تگ‌های script را خنثی و compareContentRevisions تغییر فراداده‌ها را گزارش می‌کند.',
+  'tests.stage36.rollbackImmutabilityAndPublishGuard.name':
+    'بازگردانی افزایشی (Append-Only)، حفظ اسلاگ/فایل/بازدید، بازسازی searchText و محافظ انتشار',
+  'tests.stage36.rollbackImmutabilityAndPublishGuard.desc':
+    'بازگردانی نسخه جدید با restoredFromVersion می‌سازد، اسلاگ، فایل‌ها و viewCount را حفظ می‌کند، searchText را بازسازی می‌نماید و هنگام نامعتبر بودن نسخه قدیمی برای انتشار، تا زمان تایید تبدیل به پیش‌نویس مسدود می‌کند.',
+  'tests.stage36.retentionPruningAndRbac.name':
+    'حذف خودکار نسخه‌های قدیمی‌تر از سقف (Retention Pruning) و کنترل دسترسی content.manage',
+  'tests.stage36.retentionPruningAndRbac.desc':
+    'پس از عبور از سقف مجاز، قدیمی‌ترین نسخه‌ها با حفظ صعودی versionNumber پاک می‌شوند؛ عضو/مهمان ۴۰۴ و همکار فاقد content.manage کد ۴۰۳ همراه با لاگ WARN می‌گیرد.',
 } as const;
 
 export type ResourceKey = keyof typeof faResources;

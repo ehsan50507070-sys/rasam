@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="معراج اندیشه">
+  <rect width="512" height="512" rx="96" fill="#1d4ed8"/>
+  <rect x="44" y="44" width="424" height="424" rx="64" fill="none" stroke="#dbeafe" stroke-opacity="0.35" stroke-width="10"/>
+  <path d="M140 164c42 0 82 14 116 40 34-26 74-40 116-40v186c-42 0-82 14-116 40-34-26-74-40-116-40V164z" fill="none" stroke="#ffffff" stroke-width="26" stroke-linejoin="round" stroke-linecap="round"/>
+  <line x1="256" y1="204" x2="256" y2="390" stroke="#ffffff" stroke-width="24" stroke-linecap="round"/>
+  <circle cx="256" cy="126" r="22" fill="#facc15"/>
+</svg>

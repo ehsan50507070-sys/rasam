@@ -1,11 +1,21 @@
-import { ExternalLink, Headphones, Pause, Play, RotateCcw, RotateCw } from 'lucide-react';
+import {
+  BookmarkPlus,
+  ExternalLink,
+  Headphones,
+  Pause,
+  Play,
+  RotateCcw,
+  RotateCw,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { formatStudyTimestamp } from '../../../core/services/studyToolsService';
 import {
   formatFileSizeParts,
   formatMediaSecondsPersian,
   toPersianDigits,
 } from '../../resources/formatters';
 import { t } from '../../resources/i18n';
+import type { MediaTimestampMarker } from './VideoPlayerBox';
 
 export interface AudioPlayerBoxProps {
   blobUrl: string | null;
@@ -14,6 +24,11 @@ export interface AudioPlayerBoxProps {
   fileName?: string;
   sizeBytes?: number | null;
   isLoading: boolean;
+  seekRequest?: { seconds: number; nonce: number } | null;
+  seekToSeconds?: number | null;
+  timestampMarkers?: readonly MediaTimestampMarker[];
+  onAddTimestampBookmark?: (currentSeconds: number) => void;
+  onTimeChange?: (currentSeconds: number) => void;
 }
 
 const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 2] as const;
@@ -25,6 +40,11 @@ export function AudioPlayerBox({
   fileName,
   sizeBytes,
   isLoading,
+  seekRequest = null,
+  seekToSeconds = null,
+  timestampMarkers = [],
+  onAddTimestampBookmark,
+  onTimeChange,
 }: AudioPlayerBoxProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -43,6 +63,46 @@ export function AudioPlayerBox({
       audioRef.current.playbackRate = playbackRate;
     }
   }, [playbackRate, blobUrl]);
+
+  useEffect(() => {
+    if (!seekRequest || !audioRef.current) {
+      return;
+    }
+    const audioEl = audioRef.current;
+    const safeSec = Math.max(0, seekRequest.seconds);
+    const clamped =
+      Number.isFinite(audioEl.duration) && audioEl.duration > 0
+        ? Math.min(safeSec, Math.max(0, audioEl.duration - 0.1))
+        : safeSec;
+    try {
+      audioEl.currentTime = clamped;
+      setCurrentTime(clamped);
+    } catch {
+      // Ignore seek errors before metadata is ready
+    }
+  }, [seekRequest?.nonce]);
+
+  useEffect(() => {
+    if (
+      typeof seekToSeconds !== 'number' ||
+      !Number.isFinite(seekToSeconds) ||
+      seekToSeconds < 0 ||
+      !audioRef.current
+    ) {
+      return;
+    }
+    const audioEl = audioRef.current;
+    const clamped =
+      Number.isFinite(audioEl.duration) && audioEl.duration > 0
+        ? Math.min(seekToSeconds, Math.max(0, audioEl.duration - 0.1))
+        : seekToSeconds;
+    try {
+      audioEl.currentTime = clamped;
+      setCurrentTime(clamped);
+    } catch {
+      // Ignore seek errors before metadata is ready
+    }
+  }, [seekToSeconds]);
 
   const sizeParts = formatFileSizeParts(sizeBytes);
 
@@ -110,6 +170,7 @@ export function AudioPlayerBox({
           onTimeUpdate={() => {
             if (audioRef.current) {
               setCurrentTime(audioRef.current.currentTime);
+              onTimeChange?.(Math.floor(audioRef.current.currentTime || 0));
             }
           }}
           onEnded={() => setIsPlaying(false)}
@@ -219,7 +280,52 @@ export function AudioPlayerBox({
             <RotateCcw className="w-4 h-4" aria-hidden="true" />
             <span>{t('contentDetail.player.forward15')}</span>
           </button>
+
+          {onAddTimestampBookmark && (
+            <button
+              type="button"
+              onClick={() =>
+                onAddTimestampBookmark(Math.floor(audioRef.current?.currentTime ?? currentTime))
+              }
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] text-[var(--color-primary)] border border-[var(--color-primary)]/40 hover:bg-[var(--color-primary-button)] hover:text-[var(--color-on-primary)] transition-colors whitespace-nowrap shrink-0"
+            >
+              <BookmarkPlus className="w-4 h-4" aria-hidden="true" />
+              <span>{t('study.timestamp.bookmarkMoment')}</span>
+            </button>
+          )}
         </div>
+
+        {timestampMarkers.length > 0 && (
+          <div className="pt-3 border-t border-[var(--color-border)] flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-[var(--color-muted)] whitespace-nowrap">
+              {t('study.timestamp.savedMoments')}:
+            </span>
+            {timestampMarkers.map((marker) => (
+              <button
+                key={marker.id}
+                type="button"
+                onClick={() => {
+                  const audioEl = audioRef.current;
+                  if (audioEl) {
+                    try {
+                      audioEl.currentTime = marker.seconds;
+                      setCurrentTime(marker.seconds);
+                    } catch {
+                      // Ignore seek error
+                    }
+                  }
+                }}
+                title={marker.label}
+                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] text-[var(--color-text)] border border-[var(--color-border)] hover:border-[var(--color-primary)] transition-colors tabular-nums-strict max-w-[200px]"
+              >
+                <span dir="ltr" className="font-mono text-[var(--color-primary)] shrink-0">
+                  {formatStudyTimestamp(marker.seconds)}
+                </span>
+                {marker.label && <span className="truncate">{marker.label}</span>}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     );
   }

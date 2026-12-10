@@ -1,0 +1,21 @@
+{
+  "id": "./",
+  "name": "معراج اندیشه — پلتفرم بانک محتوای فارسی",
+  "short_name": "رسام",
+  "description": "بانک محتوای علمی، فرهنگی و آموزشی متناسب با رده‌ی سنی مخاطبان با پشتیبانی از مطالعه آفلاین",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#1d4ed8",
+  "icons": [
+    {
+      "src": "./pwa-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

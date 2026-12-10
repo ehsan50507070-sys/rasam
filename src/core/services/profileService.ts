@@ -363,6 +363,9 @@ export class ProfileService {
         this.deletedDisplayName,
       );
     await this.cleanupRepository.deleteOptionalTopicAffinitiesByUserId(user.id);
+    if (this.cleanupRepository.deleteOptionalStudyNotesByUserId) {
+      await this.cleanupRepository.deleteOptionalStudyNotesByUserId(user.id);
+    }
 
     const externalCommentsAnonymized = options?.anonymizeExternalComments
       ? await options.anonymizeExternalComments(user.id, this.deletedDisplayName)

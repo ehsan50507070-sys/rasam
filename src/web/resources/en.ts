@@ -457,6 +457,188 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
     'Playback source resolution, Stage 34 CSP validation, and envConfig stage 34',
   'tests.stage34.playbackSourcesCspAndConfig.desc':
     'Verifies resolveVideoPlaybackSources separation/sorting, updated index.html CSP passing validateCspPolicy, and envConfig.stageNumber >= 34.',
+
+  // Stage 35: Deep Study Tools & Lightweight Offline Reading (PWA)
+  'study.highlight.toolbarAria': 'Text highlight toolbar',
+  'study.highlight.action': 'Highlight',
+  'study.highlight.withNote': 'Highlight + Note',
+  'study.color.label': 'Highlight color',
+  'study.color.yellow': 'Yellow',
+  'study.color.green': 'Green',
+  'study.color.blue': 'Blue',
+  'study.action.close': 'Close',
+  'study.action.edit': 'Edit',
+  'study.action.delete': 'Delete',
+  'study.action.saveChanges': 'Save changes',
+  'study.action.cancel': 'Cancel',
+  'study.timestamp.bookmarkMoment': 'Bookmark moment',
+  'study.timestamp.savedMoments': 'Bookmarked moments',
+  'study.timestamp.captureCurrent': 'Use current time',
+  'study.panel.heading': 'Personal Study Tools (Notes, Highlights & Bookmarks)',
+  'study.panel.privateHint': 'Your notes and highlights are strictly private and visible only to you.',
+  'study.panel.empty': 'No highlights, notes, or media timestamps saved for this item yet.',
+  'study.export.markdown': 'Export Markdown',
+  'study.export.plainText': 'Export Plain Text',
+  'study.kind.note': 'Note',
+  'study.kind.highlight': 'Highlight',
+  'study.kind.timestamp': 'Timestamp',
+  'study.form.quoteLabel': 'Selected quote',
+  'study.form.quotePlaceholder': 'Select text in the article or type a quote here...',
+  'study.form.timestampLabel': 'Time (seconds)',
+  'study.form.noteLabel': 'Personal note',
+  'study.form.notePlaceholder': 'Write your reflection, summary, or study note...',
+  'study.form.saveButton': 'Save study entry',
+  'study.filter.all': 'All',
+  'study.filter.highlights': 'Highlights',
+  'study.filter.notes': 'Notes',
+  'study.filter.timestamps': 'Timestamps',
+
+  'offline.action.saveButton': 'Save for Offline Reading',
+  'offline.action.savedButton': 'Saved for Offline Reading',
+  'offline.action.savedNotice': 'Lightweight offline reading pack saved to this device.',
+  'offline.action.removedNotice': 'Removed from your offline reading library.',
+  'offline.viewer.fallbackNotice': 'Viewing your saved offline reading copy (available without internet).',
+  'offline.banner.message': 'You are offline — your saved reading items remain available.',
+  'offline.banner.openLibrary': 'Offline Library',
+
+  'pwa.install.button': 'Install App (PWA)',
+  'pwa.install.iosHint': 'On iOS Safari, tap Share and choose "Add to Home Screen" to install this app.',
+
+  'profile.tab.study': 'Notes & Offline',
+  'profile.study.notesTitle': 'My Study Notes & Highlights',
+  'profile.study.notesSubtitle': 'Browse, search, and export all of your private highlights, notes, and media timestamps',
+  'profile.study.exportAllMarkdown': 'Export All (.md)',
+  'profile.study.searchPlaceholder': 'Search by title, quote, or note text...',
+  'profile.study.notesEmpty': 'No study notes or highlights found yet.',
+  'profile.study.offlineTitle': 'Offline Reading Library (PWA)',
+  'profile.study.offlineSubtitle': '{count} saved items for offline reading',
+  'profile.study.offlineEmpty': 'No items saved for offline reading yet. Use "Save for Offline Reading" on any content page.',
+  'profile.study.openOfflineItem': 'Open',
+  'profile.study.removeOfflineItem': 'Remove from offline library',
+
+  // Stage 35 Unit Tests
+  'tests.stage35.idbV24AndConfig.name':
+    'IndexedDB v24 migration (studyNotes / offlinePacks), Stage 35 config, and feature flag invariants',
+  'tests.stage35.idbV24AndConfig.desc':
+    'Verifies envConfig.stageNumber >= 35, databaseVersion >= 24, studyNotes/offlinePacks in v24 migration, and FEATURE_FLAG_KEYS remains 7 keys.',
+  'tests.stage35.studyCrudIsolationAndExport.name':
+    'Study entry CRUD, XSS stripping, cross-actor 403 isolation, and Markdown/Text export',
+  'tests.stage35.studyCrudIsolationAndExport.desc':
+    'Strips <script> tags from quotes/notes, rejects cross-actor updates/deletes with 403 FORBIDDEN, and formats Markdown & plain-text exports.',
+  'tests.stage35.offlinePackAndChildSafety.name':
+    'Offline reading packs and child-safety filtering across offline library and study notes',
+  'tests.stage35.offlinePackAndChildSafety.desc':
+    'Confirms getOfflinePackBySlugAsync, listOfflinePacksAsync, and listAllEntriesForActorAsync hide adult-only items for child age groups.',
+  'tests.stage35.pwaCspAndBackupExclusion.name':
+    'PWA CSP compliance, offlinePacks backup exclusion, and safe Service Worker registration',
+  'tests.stage35.pwaCspAndBackupExclusion.desc':
+    'Verifies CSP policy passes validateCspPolicy with 0 issues, offlinePacks is excluded from .bak snapshots, and registerPwaServiceWorkerAsync never throws when unsupported.',
+
+  // Stage 36: Content Revision History, Diff Comparison & One-Click Rollback
+  'admin.content.form.changeNoteLabel': 'Revision change note (optional):',
+  'admin.content.form.changeNotePlaceholder':
+    'e.g. Updated citations, refined summary, or fixed typos...',
+  'admin.content.form.historyButton': 'Revision History',
+  'admin.content.form.historyButtonWithCount': 'Revision History ({count})',
+  'admin.content.form.rollbackReloadSuccess':
+    'The selected revision has been restored and reloaded into the editor.',
+  'admin.content.list.historyAction': 'History',
+
+  'admin.revisions.modalTitle': 'Revision History — {title}',
+  'admin.revisions.loading': 'Loading revision history...',
+  'admin.revisions.emptyTitle': 'No revisions recorded for this content yet.',
+  'admin.revisions.emptyHint':
+    'Saving, publishing, archiving, or restoring this content will automatically create immutable snapshots here.',
+  'admin.revisions.timelineHeading': 'Version Timeline',
+  'admin.revisions.countBadge': '{count} revisions',
+  'admin.revisions.versionLabel': 'v{version}',
+  'admin.revisions.versionOption': 'v{version} — {date}',
+  'admin.revisions.latestBadge': 'Current',
+  'admin.revisions.tab.preview': 'Version Preview',
+  'admin.revisions.tab.compare': 'Compare Diff',
+  'admin.revisions.common.close': 'Close',
+  'admin.revisions.common.yes': 'Yes',
+  'admin.revisions.common.no': 'No',
+
+  'admin.revisions.event.created': 'Created',
+  'admin.revisions.event.updated': 'Updated',
+  'admin.revisions.event.published': 'Published',
+  'admin.revisions.event.archived': 'Archived',
+  'admin.revisions.event.restoredToDraft': 'Restored to Draft',
+  'admin.revisions.event.rollback': 'Rollback',
+  'admin.revisions.event.rollbackFrom': 'Rolled back to v{version}',
+
+  'admin.revisions.meta.format': 'Format',
+  'admin.revisions.meta.languageCode': 'Language',
+  'admin.revisions.meta.isFeatured': 'Featured',
+  'admin.revisions.meta.readWatchMinutes': 'Duration (minutes)',
+  'admin.revisions.meta.thumbnailKey': 'Thumbnail',
+  'admin.revisions.meta.statusAtSnapshot': 'Status at snapshot',
+  'admin.revisions.meta.sources': 'Sources',
+  'admin.revisions.meta.topicIds': 'Topics',
+  'admin.revisions.meta.tagIds': 'Tags',
+  'admin.revisions.meta.personIds': 'Persons',
+  'admin.revisions.meta.ageGroupIds': 'Age groups',
+
+  'admin.revisions.preview.minutes': '{count} min',
+  'admin.revisions.preview.bodyHeading': 'Sanitized Body Snapshot',
+  'admin.revisions.preview.emptyBody': 'This revision has no body content.',
+  'admin.revisions.preview.sourcesHeading': 'Captured Sources ({count})',
+  'admin.revisions.preview.noSources': 'No sources were attached in this revision.',
+
+  'admin.revisions.compare.fromLabel': 'From revision (older)',
+  'admin.revisions.compare.toLabel': 'To revision (newer)',
+
+  'admin.revisions.diff.added': 'added',
+  'admin.revisions.diff.removed': 'removed',
+  'admin.revisions.diff.noChanges': 'No changes',
+  'admin.revisions.diff.modeWord': 'Word-level diff',
+  'admin.revisions.diff.modeLine': 'Line-level diff (long text)',
+  'admin.revisions.diff.fieldTitle': 'Title',
+  'admin.revisions.diff.fieldSummary': 'Summary',
+  'admin.revisions.diff.fieldBody': 'Body',
+  'admin.revisions.diff.metadataHeading': 'Metadata, Sources & Taxonomy Changes',
+  'admin.revisions.diff.noMetadataChanges': 'No metadata or taxonomy changes detected.',
+
+  'admin.revisions.rollback.button': 'Restore this version',
+  'admin.revisions.rollback.confirmTitle': 'Confirm rollback to version {version}',
+  'admin.revisions.rollback.safeHint':
+    'Revision history is never deleted. Rolling back appends a new rollback revision while preserving the live URL slug, media files, and view/download counters.',
+  'admin.revisions.rollback.noteLabel': 'Rollback reason (optional)',
+  'admin.revisions.rollback.notePlaceholder':
+    'e.g. Reverting unintended edits to the previous verified text...',
+  'admin.revisions.rollback.confirmAction': 'Confirm & Restore',
+  'admin.revisions.rollback.downgradeToDraftAction': 'Restore & Downgrade to Draft',
+  'admin.revisions.rollback.publishValidationBlocked':
+    'This older revision does not meet current publishing requirements. You may restore it while downgrading the content status to Draft.',
+  'admin.revisions.rollback.success':
+    'Content successfully restored to version {version} and recorded as a new revision.',
+
+  'admin.revisions.error.notFound': 'The requested revision was not found.',
+  'admin.revisions.error.loadFailed': 'Failed to load revision history.',
+  'admin.revisions.error.rollbackFailed': 'Failed to roll back content revision.',
+
+  // Stage 36 Unit Tests
+  'tests.stage36.schemaConfigAndBackup.name':
+    'IndexedDB v25 (contentRevisions), 3-state ContentStatus invariant, Stage 36 config & .bak inclusion',
+  'tests.stage36.schemaConfigAndBackup.desc':
+    'Verifies contentRevisions store and indexes in migration v25, ContentStatus stays strictly 3-state (Draft/Published/Archived), FEATURE_FLAG_KEYS stays 7 keys, and contentRevisions is included in .bak snapshots.',
+  'tests.stage36.autoRevisionLifecycleAndDedup.name':
+    'Automatic revision lifecycle (created, updated with changeNote, no-op dedup, published, archived, restored)',
+  'tests.stage36.autoRevisionLifecycleAndDedup.desc':
+    'Verifies saveDraft, identical no-op deduplication, publishContent, archiveContent, and restoreToDraft record monotonically increasing versions with accurate event types.',
+  'tests.stage36.textDiffAndMetadataComparison.name':
+    'Pure-TS Persian/English diff engine (word & line modes), XSS-safe HTML stripping & metadata diff',
+  'tests.stage36.textDiffAndMetadataComparison.desc':
+    'Verifies computeTextDiff word and long-text line fallback modes, htmlToReadableLines XSS stripping, and compareContentRevisions metadata/taxonomy/sources detection.',
+  'tests.stage36.rollbackImmutabilityAndPublishGuard.name':
+    'Append-only rollback preserving slug/files/counters, searchText rebuild & Published validation guard',
+  'tests.stage36.rollbackImmutabilityAndPublishGuard.desc':
+    'Confirms rollback creates a new rollback revision with restoredFromVersion, preserves slug/files/viewCount, rebuilds searchText, and enforces publish validation unless downgradeToDraftIfInvalid is confirmed.',
+  'tests.stage36.retentionPruningAndRbac.name':
+    'Retention pruning with monotonic versionNumber and content.manage RBAC enforcement',
+  'tests.stage36.retentionPruningAndRbac.desc':
+    'Verifies oldest revisions beyond maxRevisions are pruned while versionNumber keeps incrementing, and confirms 404 for Member/Guest and 403 + WARN log for unauthorized Staff.',
 };
 
 

@@ -21,6 +21,7 @@ const EXCLUDED_SNAPSHOT_STORES = new Set<string>([
   STORE_NAMES.S3_BUCKET_OBJECTS,
   STORE_NAMES.BACKUP_LOGS,
   STORE_NAMES.BACKUP_ARCHIVES,
+  STORE_NAMES.OFFLINE_PACKS,
 ]);
 
 function uint8ArrayToBase64(bytes: Uint8Array): string {

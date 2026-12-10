@@ -50,6 +50,10 @@ import {
 import { ensureUniqueSlug } from './slugService';
 import { normalizeContentLanguageCode } from './subtitleService';
 import { buildTopicTree, type TopicTreeNode } from './taxonomyService';
+import {
+  ContentRevisionService,
+  parseSourcesSnapshotJson,
+} from './contentRevisionService';
 
 export const CONTENT_ROUTE_PATH = '#/admin/content';
 export const CONTENT_PERMISSION_KEY: PermissionKey = 'content.manage';
@@ -63,7 +67,9 @@ export type ContentManagementErrorCode =
   | 'VALIDATION_ERROR'
   | 'INVALID_CREATED_BY_USER'
   | 'PUBLISH_VALIDATION_FAILED'
-  | 'FILE_UPLOAD_FAILED';
+  | 'FILE_UPLOAD_FAILED'
+  | 'REVISION_NOT_FOUND'
+  | 'REVISIONS_UNAVAILABLE';
 
 export interface ContentServiceResult<T = void> {
   ok: boolean;
@@ -142,6 +148,7 @@ export interface SaveContentDraftInput {
   tagIds: number[];
   personIds: number[];
   ageGroupIds: number[];
+  changeNote?: string | null;
 }
 
 export interface ContentTaxonomyOptions {
@@ -189,6 +196,7 @@ export class ContentManagementService {
   private readonly searchNormalizer: ISearchNormalizer;
   private readonly clock: IClock;
   private readonly logger: ILogger;
+  private readonly revisionService?: ContentRevisionService;
 
   constructor(
     contentRepository: IContentRepository,
@@ -198,6 +206,7 @@ export class ContentManagementService {
     searchNormalizer: ISearchNormalizer,
     clock: IClock,
     logger: ILogger,
+    revisionService?: ContentRevisionService,
   ) {
     this.contentRepository = contentRepository;
     this.taxonomyRepository = taxonomyRepository;
@@ -206,6 +215,7 @@ export class ContentManagementService {
     this.searchNormalizer = searchNormalizer;
     this.clock = clock;
     this.logger = logger;
+    this.revisionService = revisionService;
   }
 
   private async authorizeContent<T>(
@@ -921,6 +931,25 @@ export class ContentManagementService {
       this.contentRepository.replaceContentAgeGroups(savedItem.id, uniqueAgeGroupIds),
     ]);
 
+    const savedAggregate: ContentAggregate = {
+      item: savedItem,
+      sources: savedSources,
+      files: savedFiles,
+      topicIds: uniqueTopicIds,
+      tagIds: uniqueTagIds,
+      personIds: uniquePersonIds,
+      ageGroupIds: uniqueAgeGroupIds,
+    };
+
+    if (this.revisionService) {
+      await this.revisionService.recordSnapshotInternalAsync({
+        aggregate: savedAggregate,
+        actor,
+        eventType: isEdit ? 'updated' : 'created',
+        changeNote: input.changeNote ?? null,
+      });
+    }
+
     this.logger.info(isEdit ? 'ADMIN_CONTENT_UPDATED' : 'ADMIN_CONTENT_CREATED', {
       actorId: actor.id,
       contentId: savedItem.id,
@@ -931,21 +960,14 @@ export class ContentManagementService {
     return {
       ok: true,
       statusCode: 200,
-      data: {
-        item: savedItem,
-        sources: savedSources,
-        files: savedFiles,
-        topicIds: uniqueTopicIds,
-        tagIds: uniqueTagIds,
-        personIds: uniquePersonIds,
-        ageGroupIds: uniqueAgeGroupIds,
-      },
+      data: savedAggregate,
     };
   }
 
   public async publishContent(
     actor: AppUser | null,
     contentId: number,
+    changeNote?: string | null,
   ): Promise<ContentServiceResult<ContentAggregate>> {
     const denied = await this.authorizeContent<ContentAggregate>(actor);
     if (denied || !actor) return denied!;
@@ -1003,6 +1025,20 @@ export class ContentManagementService {
 
     await this.contentRepository.updateContentItem(updatedItem);
 
+    const publishedAggregate: ContentAggregate = {
+      ...aggregate,
+      item: updatedItem,
+    };
+
+    if (this.revisionService) {
+      await this.revisionService.recordSnapshotInternalAsync({
+        aggregate: publishedAggregate,
+        actor,
+        eventType: 'published',
+        changeNote: changeNote ?? null,
+      });
+    }
+
     this.logger.info('ADMIN_CONTENT_PUBLISHED', {
       actorId: actor.id,
       contentId: updatedItem.id,
@@ -1013,22 +1049,20 @@ export class ContentManagementService {
     return {
       ok: true,
       statusCode: 200,
-      data: {
-        ...aggregate,
-        item: updatedItem,
-      },
+      data: publishedAggregate,
     };
   }
 
   public async archiveContent(
     actor: AppUser | null,
     contentId: number,
+    changeNote?: string | null,
   ): Promise<ContentServiceResult<ContentItem>> {
     const denied = await this.authorizeContent<ContentItem>(actor);
     if (denied || !actor) return denied!;
 
-    const existing = await this.contentRepository.getContentItemById(contentId);
-    if (!existing) {
+    const aggregate = await this.loadAggregateInternal(contentId);
+    if (!aggregate) {
       return {
         ok: false,
         statusCode: 400,
@@ -1038,11 +1072,20 @@ export class ContentManagementService {
     }
 
     const updated: ContentItem = {
-      ...existing,
+      ...aggregate.item,
       status: ContentStatus.Archived,
       updatedAt: this.clock.nowUtcIso(),
     };
     await this.contentRepository.updateContentItem(updated);
+
+    if (this.revisionService) {
+      await this.revisionService.recordSnapshotInternalAsync({
+        aggregate: { ...aggregate, item: updated },
+        actor,
+        eventType: 'archived',
+        changeNote: changeNote ?? null,
+      });
+    }
 
     this.logger.info('ADMIN_CONTENT_ARCHIVED', {
       actorId: actor.id,
@@ -1060,12 +1103,13 @@ export class ContentManagementService {
   public async restoreToDraft(
     actor: AppUser | null,
     contentId: number,
+    changeNote?: string | null,
   ): Promise<ContentServiceResult<ContentItem>> {
     const denied = await this.authorizeContent<ContentItem>(actor);
     if (denied || !actor) return denied!;
 
-    const existing = await this.contentRepository.getContentItemById(contentId);
-    if (!existing) {
+    const aggregate = await this.loadAggregateInternal(contentId);
+    if (!aggregate) {
       return {
         ok: false,
         statusCode: 400,
@@ -1075,11 +1119,20 @@ export class ContentManagementService {
     }
 
     const updated: ContentItem = {
-      ...existing,
+      ...aggregate.item,
       status: ContentStatus.Draft,
       updatedAt: this.clock.nowUtcIso(),
     };
     await this.contentRepository.updateContentItem(updated);
+
+    if (this.revisionService) {
+      await this.revisionService.recordSnapshotInternalAsync({
+        aggregate: { ...aggregate, item: updated },
+        actor,
+        eventType: 'restored_to_draft',
+        changeNote: changeNote ?? null,
+      });
+    }
 
     this.logger.info('ADMIN_CONTENT_RESTORED_TO_DRAFT', {
       actorId: actor.id,
@@ -1091,6 +1144,171 @@ export class ContentManagementService {
       ok: true,
       statusCode: 200,
       data: updated,
+    };
+  }
+
+  public async rollbackToRevisionAsync(
+    actor: AppUser | null,
+    contentId: number,
+    revisionId: number,
+    options?: {
+      changeNote?: string | null;
+      downgradeToDraftIfInvalid?: boolean;
+    },
+  ): Promise<ContentServiceResult<ContentAggregate>> {
+    const denied = await this.authorizeContent<ContentAggregate>(
+      actor,
+      `${CONTENT_ROUTE_PATH}/edit/${contentId}`,
+    );
+    if (denied || !actor) return denied!;
+
+    if (!this.revisionService) {
+      return {
+        ok: false,
+        statusCode: 400,
+        errorCode: 'REVISIONS_UNAVAILABLE',
+        messageKey: 'admin.revisions.error.notFound',
+      };
+    }
+
+    const [currentAggregate, targetRevision] = await Promise.all([
+      this.loadAggregateInternal(contentId),
+      this.revisionService.getRevisionByIdInternalAsync(revisionId),
+    ]);
+
+    if (!currentAggregate) {
+      return {
+        ok: false,
+        statusCode: 400,
+        errorCode: 'ENTITY_NOT_FOUND',
+        messageKey: 'admin.content.error.notFound',
+      };
+    }
+
+    if (!targetRevision || targetRevision.contentId !== contentId) {
+      return {
+        ok: false,
+        statusCode: 404,
+        errorCode: 'REVISION_NOT_FOUND',
+        messageKey: 'admin.revisions.error.notFound',
+      };
+    }
+
+    const sanitizedBody = targetRevision.body ? sanitizeHtml(targetRevision.body) : '';
+    const cleanedBody = sanitizedBody.length > 0 ? sanitizedBody : null;
+    const restoredSourcesInput = parseSourcesSnapshotJson(
+      targetRevision.sourcesSnapshotJson,
+    ).map((src, idx) => ({
+      contentId,
+      title: src.title,
+      url: src.url,
+      note: src.note,
+      sortOrder: typeof src.sortOrder === 'number' ? src.sortOrder : idx + 1,
+    }));
+
+    const uniqueTopicIds = Array.from(new Set(targetRevision.topicIds ?? []));
+    const uniqueTagIds = Array.from(new Set(targetRevision.tagIds ?? []));
+    const uniquePersonIds = Array.from(new Set(targetRevision.personIds ?? []));
+    const uniqueAgeGroupIds = Array.from(new Set(targetRevision.ageGroupIds ?? []));
+
+    let nextStatus = currentAggregate.item.status;
+
+    if (currentAggregate.item.status === ContentStatus.Published) {
+      const check = validateForPublish({
+        item: {
+          title: targetRevision.title,
+          summary: targetRevision.summary,
+          body: cleanedBody,
+          format: targetRevision.format,
+          thumbnailKey: targetRevision.thumbnailKey,
+        },
+        topicIds: uniqueTopicIds,
+        sources: restoredSourcesInput,
+        files: currentAggregate.files,
+      });
+
+      if (!check.isValid) {
+        if (options?.downgradeToDraftIfInvalid !== true) {
+          return {
+            ok: false,
+            statusCode: 400,
+            errorCode: 'PUBLISH_VALIDATION_FAILED',
+            messageKey: check.errors[0]?.messageKey,
+            validationErrors: check.errors,
+          };
+        }
+        nextStatus = ContentStatus.Draft;
+      }
+    }
+
+    const searchText = await this.buildNormalizedSearchTextFor({
+      title: targetRevision.title,
+      summary: targetRevision.summary,
+      bodyHtml: cleanedBody,
+      topicIds: uniqueTopicIds,
+      tagIds: uniqueTagIds,
+      personIds: uniquePersonIds,
+      sources: restoredSourcesInput,
+    });
+
+    const nowIso = this.clock.nowUtcIso();
+    // Preserve live id, slug, publishedAt, files, and view/download/like counters
+    const updatedItem: ContentItem = {
+      ...currentAggregate.item,
+      title: targetRevision.title,
+      summary: targetRevision.summary,
+      body: cleanedBody,
+      format: targetRevision.format,
+      languageCode: normalizeContentLanguageCode(targetRevision.languageCode),
+      impactLevelId: targetRevision.impactLevelId ?? null,
+      readWatchMinutes: targetRevision.readWatchMinutes ?? null,
+      thumbnailKey: targetRevision.thumbnailKey ?? null,
+      isFeatured: Boolean(targetRevision.isFeatured),
+      status: nextStatus,
+      searchText,
+      updatedAt: nowIso,
+    };
+
+    await this.contentRepository.updateContentItem(updatedItem);
+
+    const [savedSources] = await Promise.all([
+      this.contentRepository.replaceSources(contentId, restoredSourcesInput),
+      this.contentRepository.replaceContentTopics(contentId, uniqueTopicIds),
+      this.contentRepository.replaceContentTags(contentId, uniqueTagIds),
+      this.contentRepository.replaceContentPersons(contentId, uniquePersonIds),
+      this.contentRepository.replaceContentAgeGroups(contentId, uniqueAgeGroupIds),
+    ]);
+
+    const restoredAggregate: ContentAggregate = {
+      item: updatedItem,
+      sources: savedSources,
+      files: currentAggregate.files,
+      topicIds: uniqueTopicIds,
+      tagIds: uniqueTagIds,
+      personIds: uniquePersonIds,
+      ageGroupIds: uniqueAgeGroupIds,
+    };
+
+    const recordedRollback = await this.revisionService.recordSnapshotInternalAsync({
+      aggregate: restoredAggregate,
+      actor,
+      eventType: 'rollback',
+      changeNote: options?.changeNote ?? null,
+      restoredFromVersion: targetRevision.versionNumber,
+    });
+
+    this.logger.info('ADMIN_CONTENT_ROLLED_BACK', {
+      actorId: actor.id,
+      contentId,
+      fromVersion: targetRevision.versionNumber,
+      newVersion: recordedRollback.versionNumber,
+      statusAfterRollback: updatedItem.status,
+    });
+
+    return {
+      ok: true,
+      statusCode: 200,
+      data: restoredAggregate,
     };
   }
 
