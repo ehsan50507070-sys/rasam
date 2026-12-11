@@ -1,6 +1,10 @@
 import { BookOpen, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import type { ContentFormat } from '../../core/domain/content';
+import type {
+  AudienceLevel,
+  ContentFormat,
+  TargetGender,
+} from '../../core/domain/content';
 import type { Topic } from '../../core/domain/taxonomy';
 import {
   DEFAULT_CATALOG_PAGE_SIZE,
@@ -8,6 +12,10 @@ import {
   type CatalogTaxonomyLists,
   type PublicCatalogResult,
 } from '../../core/services/contentCatalogService';
+import {
+  normalizeAudienceLevel,
+  normalizeImpactTier,
+} from '../../core/services/contentIdentityService';
 import { useAge } from '../context/AgeContext';
 import { useLocale } from '../context/LocaleContext';
 import {
@@ -137,6 +145,10 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
             formats: filterState.formats,
             impactLevelIds: filterState.impactLevelIds,
             filterAgeGroupIds: filterState.filterAgeGroupIds,
+            targetGender: filterState.targetGender,
+            audienceLevel: filterState.audienceLevel,
+            isInternationalOnly: filterState.isInternationalOnly,
+            onlyNab: filterState.onlyNab,
             sort: filterState.sort,
             page: filterState.page,
             activeAgeGroup: effectiveAgeGroup,
@@ -239,6 +251,38 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
     navigateWithState({
       ...filterState,
       filterAgeGroupIds: toggleArrayItem(filterState.filterAgeGroupIds, ageGroupId),
+      page: 1,
+    });
+  };
+
+  const handleToggleOnlyNab = () => {
+    navigateWithState({
+      ...filterState,
+      onlyNab: !filterState.onlyNab,
+      page: 1,
+    });
+  };
+
+  const handleChangeTargetGender = (targetGender: TargetGender) => {
+    navigateWithState({
+      ...filterState,
+      targetGender,
+      page: 1,
+    });
+  };
+
+  const handleChangeAudienceLevel = (audienceLevel: AudienceLevel | 'all') => {
+    navigateWithState({
+      ...filterState,
+      audienceLevel,
+      page: 1,
+    });
+  };
+
+  const handleToggleInternationalOnly = () => {
+    navigateWithState({
+      ...filterState,
+      isInternationalOnly: !filterState.isInternationalOnly,
       page: 1,
     });
   };
@@ -385,6 +429,46 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
       });
     }
 
+    if (filterState.onlyNab) {
+      chips.push({
+        key: 'only-nab',
+        label: t('catalog.chip.onlyNab'),
+        onRemove: handleToggleOnlyNab,
+      });
+    }
+
+    if (filterState.isInternationalOnly) {
+      chips.push({
+        key: 'only-international',
+        label: t('catalog.chip.international'),
+        onRemove: handleToggleInternationalOnly,
+      });
+    }
+
+    if (filterState.targetGender !== 'all') {
+      const genderLabel =
+        filterState.targetGender === 'male'
+          ? t('content.gender.male')
+          : t('content.gender.female');
+      chips.push({
+        key: `gender-${filterState.targetGender}`,
+        label: t('catalog.chip.gender', { value: genderLabel }),
+        onRemove: () => handleChangeTargetGender('all'),
+      });
+    }
+
+    if (filterState.audienceLevel !== 'all') {
+      const levelLabel =
+        filterState.audienceLevel === 'elite'
+          ? t('content.audienceLevel.elite')
+          : t('content.audienceLevel.public');
+      chips.push({
+        key: `level-${filterState.audienceLevel}`,
+        label: t('catalog.chip.audienceLevel', { value: levelLabel }),
+        onRemove: () => handleChangeAudienceLevel('all'),
+      });
+    }
+
     return chips;
   }, [filterState, taxonomy]);
 
@@ -394,7 +478,11 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
     filterState.tagIds.length +
     filterState.personIds.length +
     filterState.impactLevelIds.length +
-    filterState.filterAgeGroupIds.length;
+    filterState.filterAgeGroupIds.length +
+    (filterState.onlyNab ? 1 : 0) +
+    (filterState.isInternationalOnly ? 1 : 0) +
+    (filterState.targetGender !== 'all' ? 1 : 0) +
+    (filterState.audienceLevel !== 'all' ? 1 : 0);
 
   return (
     <MainLayout currentRoute={currentRoute}>
@@ -458,6 +546,10 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
               onTogglePerson={handleTogglePerson}
               onToggleImpact={handleToggleImpact}
               onToggleAgeGroup={handleToggleAgeGroup}
+              onToggleOnlyNab={handleToggleOnlyNab}
+              onChangeTargetGender={handleChangeTargetGender}
+              onChangeAudienceLevel={handleChangeAudienceLevel}
+              onToggleInternationalOnly={handleToggleInternationalOnly}
               onClearAll={handleClearAll}
             />
           </aside>
@@ -570,16 +662,22 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5 items-stretch">
                   {result.items.map((entry) => {
                     const formatKey = `catalog.format.${entry.item.format}` as ResourceKey;
+                    const isNab = normalizeImpactTier(entry.item, taxonomy.impactLevels) === 'nab';
+                    const isElite = normalizeAudienceLevel(entry.item.audienceLevel) === 'elite';
                     return (
                       <ContentCard
                         key={entry.item.id}
                         title={entry.item.title}
                         formatLabel={t(formatKey)}
                         durationMinutes={entry.item.readWatchMinutes ?? 0}
+                        durationSeconds={entry.item.durationSeconds ?? null}
                         topicLabel={entry.primaryTopicName ?? t('catalog.generalTopic')}
                         summary={entry.item.summary}
                         thumbnailUrl={thumbnailUrls[entry.item.id]}
                         thumbnailAlt={entry.item.title}
+                        isNab={isNab}
+                        isElite={isElite}
+                        isInternational={Boolean(entry.item.isInternational)}
                         onSelect={() =>
                           navigateToHash(`/content/${encodeURIComponent(entry.item.slug)}`)
                         }
@@ -637,6 +735,10 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
               onTogglePerson={handleTogglePerson}
               onToggleImpact={handleToggleImpact}
               onToggleAgeGroup={handleToggleAgeGroup}
+              onToggleOnlyNab={handleToggleOnlyNab}
+              onChangeTargetGender={handleChangeTargetGender}
+              onChangeAudienceLevel={handleChangeAudienceLevel}
+              onToggleInternationalOnly={handleToggleInternationalOnly}
               onClearAll={handleClearAll}
             />
           </div>

@@ -15,11 +15,14 @@ import {
   ContentStatus,
   FileStorageType,
   type AdaptiveStreamProtocol,
+  type AudienceLevel,
   type ContentFile,
   type ContentFormat,
+  type ContentImpactTier,
   type ContentItem,
   type ContentLanguageCode,
   type ContentSource,
+  type TargetGender,
   type VideoQualityLabel,
 } from '../domain/content';
 import type { PermissionKey } from '../domain/permissions';
@@ -55,6 +58,16 @@ import {
   ContentRevisionService,
   parseSourcesSnapshotJson,
 } from './contentRevisionService';
+import {
+  normalizeAudienceLevel,
+  normalizeDateText,
+  normalizeImpactTier,
+  normalizeSpeakerName,
+  normalizeTargetGender,
+  parseDurationToSeconds,
+  parseProductionYear,
+  resolveImpactLevelIdForTier,
+} from './contentIdentityService';
 
 export const CONTENT_ROUTE_PATH = '#/admin/content';
 export const CONTENT_PERMISSION_KEY: PermissionKey = 'content.manage';
@@ -150,6 +163,16 @@ export interface SaveContentDraftInput {
   personIds: number[];
   ageGroupIds: number[];
   changeNote?: string | null;
+  /** Stage 42: Complete Content Identity & 2-Tier Impact */
+  targetGender?: TargetGender | string;
+  publishedDate?: string | null;
+  durationSeconds?: number | string | null;
+  isInternational?: boolean;
+  audienceLevel?: AudienceLevel | string;
+  productionYear?: number | string | null;
+  reviewDueDate?: string | null;
+  speakerName?: string | null;
+  impactTier?: ContentImpactTier | string | null;
 }
 
 export interface ContentTaxonomyOptions {
@@ -272,6 +295,7 @@ export class ContentManagementService {
     tagIds: readonly number[];
     personIds: readonly number[];
     sources: readonly Pick<ContentSource, 'title'>[];
+    speakerName?: string | null;
   }): Promise<string> {
     const [allTopics, allTags, allPersons] = await Promise.all([
       this.taxonomyRepository.getAllTopics(),
@@ -282,6 +306,10 @@ export class ContentManagementService {
     const topicSet = new Set(params.topicIds);
     const tagSet = new Set(params.tagIds);
     const personSet = new Set(params.personIds);
+    const personNames = allPersons.filter((x) => personSet.has(x.id)).map((x) => x.name);
+    if (params.speakerName && params.speakerName.trim()) {
+      personNames.push(params.speakerName.trim());
+    }
 
     return this.searchNormalizer.buildSearchText({
       title: params.title,
@@ -289,7 +317,7 @@ export class ContentManagementService {
       bodyHtml: params.bodyHtml,
       topicNames: allTopics.filter((x) => topicSet.has(x.id)).map((x) => x.name),
       tagNames: allTags.filter((x) => tagSet.has(x.id)).map((x) => x.name),
-      personNames: allPersons.filter((x) => personSet.has(x.id)).map((x) => x.name),
+      personNames,
       sourceTitles: params.sources.map((s) => s.title),
     });
   }
@@ -623,6 +651,26 @@ export class ContentManagementService {
       };
     }
 
+    const durationCheck = parseDurationToSeconds(input.durationSeconds);
+    if (!durationCheck.valid) {
+      return {
+        ok: false,
+        statusCode: 400,
+        errorCode: 'VALIDATION_ERROR',
+        messageKey: 'admin.content.error.invalidDuration',
+      };
+    }
+
+    const productionYearCheck = parseProductionYear(input.productionYear);
+    if (!productionYearCheck.valid) {
+      return {
+        ok: false,
+        statusCode: 400,
+        errorCode: 'VALIDATION_ERROR',
+        messageKey: 'admin.content.error.invalidProductionYear',
+      };
+    }
+
     // Validate sources
     const normalizedSources: Omit<ContentSource, 'id'>[] = [];
     for (let i = 0; i < (input.sources ?? []).length; i += 1) {
@@ -860,6 +908,71 @@ export class ContentManagementService {
     const uniquePersonIds = Array.from(new Set(input.personIds ?? []));
     const uniqueAgeGroupIds = Array.from(new Set(input.ageGroupIds ?? []));
 
+    const resolvedSpeakerName =
+      input.speakerName !== undefined
+        ? normalizeSpeakerName(input.speakerName)
+        : (existingItem?.speakerName ?? null);
+    const resolvedTargetGender =
+      input.targetGender !== undefined
+        ? normalizeTargetGender(input.targetGender)
+        : normalizeTargetGender(existingItem?.targetGender);
+    const resolvedPublishedDate =
+      input.publishedDate !== undefined
+        ? normalizeDateText(input.publishedDate)
+        : (existingItem?.publishedDate ?? null);
+    const resolvedDurationSeconds =
+      input.durationSeconds !== undefined
+        ? durationCheck.seconds
+        : (existingItem?.durationSeconds ?? null);
+    const resolvedMinutes =
+      minutesCheck.parsed ??
+      (resolvedDurationSeconds && resolvedDurationSeconds > 0
+        ? Math.max(1, Math.round(resolvedDurationSeconds / 60))
+        : null);
+    const resolvedIsInternational =
+      input.isInternational !== undefined
+        ? Boolean(input.isInternational)
+        : Boolean(existingItem?.isInternational);
+    const resolvedAudienceLevel =
+      input.audienceLevel !== undefined
+        ? normalizeAudienceLevel(input.audienceLevel)
+        : normalizeAudienceLevel(existingItem?.audienceLevel);
+    const resolvedProductionYear =
+      input.productionYear !== undefined
+        ? productionYearCheck.year
+        : (existingItem?.productionYear ?? null);
+    const resolvedReviewDueDate =
+      input.reviewDueDate !== undefined
+        ? normalizeDateText(input.reviewDueDate)
+        : (existingItem?.reviewDueDate ?? null);
+
+    const allImpactLevels = await this.taxonomyRepository.getAllImpactLevels();
+    const resolvedImpactTier = normalizeImpactTier(
+      {
+        impactTier:
+          input.impactTier !== undefined
+            ? input.impactTier
+            : input.impactLevelId !== undefined
+              ? undefined
+              : existingItem?.impactTier,
+        impactLevelId:
+          input.impactLevelId !== undefined
+            ? input.impactLevelId
+            : (existingItem?.impactLevelId ?? null),
+      },
+      allImpactLevels,
+    );
+    const resolvedImpactLevelId =
+      input.impactLevelId !== undefined
+        ? input.impactLevelId
+        : input.impactTier !== undefined
+          ? resolveImpactLevelIdForTier(
+              resolvedImpactTier,
+              allImpactLevels,
+              existingItem?.impactLevelId ?? null,
+            )
+          : (existingItem?.impactLevelId ?? null);
+
     const searchText = await this.buildNormalizedSearchTextFor({
       title: trimmedTitle,
       summary: trimmedSummary,
@@ -868,6 +981,7 @@ export class ContentManagementService {
       tagIds: uniqueTagIds,
       personIds: uniquePersonIds,
       sources: normalizedSources,
+      speakerName: resolvedSpeakerName,
     });
 
     const nowIso = this.clock.nowUtcIso();
@@ -883,10 +997,11 @@ export class ContentManagementService {
         summary: trimmedSummary,
         body: cleanedBody,
         format: input.format,
-        impactLevelId: input.impactLevelId ?? null,
+        impactLevelId: resolvedImpactLevelId,
+        impactTier: resolvedImpactTier,
         status: ContentStatus.Draft,
         publishedAt: null,
-        readWatchMinutes: minutesCheck.parsed,
+        readWatchMinutes: resolvedMinutes,
         thumbnailKey: cleanedThumbnail,
         isFeatured: Boolean(input.isFeatured),
         languageCode: resolvedLanguageCode,
@@ -897,6 +1012,14 @@ export class ContentManagementService {
         createdById: actor.id,
         createdAt: nowIso,
         updatedAt: nowIso,
+        targetGender: resolvedTargetGender,
+        publishedDate: resolvedPublishedDate,
+        durationSeconds: resolvedDurationSeconds,
+        isInternational: resolvedIsInternational,
+        audienceLevel: resolvedAudienceLevel,
+        productionYear: resolvedProductionYear,
+        reviewDueDate: resolvedReviewDueDate,
+        speakerName: resolvedSpeakerName,
       });
     } else {
       savedItem = {
@@ -906,13 +1029,22 @@ export class ContentManagementService {
         summary: trimmedSummary,
         body: cleanedBody,
         format: input.format,
-        impactLevelId: input.impactLevelId ?? null,
-        readWatchMinutes: minutesCheck.parsed,
+        impactLevelId: resolvedImpactLevelId,
+        impactTier: resolvedImpactTier,
+        readWatchMinutes: resolvedMinutes,
         thumbnailKey: cleanedThumbnail,
         isFeatured: Boolean(input.isFeatured),
         languageCode: resolvedLanguageCode,
         searchText,
         updatedAt: nowIso,
+        targetGender: resolvedTargetGender,
+        publishedDate: resolvedPublishedDate,
+        durationSeconds: resolvedDurationSeconds,
+        isInternational: resolvedIsInternational,
+        audienceLevel: resolvedAudienceLevel,
+        productionYear: resolvedProductionYear,
+        reviewDueDate: resolvedReviewDueDate,
+        speakerName: resolvedSpeakerName,
       };
       await this.contentRepository.updateContentItem(savedItem);
     }

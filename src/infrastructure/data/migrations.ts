@@ -183,6 +183,14 @@ export const STAGE40_OBJECT_STORES = [
   STORE_NAMES.SURVIVAL_EXPORT_BLOBS,
 ] as const;
 
+export const STAGE42_CONTENT_INDEXES = [
+  'by_targetGender',
+  'by_audienceLevel',
+  'by_isInternational',
+  'by_impactTier',
+  'by_productionYear',
+] as const;
+
 interface IndexSpec {
   name: string;
   keyPath: string | string[];
@@ -773,6 +781,20 @@ const STAGE40_STORE_SPECS: readonly StoreSpec[] = [
   },
 ];
 
+const STAGE42_STORE_SPECS: readonly StoreSpec[] = [
+  {
+    name: STORE_NAMES.CONTENT_ITEMS,
+    keyPath: 'id',
+    indexes: [
+      { name: 'by_targetGender', keyPath: 'targetGender' },
+      { name: 'by_audienceLevel', keyPath: 'audienceLevel' },
+      { name: 'by_isInternational', keyPath: 'isInternational' },
+      { name: 'by_impactTier', keyPath: 'impactTier' },
+      { name: 'by_productionYear', keyPath: 'productionYear' },
+    ],
+  },
+];
+
 export const DATABASE_MIGRATIONS: readonly MigrationStep[] = [
   {
     version: 1,
@@ -1097,6 +1119,52 @@ export const DATABASE_MIGRATIONS: readonly MigrationStep[] = [
     up: (db, transaction) => {
       for (const spec of STAGE40_STORE_SPECS) {
         ensureStore(db, transaction, spec);
+      }
+    },
+  },
+  {
+    version: 28,
+    up: (db, transaction) => {
+      for (const spec of STAGE42_STORE_SPECS) {
+        ensureStore(db, transaction, spec);
+      }
+      if (
+        transaction &&
+        db.objectStoreNames.contains(STORE_NAMES.CONTENT_ITEMS)
+      ) {
+        const contentStore = transaction.objectStore(STORE_NAMES.CONTENT_ITEMS);
+        const cursorReq = contentStore.openCursor();
+        cursorReq.onsuccess = () => {
+          const cursor = cursorReq.result;
+          if (!cursor) {
+            return;
+          }
+          const row = cursor.value as Record<string, unknown> | null;
+          if (row && typeof row === 'object') {
+            let needsUpdate = false;
+            const patched: Record<string, unknown> = { ...row };
+            if (patched.targetGender === undefined) {
+              patched.targetGender = 'all';
+              needsUpdate = true;
+            }
+            if (typeof patched.isInternational !== 'boolean') {
+              patched.isInternational = false;
+              needsUpdate = true;
+            }
+            if (patched.audienceLevel === undefined) {
+              patched.audienceLevel = 'public';
+              needsUpdate = true;
+            }
+            if (patched.impactTier === undefined) {
+              patched.impactTier = patched.impactLevelId === 3 ? 'nab' : 'normal';
+              needsUpdate = true;
+            }
+            if (needsUpdate) {
+              cursor.update(patched);
+            }
+          }
+          cursor.continue();
+        };
       }
     },
   },

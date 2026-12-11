@@ -3,8 +3,11 @@ import type { ContentAggregate } from '../../../../core/abstractions/contentRepo
 import {
   ContentFileKind,
   ContentStatus,
+  type AudienceLevel,
   type ContentFormat,
+  type ContentImpactTier,
   type ContentLanguageCode,
+  type TargetGender,
 } from '../../../../core/domain/content';
 import type { FilmKind } from '../../../../core/domain/portals';
 import type {
@@ -161,6 +164,17 @@ export interface ContentFormBasicTabProps {
   onReadWatchMinutesChange: (val: string) => void;
   isFeatured: boolean;
   onIsFeaturedChange: (val: boolean) => void;
+  // Stage 42 identity fields
+  publishedDate: string;
+  onPublishedDateChange: (val: string) => void;
+  durationInput: string;
+  onDurationInputChange: (val: string) => void;
+  productionYear: string;
+  onProductionYearChange: (val: string) => void;
+  speakerName: string;
+  onSpeakerNameChange: (val: string) => void;
+  reviewDueDate: string;
+  onReviewDueDateChange: (val: string) => void;
   // Book fields
   bookAuthor: string;
   onBookAuthorChange: (val: string) => void;
@@ -243,9 +257,11 @@ export interface ContentFormTaxonomyTabProps {
   flattenedTopics: Array<{ topic: Topic; depth: number }>;
   topicIds: number[];
   onToggleTopicId: (id: number) => void;
-  impactLevelId: string;
-  onImpactLevelIdChange: (val: string) => void;
-  impactLevelOptions: SelectOption[];
+  impactTier: ContentImpactTier;
+  onImpactTierChange: (val: ContentImpactTier) => void;
+  impactLevelId?: string;
+  onImpactLevelIdChange?: (val: string) => void;
+  impactLevelOptions?: SelectOption[];
   tagSearch: string;
   onTagSearchChange: (val: string) => void;
   filteredTags: TagModel[];
@@ -262,6 +278,12 @@ export interface ContentFormAudienceTabProps {
   activeAgeGroups: AgeGroup[];
   ageGroupIds: number[];
   onToggleAgeGroupId: (id: number) => void;
+  targetGender: TargetGender;
+  onTargetGenderChange: (val: TargetGender) => void;
+  audienceLevel: AudienceLevel;
+  onAudienceLevelChange: (val: AudienceLevel) => void;
+  isInternational: boolean;
+  onIsInternationalChange: (val: boolean) => void;
 }
 
 export interface ContentFormModalsProps {

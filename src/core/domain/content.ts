@@ -66,6 +66,15 @@ export enum FileStorageType {
   External = 3,
 }
 
+export type TargetGender = 'all' | 'male' | 'female';
+export const TARGET_GENDER_VALUES: readonly TargetGender[] = ['all', 'male', 'female'] as const;
+
+export type AudienceLevel = 'public' | 'elite';
+export const AUDIENCE_LEVEL_VALUES: readonly AudienceLevel[] = ['public', 'elite'] as const;
+
+export type ContentImpactTier = 'nab' | 'normal';
+export const CONTENT_IMPACT_TIERS: readonly ContentImpactTier[] = ['normal', 'nab'] as const;
+
 export interface ContentItem {
   id: number;
   /** Maximum 200 characters */
@@ -95,6 +104,24 @@ export interface ContentItem {
   createdAt: string;
   /** ISO 8601 UTC timestamp */
   updatedAt: string;
+  /** Stage 42: Target gender suitability (default 'all') */
+  targetGender?: TargetGender;
+  /** Stage 42: Editorial publication date string (Jalali or Gregorian, distinct from createdAt) */
+  publishedDate?: string | null;
+  /** Stage 42: Precise duration in seconds (for video/audio/film or timed media) */
+  durationSeconds?: number | null;
+  /** Stage 42: Suitable for international audience (default false) */
+  isInternational?: boolean;
+  /** Stage 42: Audience depth level (default 'public') */
+  audienceLevel?: AudienceLevel;
+  /** Stage 42: 4-digit production year (Jalali or Gregorian; synced with FilmInfo.releaseYear for films) */
+  productionYear?: number | null;
+  /** Stage 42: Optional periodic review due date (for seasonal/time-sensitive content) */
+  reviewDueDate?: string | null;
+  /** Stage 42: Optional speaker / presenter name alongside personIds */
+  speakerName?: string | null;
+  /** Stage 42: Simplified 2-tier editorial impact ('nab' | 'normal'), synced with impactLevelId */
+  impactTier?: ContentImpactTier;
 }
 
 export interface ContentSource {

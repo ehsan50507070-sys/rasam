@@ -14,8 +14,11 @@ import {
   ContentFileKind,
   ContentStatus,
   FileStorageType,
+  type AudienceLevel,
   type ContentFormat,
+  type ContentImpactTier,
   type ContentLanguageCode,
+  type TargetGender,
 } from '../../../../core/domain/content';
 import { FILM_KINDS, type FilmKind } from '../../../../core/domain/portals';
 import type {
@@ -24,6 +27,13 @@ import type {
   Person,
   Tag as TagModel,
 } from '../../../../core/domain/taxonomy';
+import {
+  formatDurationSeconds,
+  normalizeAudienceLevel,
+  normalizeImpactTier,
+  normalizeTargetGender,
+  resolveImpactLevelIdForTier,
+} from '../../../../core/services/contentIdentityService';
 import {
   SOURCE_NOTE_MAX_LENGTH,
   type SaveContentFileInput,
@@ -98,6 +108,17 @@ export function useAdminContentForm({
   const [thumbnailPreviewUrl, setThumbnailPreviewUrl] = useState<string | null>(null);
   const [body, setBody] = useState('');
   const [showBodyPreview, setShowBodyPreview] = useState(false);
+
+  // Stage 42 complete content identity fields
+  const [publishedDate, setPublishedDate] = useState('');
+  const [durationInput, setDurationInput] = useState('');
+  const [productionYear, setProductionYear] = useState('');
+  const [speakerName, setSpeakerName] = useState('');
+  const [reviewDueDate, setReviewDueDate] = useState('');
+  const [impactTier, setImpactTier] = useState<ContentImpactTier>('normal');
+  const [targetGender, setTargetGender] = useState<TargetGender>('all');
+  const [audienceLevel, setAudienceLevel] = useState<AudienceLevel>('public');
+  const [isInternational, setIsInternational] = useState(false);
 
   // FilmInfo fields (Stage 23, shown when format === 'Film')
   const [filmKind, setFilmKind] = useState<FilmKind>('Film');
@@ -228,6 +249,7 @@ export function useAdminContentForm({
         currentUser,
       );
       if (!isMountedRef.current) return;
+      const loadedImpactLevels = taxRes.ok && taxRes.data ? taxRes.data.impactLevels : [];
       if (taxRes.ok && taxRes.data) {
         setTopicTree(taxRes.data.topicTree);
         setTags(taxRes.data.tags);
@@ -300,8 +322,26 @@ export function useAdminContentForm({
         setTopicIds(agg.topicIds);
         setTagIds(agg.tagIds);
         setPersonIds(agg.personIds);
+        const resolvedTier = normalizeImpactTier(agg.item, loadedImpactLevels);
+        setImpactTier(resolvedTier);
         setImpactLevelId(agg.item.impactLevelId !== null ? String(agg.item.impactLevelId) : '');
         setAgeGroupIds(agg.ageGroupIds);
+        setPublishedDate(agg.item.publishedDate ?? '');
+        setDurationInput(
+          typeof agg.item.durationSeconds === 'number' && agg.item.durationSeconds > 0
+            ? formatDurationSeconds(agg.item.durationSeconds, false)
+            : '',
+        );
+        setProductionYear(
+          agg.item.productionYear !== null && agg.item.productionYear !== undefined
+            ? String(agg.item.productionYear)
+            : '',
+        );
+        setSpeakerName(agg.item.speakerName ?? '');
+        setReviewDueDate(agg.item.reviewDueDate ?? '');
+        setTargetGender(normalizeTargetGender(agg.item.targetGender));
+        setAudienceLevel(normalizeAudienceLevel(agg.item.audienceLevel));
+        setIsInternational(Boolean(agg.item.isInternational));
         void refreshRevisionCount(agg.item.id);
         if (agg.item.format === 'Film') {
           const filmRes =
@@ -312,9 +352,15 @@ export function useAdminContentForm({
           if (!isMountedRef.current) return;
           if (filmRes.ok && filmRes.data) {
             setFilmKind(filmRes.data.kind);
-            setFilmReleaseYear(
-              filmRes.data.releaseYear !== null ? String(filmRes.data.releaseYear) : '',
-            );
+            const relYearStr =
+              filmRes.data.releaseYear !== null ? String(filmRes.data.releaseYear) : '';
+            setFilmReleaseYear(relYearStr);
+            if (
+              (agg.item.productionYear === null || agg.item.productionYear === undefined) &&
+              relYearStr
+            ) {
+              setProductionYear(relYearStr);
+            }
             setFilmRuntimeMinutes(
               filmRes.data.runtimeMinutes !== null ? String(filmRes.data.runtimeMinutes) : '',
             );
@@ -402,11 +448,35 @@ export function useAdminContentForm({
           setTopicIds(draft.topicIds);
           setTagIds(draft.tagIds);
           setPersonIds(draft.personIds);
-          setImpactLevelId(draft.impactLevelId !== null ? String(draft.impactLevelId) : '');
+          setImpactTier(draft.impactTier);
+          const resolvedImpId =
+            draft.impactLevelId ??
+            resolveImpactLevelIdForTier(draft.impactTier, loadedImpactLevels);
+          setImpactLevelId(resolvedImpId !== null ? String(resolvedImpId) : '');
           setAgeGroupIds(draft.ageGroupIds);
+          setPublishedDate(draft.publishedDate ?? '');
+          setDurationInput(
+            typeof draft.durationSeconds === 'number' && draft.durationSeconds > 0
+              ? formatDurationSeconds(draft.durationSeconds, false)
+              : '',
+          );
+          const draftYearStr =
+            draft.productionYear !== null && draft.productionYear !== undefined
+              ? String(draft.productionYear)
+              : '';
+          setProductionYear(draftYearStr);
+          setSpeakerName(draft.speakerName ?? '');
+          setReviewDueDate(draft.reviewDueDate ?? '');
+          setTargetGender(draft.targetGender);
+          setAudienceLevel(draft.audienceLevel);
+          setIsInternational(draft.isInternational);
           setFilmKind('Film');
-          setFilmReleaseYear('');
-          setFilmRuntimeMinutes('');
+          setFilmReleaseYear(draft.format === 'Film' ? draftYearStr : '');
+          setFilmRuntimeMinutes(
+            draft.format === 'Film' && draft.readWatchMinutes !== null
+              ? String(draft.readWatchMinutes)
+              : '',
+          );
           setFilmAgeRatingNote('');
           setFilmIsWeeklyPick(false);
           setBookAuthor('');
@@ -437,8 +507,17 @@ export function useAdminContentForm({
           setTopicIds([]);
           setTagIds([]);
           setPersonIds([]);
+          setImpactTier('normal');
           setImpactLevelId('');
           setAgeGroupIds([]);
+          setPublishedDate('');
+          setDurationInput('');
+          setProductionYear('');
+          setSpeakerName('');
+          setReviewDueDate('');
+          setTargetGender('all');
+          setAudienceLevel('public');
+          setIsInternational(false);
           setFilmKind('Film');
           setFilmReleaseYear('');
           setFilmRuntimeMinutes('');
@@ -548,6 +627,24 @@ export function useAdminContentForm({
   const handleSlugChange = (val: string) => {
     setSlugManuallyEdited(true);
     setSlug(val);
+  };
+
+  const handleImpactTierChange = (nextTier: ContentImpactTier) => {
+    setImpactTier(nextTier);
+    const resolvedId = resolveImpactLevelIdForTier(nextTier, impactLevels);
+    setImpactLevelId(resolvedId !== null ? String(resolvedId) : '');
+  };
+
+  const handleProductionYearChange = (val: string) => {
+    setProductionYear(val);
+    if (format === 'Film') {
+      setFilmReleaseYear(val);
+    }
+  };
+
+  const handleFilmReleaseYearChange = (val: string) => {
+    setFilmReleaseYear(val);
+    setProductionYear(val);
   };
 
   const handlePickThumbnail = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -808,26 +905,42 @@ export function useAdminContentForm({
     setter((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
-  const buildSavePayload = () => ({
-    id: editingId,
-    title,
-    slug,
-    summary,
-    body,
-    format,
-    impactLevelId: impactLevelId ? Number(impactLevelId) : null,
-    readWatchMinutes: readWatchMinutes.trim() || null,
-    thumbnailKey,
-    isFeatured,
-    languageCode,
-    sources,
-    files,
-    topicIds,
-    tagIds,
-    personIds,
-    ageGroupIds,
-    changeNote: changeNote.trim() || null,
-  });
+  const buildSavePayload = () => {
+    const resolvedImpactId =
+      resolveImpactLevelIdForTier(impactTier, impactLevels) ??
+      (impactLevelId ? Number(impactLevelId) : null);
+    const effectiveYearInput =
+      productionYear.trim() || (format === 'Film' ? filmReleaseYear.trim() : '');
+    return {
+      id: editingId,
+      title,
+      slug,
+      summary,
+      body,
+      format,
+      impactLevelId: resolvedImpactId,
+      impactTier,
+      readWatchMinutes: readWatchMinutes.trim() || null,
+      durationSeconds: durationInput.trim() || null,
+      publishedDate: publishedDate.trim() || null,
+      productionYear: effectiveYearInput || null,
+      speakerName: speakerName.trim() || null,
+      reviewDueDate: reviewDueDate.trim() || null,
+      targetGender,
+      audienceLevel,
+      isInternational,
+      thumbnailKey,
+      isFeatured,
+      languageCode,
+      sources,
+      files,
+      topicIds,
+      tagIds,
+      personIds,
+      ageGroupIds,
+      changeNote: changeNote.trim() || null,
+    };
+  };
 
   const handleSave = async (): Promise<number | null> => {
     setIsSaving(true);
@@ -1172,11 +1285,30 @@ export function useAdminContentForm({
     setTopicIds(updatedAggregate.topicIds);
     setTagIds(updatedAggregate.tagIds);
     setPersonIds(updatedAggregate.personIds);
+    setImpactTier(normalizeImpactTier(updatedAggregate.item, impactLevels));
     setImpactLevelId(
       updatedAggregate.item.impactLevelId !== null
         ? String(updatedAggregate.item.impactLevelId)
         : '',
     );
+    setPublishedDate(updatedAggregate.item.publishedDate ?? '');
+    setDurationInput(
+      typeof updatedAggregate.item.durationSeconds === 'number' &&
+        updatedAggregate.item.durationSeconds > 0
+        ? formatDurationSeconds(updatedAggregate.item.durationSeconds, false)
+        : '',
+    );
+    setProductionYear(
+      updatedAggregate.item.productionYear !== null &&
+        updatedAggregate.item.productionYear !== undefined
+        ? String(updatedAggregate.item.productionYear)
+        : '',
+    );
+    setSpeakerName(updatedAggregate.item.speakerName ?? '');
+    setReviewDueDate(updatedAggregate.item.reviewDueDate ?? '');
+    setTargetGender(normalizeTargetGender(updatedAggregate.item.targetGender));
+    setAudienceLevel(normalizeAudienceLevel(updatedAggregate.item.audienceLevel));
+    setIsInternational(Boolean(updatedAggregate.item.isInternational));
     setAgeGroupIds(updatedAggregate.ageGroupIds);
     setValidationErrors([]);
     setChangeNote('');
@@ -1238,6 +1370,16 @@ export function useAdminContentForm({
       onReadWatchMinutesChange: setReadWatchMinutes,
       isFeatured,
       onIsFeaturedChange: setIsFeatured,
+      publishedDate,
+      onPublishedDateChange: setPublishedDate,
+      durationInput,
+      onDurationInputChange: setDurationInput,
+      productionYear,
+      onProductionYearChange: handleProductionYearChange,
+      speakerName,
+      onSpeakerNameChange: setSpeakerName,
+      reviewDueDate,
+      onReviewDueDateChange: setReviewDueDate,
       bookAuthor,
       onBookAuthorChange: setBookAuthor,
       bookPublisher,
@@ -1254,7 +1396,7 @@ export function useAdminContentForm({
       onFilmKindChange: setFilmKind,
       filmKindOptions,
       filmReleaseYear,
-      onFilmReleaseYearChange: setFilmReleaseYear,
+      onFilmReleaseYearChange: handleFilmReleaseYearChange,
       filmRuntimeMinutes,
       onFilmRuntimeMinutesChange: setFilmRuntimeMinutes,
       filmAgeRatingNote,
@@ -1316,6 +1458,8 @@ export function useAdminContentForm({
       flattenedTopics,
       topicIds,
       onToggleTopicId: (id) => toggleIdSelection(id, setTopicIds),
+      impactTier,
+      onImpactTierChange: handleImpactTierChange,
       impactLevelId,
       onImpactLevelIdChange: setImpactLevelId,
       impactLevelOptions,
@@ -1334,6 +1478,12 @@ export function useAdminContentForm({
       activeAgeGroups,
       ageGroupIds,
       onToggleAgeGroupId: (id) => toggleIdSelection(id, setAgeGroupIds),
+      targetGender,
+      onTargetGenderChange: setTargetGender,
+      audienceLevel,
+      onAudienceLevelChange: setAudienceLevel,
+      isInternational,
+      onIsInternationalChange: setIsInternational,
     },
     modalsProps: {
       editingId,

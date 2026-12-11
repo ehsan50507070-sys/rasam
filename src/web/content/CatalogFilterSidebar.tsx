@@ -1,6 +1,11 @@
-import { ChevronDown, ChevronLeft, Search } from 'lucide-react';
+import { ChevronDown, ChevronLeft, Search, Sparkles } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
-import { CONTENT_FORMATS, type ContentFormat } from '../../core/domain/content';
+import {
+  CONTENT_FORMATS,
+  type AudienceLevel,
+  type ContentFormat,
+  type TargetGender,
+} from '../../core/domain/content';
 import type { AgeGroup, Topic } from '../../core/domain/taxonomy';
 import type {
   CatalogFacetsCounts,
@@ -22,8 +27,12 @@ export interface CatalogFilterSidebarProps {
   onToggleFormat: (format: ContentFormat) => void;
   onToggleTag: (tagId: number) => void;
   onTogglePerson: (personId: number) => void;
-  onToggleImpact: (impactId: number) => void;
+  onToggleImpact?: (impactId: number) => void;
   onToggleAgeGroup: (ageGroupId: number) => void;
+  onToggleOnlyNab: () => void;
+  onChangeTargetGender: (gender: TargetGender) => void;
+  onChangeAudienceLevel: (level: AudienceLevel | 'all') => void;
+  onToggleInternationalOnly: () => void;
   onClearAll: () => void;
 }
 
@@ -191,8 +200,11 @@ export function CatalogFilterSidebar({
   onToggleFormat,
   onToggleTag,
   onTogglePerson,
-  onToggleImpact,
   onToggleAgeGroup,
+  onToggleOnlyNab,
+  onChangeTargetGender,
+  onChangeAudienceLevel,
+  onToggleInternationalOnly,
   onClearAll,
 }: CatalogFilterSidebarProps) {
   const [topicSearch, setTopicSearch] = useState('');
@@ -225,10 +237,6 @@ export function CatalogFilterSidebar({
   const selectedFormatSet = useMemo(() => new Set(state.formats), [state.formats]);
   const selectedTagSet = useMemo(() => new Set(state.tagIds), [state.tagIds]);
   const selectedPersonSet = useMemo(() => new Set(state.personIds), [state.personIds]);
-  const selectedImpactSet = useMemo(
-    () => new Set(state.impactLevelIds),
-    [state.impactLevelIds],
-  );
   const selectedAgeSet = useMemo(
     () => new Set(state.filterAgeGroupIds),
     [state.filterAgeGroupIds],
@@ -253,7 +261,11 @@ export function CatalogFilterSidebar({
     state.tagIds.length > 0 ||
     state.personIds.length > 0 ||
     state.impactLevelIds.length > 0 ||
-    state.filterAgeGroupIds.length > 0;
+    state.filterAgeGroupIds.length > 0 ||
+    state.onlyNab ||
+    state.isInternationalOnly ||
+    state.targetGender !== 'all' ||
+    state.audienceLevel !== 'all';
 
   return (
     <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-4 sm:p-5">
@@ -434,31 +446,115 @@ export function CatalogFilterSidebar({
         )}
       </CollapsibleSection>
 
-      {/* 5. Impact Levels */}
+      {/* 5. Stage 42: 2-Tier Impact (Nab) & Lightweight Identity Filters */}
       <CollapsibleSection
-        title={t('catalog.filters.section.impacts')}
-        defaultOpen={state.impactLevelIds.length > 0}
+        title={t('catalog.filters.section.identity')}
+        defaultOpen
       >
-        <ul className="space-y-1.5">
-          {taxonomy.impactLevels.map((impact) => (
-            <li key={impact.id} className="flex items-center justify-between gap-2 min-h-[32px]">
-              <label className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={selectedImpactSet.has(impact.id)}
-                  onChange={() => onToggleImpact(impact.id)}
-                  className="w-4 h-4 rounded accent-[var(--color-primary)] shrink-0"
-                />
-                <span className="text-xs sm:text-sm text-[var(--color-text)] truncate">
-                  {impact.name}
-                </span>
-              </label>
-              <span className="text-[11px] text-[var(--color-muted)] tabular-nums-strict shrink-0">
-                {toPersianDigits(facetsCounts.impactLevels[impact.id] ?? 0)}
+        <div className="space-y-3">
+          {/* Only Nab toggle */}
+          <div className="flex items-center justify-between gap-2 min-h-[32px]">
+            <label className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={state.onlyNab}
+                onChange={onToggleOnlyNab}
+                className="w-4 h-4 rounded accent-[var(--color-primary)] shrink-0"
+              />
+              <span className="inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-[var(--color-text)] truncate">
+                <Sparkles className="w-3.5 h-3.5 text-[var(--color-primary)] shrink-0" aria-hidden="true" />
+                <span>{t('catalog.filters.onlyNab')}</span>
               </span>
-            </li>
-          ))}
-        </ul>
+            </label>
+            <span className="text-[11px] text-[var(--color-muted)] tabular-nums-strict shrink-0">
+              {toPersianDigits(facetsCounts.nabCount ?? 0)}
+            </span>
+          </div>
+
+          {/* International toggle */}
+          <div className="flex items-center justify-between gap-2 min-h-[32px]">
+            <label className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={state.isInternationalOnly}
+                onChange={onToggleInternationalOnly}
+                className="w-4 h-4 rounded accent-[var(--color-primary)] shrink-0"
+              />
+              <span className="text-xs sm:text-sm text-[var(--color-text)] truncate">
+                {t('catalog.filters.onlyInternational')}
+              </span>
+            </label>
+            <span className="text-[11px] text-[var(--color-muted)] tabular-nums-strict shrink-0">
+              {toPersianDigits(facetsCounts.internationalCount ?? 0)}
+            </span>
+          </div>
+
+          {/* Target Gender selector */}
+          <div className="space-y-1.5 pt-1">
+            <p className="text-xs font-semibold text-[var(--color-muted)]">
+              {t('catalog.filters.gender')}
+            </p>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  { value: 'all', labelKey: 'content.gender.all' },
+                  { value: 'male', labelKey: 'content.gender.male' },
+                  { value: 'female', labelKey: 'content.gender.female' },
+                ] as ReadonlyArray<{ value: TargetGender; labelKey: ResourceKey }>
+              ).map((option) => {
+                const isActive = state.targetGender === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => onChangeTargetGender(option.value)}
+                    className={`min-h-[32px] px-2 py-1 text-[11px] font-medium rounded-[var(--radius-control)] border transition-colors ${
+                      isActive
+                        ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
+                        : 'bg-[var(--color-surface-alt)] text-[var(--color-text)] border-[var(--color-border)] hover:border-[var(--color-border-strong)]'
+                    }`}
+                  >
+                    {t(option.labelKey)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Audience Level selector */}
+          <div className="space-y-1.5 pt-1">
+            <p className="text-xs font-semibold text-[var(--color-muted)]">
+              {t('catalog.filters.audienceLevel')}
+            </p>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  { value: 'all', labelKey: 'catalog.filters.allOption' },
+                  { value: 'public', labelKey: 'content.audienceLevel.public' },
+                  { value: 'elite', labelKey: 'content.audienceLevel.elite' },
+                ] as ReadonlyArray<{ value: AudienceLevel | 'all'; labelKey: ResourceKey }>
+              ).map((option) => {
+                const isActive = state.audienceLevel === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => onChangeAudienceLevel(option.value)}
+                    className={`min-h-[32px] px-2 py-1 text-[11px] font-medium rounded-[var(--radius-control)] border transition-colors ${
+                      isActive
+                        ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
+                        : 'bg-[var(--color-surface-alt)] text-[var(--color-text)] border-[var(--color-border)] hover:border-[var(--color-border-strong)]'
+                    }`}
+                  >
+                    {t(option.labelKey)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       </CollapsibleSection>
 
       {/* 6. Target Age Groups */}

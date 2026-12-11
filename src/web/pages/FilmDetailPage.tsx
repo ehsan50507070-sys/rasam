@@ -33,6 +33,11 @@ import {
   parseQualityHeight,
   resolveVideoPlaybackSources,
 } from '../../core/services/adaptiveStreamService';
+import {
+  formatDurationSeconds,
+  normalizeAudienceLevel,
+  normalizeImpactTier,
+} from '../../core/services/contentIdentityService';
 import type { PublicContentTranslationItem } from '../../core/services/contentTranslationService';
 import { validateExternalUrl } from '../../core/services/externalLinkService';
 import {
@@ -41,6 +46,7 @@ import {
 } from '../../core/services/subtitleService';
 import { useAuth } from '../auth/AuthContext';
 import { ContentCommentsSection } from '../components/ContentCommentsSection';
+import { ContentIdentityCard } from '../components/ContentIdentityCard';
 import { ContentTranslationsBar } from '../components/ContentTranslationsBar';
 import { StoryGeneratorModal } from '../components/StoryGeneratorModal';
 import { DocumentAttachmentCard } from '../components/players/DocumentAttachmentCard';
@@ -963,15 +969,18 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
                 </span>
               </>
             )}
-            {typeof runtimeMinutes === 'number' && runtimeMinutes > 0 && (
+            {((typeof item.durationSeconds === 'number' && item.durationSeconds > 0) ||
+              (typeof runtimeMinutes === 'number' && runtimeMinutes > 0)) && (
               <>
                 <span aria-hidden="true">·</span>
                 <span className="inline-flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>
-                    {t('filmDetail.meta.runtimeMinutes', {
-                      minutes: toPersianDigits(runtimeMinutes),
-                    })}
+                    {typeof item.durationSeconds === 'number' && item.durationSeconds > 0
+                      ? formatDurationSeconds(item.durationSeconds, true)
+                      : t('filmDetail.meta.runtimeMinutes', {
+                          minutes: toPersianDigits(runtimeMinutes ?? 0),
+                        })}
                   </span>
                 </span>
               </>
@@ -1011,11 +1020,12 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
                 })}
               </span>
             </span>
-            {detail.impactLevel && (
+            {normalizeImpactTier(item, detail.impactLevel ? [detail.impactLevel] : undefined) ===
+              'nab' && (
               <>
                 <span aria-hidden="true">·</span>
-                <span>
-                  {t('contentDetail.meta.impactLevel')}: {detail.impactLevel.name}
+                <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-bold rounded-[var(--radius-control)] bg-[var(--color-primary-button)] text-[var(--color-on-primary)]">
+                  {t('content.impactTier.nab')}
                 </span>
               </>
             )}
@@ -1261,6 +1271,20 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
             )}
         </div>
 
+        {/* Stage 42: Full Content Identity Card (شناسنامه کامل اثر) */}
+        <ContentIdentityCard
+          item={item}
+          impactLevel={detail.impactLevel}
+          targetAgeGroups={detail.targetAgeGroups}
+          topics={detail.topics}
+          topicBreadcrumbChain={detail.topicBreadcrumbChain}
+          tags={detail.tags}
+          persons={detail.persons}
+          sources={detail.sources}
+          filmReleaseYear={filmInfo.releaseYear}
+          filmRuntimeMinutes={runtimeMinutes}
+        />
+
         {/* Supplemental Film Review / Synopsis Body */}
         {detail.sanitizedBodyHtml && (
           <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-8 space-y-4">
@@ -1464,10 +1488,14 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
                   title={rel.item.title}
                   formatLabel={t(getKindLabelKey(rel.filmInfo.kind))}
                   durationMinutes={rel.filmInfo.runtimeMinutes ?? rel.item.readWatchMinutes ?? 0}
+                  durationSeconds={rel.item.durationSeconds ?? null}
                   topicLabel={rel.primaryTopicName ?? t('catalog.generalTopic')}
                   summary={rel.item.summary}
                   thumbnailUrl={relatedThumbUrls[rel.item.id]}
                   thumbnailAlt={rel.item.title}
+                  isNab={normalizeImpactTier(rel.item) === 'nab'}
+                  isElite={normalizeAudienceLevel(rel.item.audienceLevel) === 'elite'}
+                  isInternational={Boolean(rel.item.isInternational)}
                   onSelect={() =>
                     navigateToHash(`/films/${encodeURIComponent(rel.item.slug)}`)
                   }

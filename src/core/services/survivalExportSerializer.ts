@@ -26,6 +26,12 @@ import {
 } from '../domain/survivalExport';
 import type { AgeGroup, ImpactLevel, Person, Tag, Topic } from '../domain/taxonomy';
 import { UTF8_BOM, escapeCsvCell } from './analyticsCsvService';
+import {
+  formatDurationSeconds,
+  normalizeAudienceLevel,
+  normalizeImpactTier,
+  normalizeTargetGender,
+} from './contentIdentityService';
 
 export interface SafePublicUserRef {
   id: number;
@@ -472,6 +478,17 @@ export function buildSurvivalExcelXml(
 
   // Sheet 2: محتواها
   const sortedContents = [...dataset.contents].sort((a, b) => a.id - b.id);
+  const formatGenderPersian = (raw?: string | null): string => {
+    const g = normalizeTargetGender(raw);
+    if (g === 'male') return 'مخصوص پسر';
+    if (g === 'female') return 'مخصوص دختر';
+    return 'عمومی';
+  };
+  const formatAudienceLevelPersian = (raw?: string | null): string =>
+    normalizeAudienceLevel(raw) === 'elite' ? 'نخبگانی' : 'عمومی';
+  const formatImpactTierPersian = (item: ContentItem): string =>
+    normalizeImpactTier(item, dataset.impactLevels) === 'nab' ? 'ناب' : 'معمولی';
+
   const contentsSheet: WorksheetDefinition = {
     name: 'محتواها',
     columns: [
@@ -489,7 +506,17 @@ export function buildSurvivalExcelXml(
       { header: 'شخصیت‌ها', width: 180 },
       { header: 'رده‌های سنی', width: 160 },
       { header: 'سطح اثرگذاری', width: 130 },
+      { header: 'سطح اثرگذاری (ناب/معمولی)', width: 140 },
+      { header: 'جنسیت مخاطب', width: 115 },
+      { header: 'سطح مخاطب', width: 105 },
+      { header: 'مناسب بین‌الملل', width: 95 },
+      { header: 'تاریخ نشر اثر', width: 120 },
       { header: 'مدت زمان (دقیقه)', width: 100 },
+      { header: 'مدت زمان (ثانیه)', width: 100 },
+      { header: 'مدت زمان (فرمت)', width: 105 },
+      { header: 'سال ساخت', width: 85 },
+      { header: 'گوینده', width: 150 },
+      { header: 'تاریخ بازبینی', width: 120 },
       { header: 'ویژه', width: 60 },
       { header: 'کلید تصویر شاخص', width: 180 },
       { header: 'بازدید', width: 75 },
@@ -515,6 +542,11 @@ export function buildSurvivalExcelXml(
         .join('، ');
       const impactName =
         item.impactLevelId !== null ? (maps.impactById.get(item.impactLevelId)?.name ?? '') : '';
+      const impactTierLabel = formatImpactTierPersian(item);
+      const durationFormatted =
+        typeof item.durationSeconds === 'number' && item.durationSeconds > 0
+          ? formatDurationSeconds(item.durationSeconds, false)
+          : '';
       const author = maps.userById.get(item.createdById);
       const authorLabel = author ? `${author.displayName} (#${author.id})` : `#${item.createdById}`;
 
@@ -551,7 +583,17 @@ export function buildSurvivalExcelXml(
         personsText,
         agesText,
         impactName,
+        impactTierLabel,
+        formatGenderPersian(item.targetGender),
+        formatAudienceLevelPersian(item.audienceLevel),
+        Boolean(item.isInternational),
+        item.publishedDate ?? '',
         item.readWatchMinutes,
+        item.durationSeconds ?? null,
+        durationFormatted,
+        item.productionYear ?? null,
+        item.speakerName ?? '',
+        item.reviewDueDate ?? '',
         item.isFeatured,
         item.thumbnailKey ?? '',
         item.viewCount,
@@ -1077,7 +1119,17 @@ export function buildSurvivalContentsCsv(dataset: PortableSurvivalDataset): stri
     'شخصیت‌ها',
     'رده‌های سنی',
     'سطح اثرگذاری',
+    'سطح اثرگذاری (ناب/معمولی)',
+    'جنسیت مخاطب',
+    'سطح مخاطب',
+    'مناسب بین‌الملل',
+    'تاریخ نشر اثر',
     'مدت زمان (دقیقه)',
+    'مدت زمان (ثانیه)',
+    'مدت زمان (فرمت)',
+    'سال ساخت',
+    'گوینده',
+    'تاریخ بازبینی',
     'منابع',
     'ویژه',
     'بازدید',
@@ -1107,6 +1159,17 @@ export function buildSurvivalContentsCsv(dataset: PortableSurvivalDataset): stri
       .join('، ');
     const impactName =
       item.impactLevelId !== null ? (maps.impactById.get(item.impactLevelId)?.name ?? '') : '';
+    const impactTierLabel =
+      normalizeImpactTier(item, dataset.impactLevels) === 'nab' ? 'ناب' : 'معمولی';
+    const genderNorm = normalizeTargetGender(item.targetGender);
+    const genderLabel =
+      genderNorm === 'male' ? 'مخصوص پسر' : genderNorm === 'female' ? 'مخصوص دختر' : 'عمومی';
+    const audienceLevelLabel =
+      normalizeAudienceLevel(item.audienceLevel) === 'elite' ? 'نخبگانی' : 'عمومی';
+    const durationFormatted =
+      typeof item.durationSeconds === 'number' && item.durationSeconds > 0
+        ? formatDurationSeconds(item.durationSeconds, false)
+        : '';
     const sourcesText = (maps.sourcesByContentId.get(item.id) ?? [])
       .map((src) => [src.title, src.url ?? '', src.note ?? ''].filter(Boolean).join(' | '))
       .join(' ; ');
@@ -1127,7 +1190,17 @@ export function buildSurvivalContentsCsv(dataset: PortableSurvivalDataset): stri
       personsText,
       agesText,
       impactName,
+      impactTierLabel,
+      genderLabel,
+      audienceLevelLabel,
+      Boolean(item.isInternational),
+      item.publishedDate ?? '',
       item.readWatchMinutes,
+      item.durationSeconds ?? null,
+      durationFormatted,
+      item.productionYear ?? null,
+      item.speakerName ?? '',
+      item.reviewDueDate ?? '',
       sourcesText,
       item.isFeatured,
       item.viewCount,
@@ -1224,11 +1297,43 @@ export function buildSurvivalSmartTemplateTxt(
     if (agesText) {
       lines.push(`[رده‌ی سنی] ${agesText}`);
     }
-    if (impactName) {
+    if (item.targetGender) {
+      const genderNorm = normalizeTargetGender(item.targetGender);
+      const genderText =
+        genderNorm === 'male' ? 'پسر' : genderNorm === 'female' ? 'دختر' : 'عمومی';
+      lines.push(`[جنسیت مخاطب] ${genderText}`);
+    }
+    if (item.audienceLevel) {
+      const levelText =
+        normalizeAudienceLevel(item.audienceLevel) === 'elite' ? 'نخبگانی' : 'عمومی';
+      lines.push(`[سطح مخاطب] ${levelText}`);
+    }
+    if (typeof item.isInternational === 'boolean') {
+      lines.push(`[بین‌المللی] ${item.isInternational ? 'بله' : 'خیر'}`);
+    }
+    if (item.impactTier) {
+      lines.push(`[اثرگذاری] ${item.impactTier === 'nab' ? 'ناب' : 'معمولی'}`);
+    } else if (impactName) {
       lines.push(`[سطح اثرگذاری] ${impactName}`);
     }
-    if (item.readWatchMinutes !== null && item.readWatchMinutes > 0) {
+    if (typeof item.durationSeconds === 'number' && item.durationSeconds > 0) {
+      lines.push(`[مدت] ${formatDurationSeconds(item.durationSeconds, false)}`);
+    } else if (item.readWatchMinutes !== null && item.readWatchMinutes > 0) {
       lines.push(`[مدت زمان] ${item.readWatchMinutes} دقیقه`);
+    }
+    if (item.publishedDate && item.publishedDate.trim().length > 0) {
+      lines.push(`[تاریخ نشر] ${stripIllegalXmlChars(item.publishedDate).trim()}`);
+    }
+    if (typeof item.productionYear === 'number' && Number.isFinite(item.productionYear)) {
+      lines.push(`[سال ساخت] ${item.productionYear}`);
+    }
+    if (item.speakerName && item.speakerName.trim().length > 0) {
+      lines.push(
+        `[گوینده] ${stripIllegalXmlChars(item.speakerName).replace(/\r?\n+/g, ' ').trim()}`,
+      );
+    }
+    if (item.reviewDueDate && item.reviewDueDate.trim().length > 0) {
+      lines.push(`[تاریخ بازبینی] ${stripIllegalXmlChars(item.reviewDueDate).trim()}`);
     }
     if (sources.length > 0) {
       lines.push('[منابع]');

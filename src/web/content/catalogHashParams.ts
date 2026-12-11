@@ -1,4 +1,9 @@
-import { CONTENT_FORMATS, type ContentFormat } from '../../core/domain/content';
+import {
+  CONTENT_FORMATS,
+  type AudienceLevel,
+  type ContentFormat,
+  type TargetGender,
+} from '../../core/domain/content';
 import type { CatalogSortOption } from '../../core/services/contentCatalogService';
 import { normalizeDigits } from '../../core/services/identifierService';
 
@@ -10,6 +15,10 @@ export interface CatalogFilterState {
   formats: ContentFormat[];
   impactLevelIds: number[];
   filterAgeGroupIds: number[];
+  targetGender: TargetGender;
+  audienceLevel: AudienceLevel | 'all';
+  isInternationalOnly: boolean;
+  onlyNab: boolean;
   sort: CatalogSortOption;
   page: number;
 }
@@ -22,6 +31,10 @@ export const EMPTY_CATALOG_FILTER_STATE: CatalogFilterState = {
   formats: [],
   impactLevelIds: [],
   filterAgeGroupIds: [],
+  targetGender: 'all',
+  audienceLevel: 'all',
+  isInternationalOnly: false,
+  onlyNab: false,
   sort: 'latest',
   page: 1,
 };
@@ -68,6 +81,27 @@ function parseFormatList(raw: string | null): ContentFormat[] {
   return out;
 }
 
+function parseTargetGenderParam(raw: string | null): TargetGender {
+  const normalized = (raw ?? '').trim().toLowerCase();
+  if (normalized === 'male' || normalized === 'female') {
+    return normalized;
+  }
+  return 'all';
+}
+
+function parseAudienceLevelParam(raw: string | null): AudienceLevel | 'all' {
+  const normalized = (raw ?? '').trim().toLowerCase();
+  if (normalized === 'public' || normalized === 'elite') {
+    return normalized;
+  }
+  return 'all';
+}
+
+function parseBooleanParam(raw: string | null): boolean {
+  const normalized = (raw ?? '').trim().toLowerCase();
+  return normalized === '1' || normalized === 'true' || normalized === 'yes';
+}
+
 function parseSortOption(raw: string | null): CatalogSortOption {
   if (raw === 'most_viewed' || raw === 'most_liked' || raw === 'latest') {
     return raw;
@@ -103,6 +137,10 @@ export function parseCatalogHashState(rawHash: string): CatalogFilterState {
     formats: parseFormatList(params.get('formats')),
     impactLevelIds: parsePositiveIntList(params.get('impacts')),
     filterAgeGroupIds: parsePositiveIntList(params.get('ages')),
+    targetGender: parseTargetGenderParam(params.get('gender')),
+    audienceLevel: parseAudienceLevelParam(params.get('level')),
+    isInternationalOnly: parseBooleanParam(params.get('intl')),
+    onlyNab: parseBooleanParam(params.get('nab')),
     sort: parseSortOption(params.get('sort')),
     page: parsePageNumber(params.get('page')),
   };
@@ -135,6 +173,18 @@ export function buildCatalogHash(
   }
   if (state.filterAgeGroupIds.length > 0) {
     params.set('ages', state.filterAgeGroupIds.join(','));
+  }
+  if (state.targetGender !== 'all') {
+    params.set('gender', state.targetGender);
+  }
+  if (state.audienceLevel !== 'all') {
+    params.set('level', state.audienceLevel);
+  }
+  if (state.isInternationalOnly) {
+    params.set('intl', '1');
+  }
+  if (state.onlyNab) {
+    params.set('nab', '1');
   }
   if (state.sort !== 'latest') {
     params.set('sort', state.sort);

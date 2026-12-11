@@ -32,6 +32,11 @@ import {
   parseQualityHeight,
   resolveVideoPlaybackSources,
 } from '../../core/services/adaptiveStreamService';
+import {
+  formatDurationSeconds,
+  normalizeAudienceLevel,
+  normalizeImpactTier,
+} from '../../core/services/contentIdentityService';
 import type { ContentDetailData } from '../../core/services/contentDetailService';
 import type { PublicContentTranslationItem } from '../../core/services/contentTranslationService';
 import { validateExternalUrl } from '../../core/services/externalLinkService';
@@ -42,6 +47,7 @@ import {
 import { useAuth } from '../auth/AuthContext';
 import { ContentCollectionBanner } from '../components/ContentCollectionBanner';
 import { ContentCommentsSection } from '../components/ContentCommentsSection';
+import { ContentIdentityCard } from '../components/ContentIdentityCard';
 import { ContentTranslationsBar } from '../components/ContentTranslationsBar';
 import { StoryGeneratorModal } from '../components/StoryGeneratorModal';
 import { AudioPlayerBox } from '../components/players/AudioPlayerBox';
@@ -1334,24 +1340,28 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
                 })}
               </span>
             </span>
-            {typeof item.readWatchMinutes === 'number' && item.readWatchMinutes > 0 && (
+            {((typeof item.durationSeconds === 'number' && item.durationSeconds > 0) ||
+              (typeof item.readWatchMinutes === 'number' && item.readWatchMinutes > 0)) && (
               <>
                 <span aria-hidden="true">·</span>
                 <span className="inline-flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>
-                    {t('contentDetail.meta.duration', {
-                      minutes: formatNumber(item.readWatchMinutes),
-                    })}
+                    {typeof item.durationSeconds === 'number' && item.durationSeconds > 0
+                      ? formatDurationSeconds(item.durationSeconds, true)
+                      : t('contentDetail.meta.duration', {
+                          minutes: formatNumber(item.readWatchMinutes ?? 0),
+                        })}
                   </span>
                 </span>
               </>
             )}
-            {detail.impactLevel && (
+            {normalizeImpactTier(item, detail.impactLevel ? [detail.impactLevel] : undefined) ===
+              'nab' && (
               <>
                 <span aria-hidden="true">·</span>
-                <span>
-                  {t('contentDetail.meta.impactLevel')}: {detail.impactLevel.name}
+                <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-bold rounded-[var(--radius-control)] bg-[var(--color-primary-button)] text-[var(--color-on-primary)]">
+                  {t('content.impactTier.nab')}
                 </span>
               </>
             )}
@@ -1582,6 +1592,18 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
         {/* Primary Format Player / Viewer */}
         {renderPrimaryPlayer()}
 
+        {/* Stage 42: Full Content Identity Card (شناسنامه کامل محتوا) */}
+        <ContentIdentityCard
+          item={item}
+          impactLevel={detail.impactLevel}
+          targetAgeGroups={detail.targetAgeGroups}
+          topics={detail.topics}
+          topicBreadcrumbChain={detail.topicBreadcrumbChain}
+          tags={detail.tags}
+          persons={detail.persons}
+          sources={detail.sources}
+        />
+
         {/* Article / Supplemental Sanitized HTML Body */}
         {detail.sanitizedBodyHtml && (
           <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-8 space-y-4">
@@ -1789,10 +1811,14 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
                     title={rel.item.title}
                     formatLabel={t(relFormatKey)}
                     durationMinutes={rel.item.readWatchMinutes ?? 0}
+                    durationSeconds={rel.item.durationSeconds ?? null}
                     topicLabel={rel.primaryTopicName ?? t('catalog.generalTopic')}
                     summary={rel.item.summary}
                     thumbnailUrl={relatedThumbUrls[rel.item.id]}
                     thumbnailAlt={rel.item.title}
+                    isNab={normalizeImpactTier(rel.item) === 'nab'}
+                    isElite={normalizeAudienceLevel(rel.item.audienceLevel) === 'elite'}
+                    isInternational={Boolean(rel.item.isInternational)}
                     onSelect={() =>
                       navigateToHash(`/content/${encodeURIComponent(rel.item.slug)}`)
                     }

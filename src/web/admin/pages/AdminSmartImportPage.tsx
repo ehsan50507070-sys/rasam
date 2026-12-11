@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ContentFormat } from '../../../core/domain/content';
+import { formatDurationSeconds } from '../../../core/services/contentIdentityService';
 import { isSafeAnchorHref } from '../../../core/services/htmlSanitizer';
 import type {
   MissingNameSuggestion,
@@ -626,11 +627,85 @@ export function AdminSmartImportPage({ currentRoute }: AdminSmartImportPageProps
                         {t('admin.smartImport.result.fieldMinutes')}
                       </dt>
                       <dd className="font-semibold text-[var(--color-text)]">
-                        {parseResult.draft.readWatchMinutes !== null
-                          ? toPersianDigits(parseResult.draft.readWatchMinutes)
-                          : t('admin.smartImport.result.fieldMinutesEmpty')}
+                        {parseResult.draft.durationSeconds
+                          ? `${formatDurationSeconds(parseResult.draft.durationSeconds, { persianDigits: true })}${
+                              parseResult.draft.readWatchMinutes !== null
+                                ? ` (${toPersianDigits(parseResult.draft.readWatchMinutes)} ${t('content.identity.minutesUnit')})`
+                                : ''
+                            }`
+                          : parseResult.draft.readWatchMinutes !== null
+                            ? toPersianDigits(parseResult.draft.readWatchMinutes)
+                            : t('admin.smartImport.result.fieldMinutesEmpty')}
                       </dd>
                     </div>
+
+                    <div className="space-y-1">
+                      <dt className="text-[var(--color-muted)]">
+                        {t('content.identity.targetGender')}
+                      </dt>
+                      <dd className="font-semibold text-[var(--color-text)]">
+                        {t(`content.gender.${parseResult.draft.targetGender}` as ResourceKey)}
+                      </dd>
+                    </div>
+
+                    <div className="space-y-1">
+                      <dt className="text-[var(--color-muted)]">
+                        {t('content.identity.audienceLevel')}
+                      </dt>
+                      <dd className="flex flex-wrap items-center gap-1.5">
+                        <Tag
+                          label={t(`content.audienceLevel.${parseResult.draft.audienceLevel}` as ResourceKey)}
+                          variant={parseResult.draft.audienceLevel === 'elite' ? 'accent' : 'neutral'}
+                        />
+                        {parseResult.draft.isInternational && (
+                          <Tag label={t('content.identity.internationalBadge')} variant="primary" />
+                        )}
+                      </dd>
+                    </div>
+
+                    {parseResult.draft.publishedDate && (
+                      <div className="space-y-1 tabular-nums-strict">
+                        <dt className="text-[var(--color-muted)]">
+                          {t('content.identity.publishedDate')}
+                        </dt>
+                        <dd className="font-semibold text-[var(--color-text)]">
+                          {toPersianDigits(parseResult.draft.publishedDate)}
+                        </dd>
+                      </div>
+                    )}
+
+                    {parseResult.draft.productionYear !== null && (
+                      <div className="space-y-1 tabular-nums-strict">
+                        <dt className="text-[var(--color-muted)]">
+                          {t('content.identity.productionYear')}
+                        </dt>
+                        <dd className="font-semibold text-[var(--color-text)]">
+                          {toPersianDigits(parseResult.draft.productionYear)}
+                        </dd>
+                      </div>
+                    )}
+
+                    {parseResult.draft.speakerName && (
+                      <div className="space-y-1">
+                        <dt className="text-[var(--color-muted)]">
+                          {t('content.identity.speakerName')}
+                        </dt>
+                        <dd className="font-semibold text-[var(--color-text)]">
+                          {parseResult.draft.speakerName}
+                        </dd>
+                      </div>
+                    )}
+
+                    {parseResult.draft.reviewDueDate && (
+                      <div className="space-y-1 tabular-nums-strict">
+                        <dt className="text-[var(--color-muted)]">
+                          {t('content.identity.reviewDueDate')}
+                        </dt>
+                        <dd className="font-semibold text-[var(--color-text)]">
+                          {toPersianDigits(parseResult.draft.reviewDueDate)}
+                        </dd>
+                      </div>
+                    )}
 
                     <div className="md:col-span-2 space-y-1 min-w-0">
                       <dt className="text-[var(--color-muted)]">
@@ -725,17 +800,11 @@ export function AdminSmartImportPage({ currentRoute }: AdminSmartImportPageProps
                         <p className="text-[var(--color-muted)]">
                           {t('admin.smartImport.result.matchedImpactLabel')}
                         </p>
-                        <div>
-                          {parseResult.draft.matchedImpactLevel ? (
-                            <Tag
-                              label={parseResult.draft.matchedImpactLevel.name}
-                              variant="success"
-                            />
-                          ) : (
-                            <span className="text-xs text-[var(--color-muted)]">
-                              {t('admin.smartImport.result.noneMatched')}
-                            </span>
-                          )}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Tag
+                            label={t(`content.impactTier.${parseResult.draft.impactTier}` as ResourceKey)}
+                            variant={parseResult.draft.impactTier === 'nab' ? 'success' : 'neutral'}
+                          />
                         </div>
                       </div>
                     </div>

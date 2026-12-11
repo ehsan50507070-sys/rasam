@@ -1,16 +1,21 @@
-import { BookOpen, Clock } from 'lucide-react';
+import { BookOpen, Clock, Globe, Sparkles } from 'lucide-react';
 import { useState } from 'react';
+import { formatDurationSeconds } from '../../../core/services/contentIdentityService';
 import { formatNumber } from '../../resources/formatters';
-import { t } from '../../resources/i18n';
+import { getActiveLanguage, t } from '../../resources/i18n';
 
 export interface ContentCardProps {
   title: string;
   formatLabel: string;
   durationMinutes: number;
+  durationSeconds?: number | null;
   topicLabel: string;
   summary?: string;
   thumbnailUrl?: string;
   thumbnailAlt?: string;
+  isNab?: boolean;
+  isElite?: boolean;
+  isInternational?: boolean;
   onSelect?: () => void;
 }
 
@@ -18,18 +23,28 @@ export function ContentCard({
   title,
   formatLabel,
   durationMinutes,
+  durationSeconds,
   topicLabel,
   summary,
   thumbnailUrl,
   thumbnailAlt,
+  isNab = false,
+  isElite = false,
+  isInternational = false,
   onSelect,
 }: ContentCardProps) {
   const [imageError, setImageError] = useState(false);
   const showFallback = !thumbnailUrl || imageError;
+  const isFa = getActiveLanguage() === 'fa';
 
-  const formattedDuration = t('ui.contentCard.durationMinutes', {
-    minutes: formatNumber(durationMinutes),
-  });
+  const formattedDuration =
+    typeof durationSeconds === 'number' && durationSeconds > 0
+      ? formatDurationSeconds(durationSeconds, isFa)
+      : t('ui.contentCard.durationMinutes', {
+          minutes: formatNumber(durationMinutes),
+        });
+
+  const hasBadges = isNab || isElite || isInternational;
 
   const cardContent = (
     <>
@@ -47,6 +62,28 @@ export function ContentCard({
             onError={() => setImageError(true)}
             className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
           />
+        )}
+
+        {hasBadges && (
+          <div className="absolute top-2 start-2 flex flex-wrap items-center gap-1.5 pointer-events-none">
+            {isNab && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold rounded-[var(--radius-control)] bg-[var(--color-primary-button)] text-[var(--color-on-primary)] shadow-sm">
+                <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span>{t('ui.contentCard.nabBadge')}</span>
+              </span>
+            )}
+            {isElite && (
+              <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-semibold rounded-[var(--radius-control)] bg-[var(--color-surface)]/95 text-[var(--color-text)] border border-[var(--color-border-strong)] shadow-sm">
+                {t('ui.contentCard.eliteBadge')}
+              </span>
+            )}
+            {isInternational && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded-[var(--radius-control)] bg-[var(--color-surface)]/95 text-[var(--color-primary)] border border-[var(--color-border-strong)] shadow-sm">
+                <Globe className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span>{t('ui.contentCard.internationalBadge')}</span>
+              </span>
+            )}
+          </div>
         )}
       </div>
 

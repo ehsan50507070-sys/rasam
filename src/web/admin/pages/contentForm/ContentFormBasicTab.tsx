@@ -22,8 +22,17 @@ import {
   CONTENT_SUMMARY_MAX_LENGTH,
   CONTENT_TITLE_MAX_LENGTH,
 } from '../../../../core/services/contentPublishValidator';
+import {
+  formatDurationSeconds,
+  parseDurationToSeconds,
+} from '../../../../core/services/contentIdentityService';
 import { normalizeContentLanguageCode } from '../../../../core/services/subtitleService';
-import { Button, FormField, SanitizedHtmlPreview } from '../../../components/ui';
+import {
+  Button,
+  FormField,
+  JalaliDatePicker,
+  SanitizedHtmlPreview,
+} from '../../../components/ui';
 import { toPersianDigits } from '../../../resources/formatters';
 import { t } from '../../../resources/i18n';
 import { AdminTranslationLinkerCard } from '../../components/AdminTranslationLinkerCard';
@@ -47,6 +56,16 @@ export function ContentFormBasicTab({
   onReadWatchMinutesChange,
   isFeatured,
   onIsFeaturedChange,
+  publishedDate,
+  onPublishedDateChange,
+  durationInput,
+  onDurationInputChange,
+  productionYear,
+  onProductionYearChange,
+  speakerName,
+  onSpeakerNameChange,
+  reviewDueDate,
+  onReviewDueDateChange,
   bookAuthor,
   onBookAuthorChange,
   bookPublisher,
@@ -84,6 +103,10 @@ export function ContentFormBasicTab({
   onInsertHtmlSnippet,
   onOpenLinkModal,
 }: ContentFormBasicTabProps) {
+  const parsedDurationSec = durationInput.trim()
+    ? parseDurationToSeconds(durationInput)
+    : null;
+
   return (
     <>
       <section className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-6">
@@ -181,6 +204,83 @@ export function ContentFormBasicTab({
               />
               <span>{t('admin.content.field.isFeatured')}</span>
             </label>
+          </div>
+        </div>
+
+        {/* Stage 42: Supplementary Content Identity Fields (شناسنامه تکمیلی اثر) */}
+        <div className="p-4 sm:p-5 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] space-y-4">
+          <div className="space-y-0.5">
+            <h2 className="text-sm font-bold text-[var(--color-text)]">
+              {t('admin.content.identity.sectionTitle')}
+            </h2>
+            <p className="text-xs text-[var(--color-muted)]">
+              {t('admin.content.identity.sectionSubtitle')}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-start">
+            <JalaliDatePicker
+              id="content-published-date"
+              label={t('admin.content.field.publishedDate')}
+              value={publishedDate}
+              onChange={onPublishedDateChange}
+              placeholder={t('admin.content.field.publishedDatePlaceholder')}
+              allowClear
+              minYear={1300}
+              maxYear={1450}
+            />
+
+            <div className="space-y-1">
+              <FormField
+                id="content-duration-seconds"
+                label={t('admin.content.field.durationSeconds')}
+                value={durationInput}
+                onChange={onDurationInputChange}
+                placeholder={t('admin.content.field.durationSecondsPlaceholder')}
+              />
+              {durationInput.trim().length > 0 && (
+                <p
+                  className={`text-xs tabular-nums-strict ${
+                    parsedDurationSec !== null
+                      ? 'text-[var(--color-success-text)]'
+                      : 'text-[var(--color-error-text)] font-medium'
+                  }`}
+                >
+                  {parsedDurationSec !== null
+                    ? t('admin.content.field.durationPreview', {
+                        formatted: formatDurationSeconds(parsedDurationSec, true),
+                      })
+                    : t('admin.content.error.invalidDuration')}
+                </p>
+              )}
+            </div>
+
+            <FormField
+              id="content-production-year"
+              label={t('admin.content.field.productionYear')}
+              value={productionYear}
+              onChange={onProductionYearChange}
+              placeholder={t('admin.content.field.productionYearPlaceholder')}
+            />
+
+            <FormField
+              id="content-speaker-name"
+              label={t('admin.content.field.speakerName')}
+              value={speakerName}
+              onChange={onSpeakerNameChange}
+              placeholder={t('admin.content.field.speakerNamePlaceholder')}
+            />
+
+            <JalaliDatePicker
+              id="content-review-due-date"
+              label={t('admin.content.field.reviewDueDate')}
+              value={reviewDueDate}
+              onChange={onReviewDueDateChange}
+              placeholder={t('admin.content.field.reviewDueDatePlaceholder')}
+              allowClear
+              minYear={1400}
+              maxYear={1450}
+            />
           </div>
         </div>
 

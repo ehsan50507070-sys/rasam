@@ -1,7 +1,10 @@
 import type { ISearchNormalizer } from '../abstractions/searchNormalizer';
 import {
   ContentStatus,
+  type AudienceLevel,
   type ContentFormat,
+  type ContentImpactTier,
+  type TargetGender,
 } from '../domain/content';
 import type {
   AgeGroup,
@@ -11,13 +14,24 @@ import type {
   Topic,
 } from '../domain/taxonomy';
 import {
+  normalizeAudienceLevel,
+  normalizeDateText,
+  normalizeImpactTier,
+  normalizeSpeakerName,
+  normalizeTargetGender,
+  parseBooleanFlag,
+  parseDurationToSeconds,
+  parseImpactTierLabel,
+  parseProductionYear,
+  resolveImpactLevelIdForTier,
+} from './contentIdentityService';
+import {
   CONTENT_SUMMARY_MAX_LENGTH,
   CONTENT_TITLE_MAX_LENGTH,
   SOURCE_TITLE_MAX_LENGTH,
 } from './contentPublishValidator';
 import { validateExternalUrl } from './externalLinkService';
 import { sanitizeHtml } from './htmlSanitizer';
-import { normalizeDigits } from './identifierService';
 import { generateSlug } from './slugService';
 
 export type SmartImportSectionKey =
@@ -31,7 +45,14 @@ export type SmartImportSectionKey =
   | 'impactLevel'
   | 'minutes'
   | 'sources'
-  | 'body';
+  | 'body'
+  | 'targetGender'
+  | 'publishedDate'
+  | 'isInternational'
+  | 'audienceLevel'
+  | 'productionYear'
+  | 'speakerName'
+  | 'reviewDueDate';
 
 export interface SmartImportIssue {
   code:
@@ -44,7 +65,9 @@ export interface SmartImportIssue {
     | 'INVALID_MINUTES'
     | 'INVALID_SOURCE_URL'
     | 'UNMATCHED_IMPACT_LEVEL'
-    | 'UNMATCHED_AGE_GROUP';
+    | 'UNMATCHED_AGE_GROUP'
+    | 'INVALID_PRODUCTION_YEAR'
+    | 'INVALID_INTERNATIONAL_FLAG';
   messageKey: string;
   detail?: string;
 }
@@ -102,6 +125,16 @@ export interface SmartImportParsedDraft {
   matchedImpactLevel: ImpactLevel | null;
   ageGroupIds: number[];
   matchedAgeGroups: AgeGroup[];
+  /** Stage 42 identity fields */
+  impactTier: ContentImpactTier;
+  targetGender: TargetGender;
+  publishedDate: string | null;
+  durationSeconds: number | null;
+  isInternational: boolean;
+  audienceLevel: AudienceLevel;
+  productionYear: number | null;
+  reviewDueDate: string | null;
+  speakerName: string | null;
 }
 
 export interface SmartImportParseResult {
@@ -170,6 +203,24 @@ const TAG_ALIAS_MAP: Readonly<Record<string, SmartImportSectionKey>> = {
   'متنکامل': 'body',
   'محتوا': 'body',
   'مقاله': 'body',
+  // Stage 42 Persian aliases
+  'جنسیتمخاطب': 'targetGender',
+  'جنسیت': 'targetGender',
+  'تاریخنشر': 'publishedDate',
+  'تاریخانتشار': 'publishedDate',
+  'بینالمللی': 'isInternational',
+  'بینالملل': 'isInternational',
+  'مناسببینالملل': 'isInternational',
+  'مناسبفضایبینالملل': 'isInternational',
+  'سطحمخاطب': 'audienceLevel',
+  'سالساخت': 'productionYear',
+  'سالتولید': 'productionYear',
+  'گوینده': 'speakerName',
+  'ارائهدهنده': 'speakerName',
+  'مجری': 'speakerName',
+  'تاریخبازبینی': 'reviewDueDate',
+  'تاریخیادآوری': 'reviewDueDate',
+  'تاریخبازنگری': 'reviewDueDate',
   // English aliases
   title: 'title',
   summary: 'summary',
@@ -184,11 +235,26 @@ const TAG_ALIAS_MAP: Readonly<Record<string, SmartImportSectionKey>> = {
   agegroups: 'ageGroups',
   impact: 'impactLevel',
   impactlevel: 'impactLevel',
+  impacttier: 'impactLevel',
   duration: 'minutes',
   minutes: 'minutes',
   sources: 'sources',
   source: 'sources',
   body: 'body',
+  targetgender: 'targetGender',
+  gender: 'targetGender',
+  publisheddate: 'publishedDate',
+  publishdate: 'publishedDate',
+  international: 'isInternational',
+  isinternational: 'isInternational',
+  audiencelevel: 'audienceLevel',
+  productionyear: 'productionYear',
+  releaseyear: 'productionYear',
+  speaker: 'speakerName',
+  speakername: 'speakerName',
+  presenter: 'speakerName',
+  reviewduedate: 'reviewDueDate',
+  reviewdate: 'reviewDueDate',
 };
 
 const FORMAT_ALIAS_MAP: Readonly<Record<string, ContentFormat>> = {
@@ -247,21 +313,27 @@ function splitListValues(raw: string, separatorsRegex: RegExp): string[] {
     .filter((part) => part.length > 0);
 }
 
-function parseMinutesValue(raw: string): { valid: boolean; value: number | null } {
+function parseSmartDurationValue(raw: string): {
+  valid: boolean;
+  minutes: number | null;
+  seconds: number | null;
+} {
   const trimmed = raw.trim();
   if (!trimmed) {
-    return { valid: true, value: null };
+    return { valid: true, minutes: null, seconds: null };
   }
-  const normalized = normalizeDigits(trimmed);
-  const match = normalized.match(/(\d+)/);
-  if (!match) {
-    return { valid: false, value: null };
+  const parsed = parseDurationToSeconds(trimmed);
+  if (!parsed.valid) {
+    return { valid: false, minutes: null, seconds: null };
   }
-  const parsed = Number.parseInt(match[1], 10);
-  if (!Number.isSafeInteger(parsed) || parsed <= 0 || parsed > MAX_READ_WATCH_MINUTES) {
-    return { valid: false, value: null };
+  if (parsed.minutes !== null && parsed.minutes > MAX_READ_WATCH_MINUTES) {
+    return { valid: false, minutes: null, seconds: null };
   }
-  return { valid: true, value: parsed };
+  return {
+    valid: true,
+    minutes: parsed.minutes,
+    seconds: parsed.seconds,
+  };
 }
 
 function normalizeBodyToSanitizedHtml(rawBody: string): string {
@@ -412,6 +484,15 @@ export function parseSmartImportText(
     matchedImpactLevel: null,
     ageGroupIds: [],
     matchedAgeGroups: [],
+    impactTier: 'normal',
+    targetGender: 'all',
+    publishedDate: null,
+    durationSeconds: null,
+    isInternational: false,
+    audienceLevel: 'public',
+    productionYear: null,
+    reviewDueDate: null,
+    speakerName: null,
   };
 
   const emptySuggestions: SmartImportSuggestions = {
@@ -450,6 +531,13 @@ export function parseSmartImportText(
     minutes: [],
     sources: [],
     body: [],
+    targetGender: [],
+    publishedDate: [],
+    isInternational: [],
+    audienceLevel: [],
+    productionYear: [],
+    speakerName: [],
+    reviewDueDate: [],
   };
 
   let recognizedTagsCount = 0;
@@ -548,16 +636,50 @@ export function parseSmartImportText(
     }
   }
 
-  // Duration / Minutes
+  // Duration / Minutes (Stage 42: MM:SS, HH:MM:SS, X دقیقه, Y ثانیه, or plain integer)
   const rawMinutes = sectionLines.minutes.join(' ').trim();
-  const minutesResult = parseMinutesValue(rawMinutes);
-  if (!minutesResult.valid) {
+  const durationResult = parseSmartDurationValue(rawMinutes);
+  if (!durationResult.valid) {
     warnings.push({
       code: 'INVALID_MINUTES',
-      messageKey: 'admin.content.error.invalidMinutes',
+      messageKey: 'admin.content.error.invalidDuration',
       detail: rawMinutes,
     });
   }
+
+  // Stage 42: Target Gender, Published Date, International, Audience Level, Production Year, Review Due Date
+  const rawTargetGender = sectionLines.targetGender.join(' ').trim();
+  const targetGender = normalizeTargetGender(rawTargetGender);
+
+  const publishedDate = normalizeDateText(sectionLines.publishedDate.join(' ').trim());
+  const reviewDueDate = normalizeDateText(sectionLines.reviewDueDate.join(' ').trim());
+
+  const rawInternational = sectionLines.isInternational.join(' ').trim();
+  const internationalCheck = parseBooleanFlag(rawInternational);
+  if (rawInternational.length > 0 && !internationalCheck.valid) {
+    warnings.push({
+      code: 'INVALID_INTERNATIONAL_FLAG',
+      messageKey: 'admin.smartImport.warning.invalidInternational',
+      detail: rawInternational,
+    });
+  }
+  const isInternational = internationalCheck.value;
+
+  const rawAudienceLevel = sectionLines.audienceLevel.join(' ').trim();
+  const audienceLevel = normalizeAudienceLevel(rawAudienceLevel);
+
+  const rawProductionYear = sectionLines.productionYear.join(' ').trim();
+  const productionYearCheck = parseProductionYear(rawProductionYear);
+  if (rawProductionYear.length > 0 && !productionYearCheck.valid) {
+    warnings.push({
+      code: 'INVALID_PRODUCTION_YEAR',
+      messageKey: 'admin.content.error.invalidProductionYear',
+      detail: rawProductionYear,
+    });
+  }
+  const productionYear = productionYearCheck.year;
+
+  const speakerName = normalizeSpeakerName(sectionLines.speakerName.join(' ').trim());
 
   // Topics (never auto-create missing items!)
   const matchedTopics: Topic[] = [];
@@ -632,6 +754,19 @@ export function parseSmartImportText(
     }
   }
 
+  // Auto-link [گوینده] to existing Person in taxonomy.persons if matched (never auto-create)
+  if (speakerName) {
+    const speakerKey = normalizeMatchKey(normalizer, speakerName);
+    const matchedSpeakerPerson =
+      taxonomy.persons.find((p) => normalizeMatchKey(normalizer, p.name) === speakerKey) ??
+      taxonomy.persons.find((p) => normalizeMatchKey(normalizer, p.slug) === speakerKey) ??
+      null;
+    if (matchedSpeakerPerson && !seenPersonIds.has(matchedSpeakerPerson.id)) {
+      seenPersonIds.add(matchedSpeakerPerson.id);
+      matchedPersons.push(matchedSpeakerPerson);
+    }
+  }
+
   // AgeGroups (active only)
   const activeAgeGroups = taxonomy.ageGroups.filter((g) => g.isActive);
   const matchedAgeGroups: AgeGroup[] = [];
@@ -666,16 +801,31 @@ export function parseSmartImportText(
     }
   }
 
-  // Impact Level
+  // Impact Level & Stage 42 2-Tier Impact ('nab' | 'normal')
   const rawImpact = sectionLines.impactLevel.join(' ').trim();
   let matchedImpactLevel: ImpactLevel | null = null;
   let unmatchedImpactLevel: string | null = null;
+  let impactTier: ContentImpactTier = 'normal';
   if (rawImpact.length > 0) {
     const impactKey = normalizeMatchKey(normalizer, rawImpact);
     matchedImpactLevel =
       taxonomy.impactLevels.find((l) => normalizeMatchKey(normalizer, l.name) === impactKey) ??
       null;
-    if (!matchedImpactLevel) {
+
+    const parsedTier = parseImpactTierLabel(rawImpact);
+    if (matchedImpactLevel) {
+      impactTier = normalizeImpactTier(
+        { impactLevelId: matchedImpactLevel.id, impactLevelName: matchedImpactLevel.name },
+        taxonomy.impactLevels,
+      );
+    } else if (parsedTier) {
+      impactTier = parsedTier;
+      const mappedId = resolveImpactLevelIdForTier(parsedTier, taxonomy.impactLevels);
+      matchedImpactLevel =
+        mappedId !== null
+          ? (taxonomy.impactLevels.find((l) => l.id === mappedId) ?? null)
+          : null;
+    } else {
       unmatchedImpactLevel = rawImpact;
       warnings.push({
         code: 'UNMATCHED_IMPACT_LEVEL',
@@ -736,7 +886,7 @@ export function parseSmartImportText(
       slug: title ? generateSlug(title) : '',
       summary,
       format: resolvedFormat,
-      readWatchMinutes: minutesResult.value,
+      readWatchMinutes: durationResult.minutes,
       bodyHtml: sanitizedBody,
       sources: parsedSources,
       topicIds: matchedTopics.map((t) => t.id),
@@ -749,6 +899,15 @@ export function parseSmartImportText(
       matchedImpactLevel,
       ageGroupIds: matchedAgeGroups.map((a) => a.id),
       matchedAgeGroups,
+      impactTier,
+      targetGender,
+      publishedDate,
+      durationSeconds: durationResult.seconds,
+      isInternational,
+      audienceLevel,
+      productionYear,
+      reviewDueDate,
+      speakerName,
     },
     suggestions: {
       missingTopics,
@@ -797,13 +956,13 @@ export function buildSmartImportPrompt(
       .filter((g) => g.isActive)
       .map((g) => g.name);
 
-    const impactNames = (options.impactLevels ?? []).map((l) => l.name);
+    const impactNames = ['ناب', 'معمولی'];
 
     const listBlock = [
       templates.siteListsHeading,
       `${templates.siteTopicsLabel}: ${topicPaths.length > 0 ? topicPaths.join(' ; ') : templates.siteEmptyFallback}`,
       `${templates.siteAgeGroupsLabel}: ${ageGroupNames.length > 0 ? ageGroupNames.join('، ') : templates.siteEmptyFallback}`,
-      `${templates.siteImpactLevelsLabel}: ${impactNames.length > 0 ? impactNames.join('، ') : templates.siteEmptyFallback}`,
+      `${templates.siteImpactLevelsLabel}: ${impactNames.join('، ')}`,
     ].join('\n');
 
     sections.push(listBlock);

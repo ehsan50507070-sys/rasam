@@ -1,3 +1,4 @@
+import { Sparkles } from 'lucide-react';
 import { FormField } from '../../../components/ui';
 import { t } from '../../../resources/i18n';
 import type { ContentFormTaxonomyTabProps } from './types';
@@ -6,9 +7,8 @@ export function ContentFormTaxonomyTab({
   flattenedTopics,
   topicIds,
   onToggleTopicId,
-  impactLevelId,
-  onImpactLevelIdChange,
-  impactLevelOptions,
+  impactTier,
+  onImpactTierChange,
   tagSearch,
   onTagSearchChange,
   filteredTags,
@@ -55,16 +55,67 @@ export function ContentFormTaxonomyTab({
           )}
         </div>
 
-        {/* Impact Level */}
-        <div className="space-y-4">
-          <FormField
-            id="content-impact-level"
-            label={t('admin.content.taxonomy.impactLevelTitle')}
-            kind="select"
-            value={impactLevelId}
-            onChange={onImpactLevelIdChange}
-            options={impactLevelOptions}
-          />
+        {/* Stage 42: Simplified 2-Tier Impact Selector (ناب / معمولی) */}
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <h2 className="text-sm font-bold text-[var(--color-text)]">
+              {t('admin.content.taxonomy.impactLevelTitle')}
+            </h2>
+            <p className="text-xs text-[var(--color-muted)]">
+              {t('admin.content.taxonomy.impactTierHint')}
+            </p>
+          </div>
+
+          <div
+            role="radiogroup"
+            aria-label={t('admin.content.taxonomy.impactLevelTitle')}
+            className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={impactTier === 'normal'}
+              onClick={() => onImpactTierChange('normal')}
+              className={`p-4 text-start rounded-[var(--radius-control)] border transition-colors space-y-1 ${
+                impactTier === 'normal'
+                  ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
+                  : 'bg-[var(--color-surface-alt)] text-[var(--color-text)] border-[var(--color-border)] hover:border-[var(--color-border-strong)]'
+              }`}
+            >
+              <span className="block text-sm font-bold">{t('content.impactTier.normal')}</span>
+              <span
+                className={`block text-xs leading-relaxed ${
+                  impactTier === 'normal' ? 'opacity-90' : 'text-[var(--color-muted)]'
+                }`}
+              >
+                {t('admin.content.taxonomy.impactTierNormalDesc')}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="radio"
+              aria-checked={impactTier === 'nab'}
+              onClick={() => onImpactTierChange('nab')}
+              className={`p-4 text-start rounded-[var(--radius-control)] border transition-colors space-y-1 ${
+                impactTier === 'nab'
+                  ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
+                  : 'bg-[var(--color-surface-alt)] text-[var(--color-text)] border-[var(--color-border)] hover:border-[var(--color-border-strong)]'
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5 text-sm font-bold">
+                <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{t('content.impactTier.nab')}</span>
+              </span>
+              <span
+                className={`block text-xs leading-relaxed ${
+                  impactTier === 'nab' ? 'opacity-90' : 'text-[var(--color-muted)]'
+                }`}
+              >
+                {t('admin.content.taxonomy.impactTierNabDesc')}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
 

@@ -13,12 +13,14 @@ import type { ITaxonomyRepository } from '../abstractions/taxonomyRepository';
 import {
   CONTENT_FORMATS,
   ContentStatus,
+  type AudienceLevel,
   type ContentAgeGroup,
   type ContentFormat,
   type ContentItem,
   type ContentPerson,
   type ContentTag,
   type ContentTopic,
+  type TargetGender,
 } from '../domain/content';
 import type {
   AgeGroup,
@@ -39,6 +41,11 @@ import {
   normalizeSupportedLanguage,
 } from './localizationService';
 import { subscribeCatalogInvalidation } from './catalogCacheInvalidation';
+import {
+  normalizeAudienceLevel,
+  normalizeImpactTier,
+  normalizeTargetGender,
+} from './contentIdentityService';
 import { LocalInvertedSearchIndex } from './invertedSearchIndex';
 import { defaultSearchNormalizer } from './searchNormalizer';
 
@@ -151,6 +158,11 @@ export interface PublicCatalogQuery {
   formats?: readonly ContentFormat[];
   impactLevelIds?: readonly number[];
   filterAgeGroupIds?: readonly number[];
+  /** Stage 42 lightweight identity filters */
+  targetGender?: TargetGender;
+  audienceLevel?: AudienceLevel | 'all';
+  isInternationalOnly?: boolean;
+  onlyNab?: boolean;
   sort?: CatalogSortOption;
   page?: number;
   pageSize?: number;
@@ -177,6 +189,11 @@ export interface CatalogFacetsCounts {
   formats: Record<ContentFormat, number>;
   impactLevels: Record<number, number>;
   ageGroups: Record<number, number>;
+  /** Stage 42 optional facet counts (populated by queryPublicCatalog) */
+  nabCount?: number;
+  internationalCount?: number;
+  targetGenders?: Record<TargetGender, number>;
+  audienceLevels?: Record<AudienceLevel, number>;
 }
 
 export interface PublicCatalogResult {
@@ -406,6 +423,10 @@ export function queryPublicCatalog(
     formats: createEmptyFormatsRecord(),
     impactLevels: {},
     ageGroups: {},
+    nabCount: 0,
+    internationalCount: 0,
+    targetGenders: { all: 0, male: 0, female: 0 },
+    audienceLevels: { public: 0, elite: 0 },
   };
 
   interface PreparedCandidate {
@@ -497,6 +518,26 @@ export function queryPublicCatalog(
       facetsCounts.ageGroups[aid] = (facetsCounts.ageGroups[aid] ?? 0) + 1;
     }
 
+    const itemImpactTier = normalizeImpactTier(item, dataset.impactLevels);
+    const itemTargetGender = normalizeTargetGender(item.targetGender);
+    const itemAudienceLevel = normalizeAudienceLevel(item.audienceLevel);
+    const itemIsInternational = Boolean(item.isInternational);
+
+    if (itemImpactTier === 'nab') {
+      facetsCounts.nabCount = (facetsCounts.nabCount ?? 0) + 1;
+    }
+    if (itemIsInternational) {
+      facetsCounts.internationalCount = (facetsCounts.internationalCount ?? 0) + 1;
+    }
+    if (facetsCounts.targetGenders) {
+      facetsCounts.targetGenders[itemTargetGender] =
+        (facetsCounts.targetGenders[itemTargetGender] ?? 0) + 1;
+    }
+    if (facetsCounts.audienceLevels) {
+      facetsCounts.audienceLevels[itemAudienceLevel] =
+        (facetsCounts.audienceLevels[itemAudienceLevel] ?? 0) + 1;
+    }
+
     // Rule 3 & 4: AND across groups, OR within each group
     if (topicFilterSet.size > 0 && !hasAnyMatch(topicIds, topicFilterSet)) {
       continue;
@@ -517,6 +558,23 @@ export function queryPublicCatalog(
       continue;
     }
     if (ageFilterSet.size > 0 && !hasAnyMatch(ageGroupIds, ageFilterSet)) {
+      continue;
+    }
+    // Stage 42 lightweight identity & 2-tier Nab filters
+    if (query.onlyNab === true && itemImpactTier !== 'nab') {
+      continue;
+    }
+    if (query.isInternationalOnly === true && !itemIsInternational) {
+      continue;
+    }
+    if (query.targetGender && query.targetGender !== 'all' && itemTargetGender !== query.targetGender) {
+      continue;
+    }
+    if (
+      query.audienceLevel &&
+      query.audienceLevel !== 'all' &&
+      itemAudienceLevel !== query.audienceLevel
+    ) {
       continue;
     }
 

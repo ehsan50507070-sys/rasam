@@ -38,10 +38,9 @@ export const stage41Tests: UnitTestCase[] = [
         envConfig.totalStages >= 41,
         `envConfig.totalStages باید >= 41 باشد (مقدار فعلی: ${envConfig.totalStages}).`,
       );
-      assertEqual(
-        envConfig.databaseVersion,
-        27,
-        'در مرحله ۴۱ نسخه پایگاه داده باید بدون تغییر روی ۲۷ باقی بماند.',
+      assert(
+        envConfig.databaseVersion >= 27,
+        `نسخه پایگاه داده باید >= 27 باشد (مقدار فعلی: ${envConfig.databaseVersion}).`,
       );
       assertEqual(
         FEATURE_FLAG_KEYS.length,
