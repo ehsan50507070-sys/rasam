@@ -29,6 +29,41 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id: string): string | undefined {
+            if (!id.includes('node_modules')) {
+              return undefined;
+            }
+            const normalized = id.replace(/\\/g, '/');
+            if (
+              normalized.includes('/node_modules/react/') ||
+              normalized.includes('/node_modules/react-dom/') ||
+              normalized.includes('/node_modules/scheduler/')
+            ) {
+              return 'vendor-react';
+            }
+            if (normalized.includes('/node_modules/lucide-react/')) {
+              return 'vendor-icons';
+            }
+            if (
+              normalized.includes('/node_modules/motion/') ||
+              normalized.includes('/node_modules/framer-motion/')
+            ) {
+              return 'vendor-motion';
+            }
+            if (normalized.includes('/node_modules/pdfjs-dist/')) {
+              return 'vendor-pdf';
+            }
+            if (normalized.includes('/node_modules/hls.js/')) {
+              return 'vendor-hls';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

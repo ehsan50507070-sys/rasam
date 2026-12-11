@@ -639,6 +639,271 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
     'Retention pruning with monotonic versionNumber and content.manage RBAC enforcement',
   'tests.stage36.retentionPruningAndRbac.desc':
     'Verifies oldest revisions beyond maxRevisions are pruned while versionNumber keeps incrementing, and confirms 404 for Member/Guest and 403 + WARN log for unauthorized Staff.',
+
+  // Stage 37: Automated Broken Link Checker & Link Rot Monitor
+  'admin.nav.linkHealth': 'Link Health',
+  'admin.linkHealth.staleBadgeAria': 'Link health scan is overdue',
+  'admin.linkHealth.title': 'Broken Link Checker & External Source Health',
+  'admin.linkHealth.subtitle':
+    'Scan content citations, external files, and inline body links on demand to identify broken, timed-out, or invalid URLs.',
+  'admin.linkHealth.lastScanLabel': 'Last scan: {date}',
+  'admin.linkHealth.neverScanned': 'Not scanned yet',
+  'admin.linkHealth.scope.ariaLabel': 'Link scan content scope',
+  'admin.linkHealth.scope.publishedOnly': 'Published only',
+  'admin.linkHealth.scope.allContents': 'All content',
+
+  'admin.linkHealth.action.startScan': 'Start Link Scan',
+  'admin.linkHealth.action.stopScan': 'Stop Scan',
+  'admin.linkHealth.action.exportCsv': 'Export CSV',
+  'admin.linkHealth.action.exportJson': 'Export JSON',
+  'admin.linkHealth.action.editContent': 'Edit Content',
+  'admin.linkHealth.action.recheck': 'Recheck',
+
+  'admin.linkHealth.progress.preparing': 'Extracting links from content items...',
+  'admin.linkHealth.progress.counter': 'Checked {scanned} of {total} links',
+  'admin.linkHealth.progress.brokenSoFar': 'Broken so far: {count}',
+
+  'admin.linkHealth.feedback.scanCompleted':
+    'Scan completed: checked {total} links and found {broken} broken.',
+  'admin.linkHealth.feedback.scanCancelled':
+    'Scan stopped after checking {scanned} links. The previous saved report was preserved.',
+  'admin.linkHealth.feedback.rechecked': 'Link rechecked; updated status: {status}',
+  'admin.linkHealth.staleNoticeNever':
+    'No link health scan has been run yet. Click "Start Link Scan" to audit external links across your library.',
+  'admin.linkHealth.staleNoticeDated':
+    'The last link scan ran on {date} (more than 14 days ago). Running a fresh scan is recommended.',
+  'admin.linkHealth.corsNotice':
+    'Browser note: Some external servers block cross-origin HTTP status inspection via CORS. When reachable over the network, those links are marked "CORS restricted (reachable)" and can be opened directly in a new tab.',
+
+  'admin.linkHealth.kpi.total': 'Total Checked',
+  'admin.linkHealth.kpi.ok': 'Healthy',
+  'admin.linkHealth.kpi.broken': 'Broken',
+  'admin.linkHealth.kpi.timeout': 'Timed Out',
+  'admin.linkHealth.kpi.corsOpaque': 'CORS Restricted',
+  'admin.linkHealth.kpi.invalid': 'Invalid',
+
+  'admin.linkHealth.status.ok': 'Healthy',
+  'admin.linkHealth.status.broken': 'Broken',
+  'admin.linkHealth.status.timeout': 'Timed Out',
+  'admin.linkHealth.status.corsOpaque': 'CORS Restricted (Reachable)',
+  'admin.linkHealth.status.invalid': 'Invalid',
+
+  'admin.linkHealth.origin.source': 'Citation / Source',
+  'admin.linkHealth.origin.externalFile': 'External File',
+  'admin.linkHealth.origin.bodyAnchor': 'Inline Body Link',
+
+  'admin.linkHealth.filter.all': 'All',
+  'admin.linkHealth.filter.searchPlaceholder': 'Search by content title, label, or URL...',
+  'admin.linkHealth.filter.originLabel': 'Filter by link origin',
+  'admin.linkHealth.filter.originAll': 'All link origins',
+
+  'admin.linkHealth.loading': 'Loading latest link health report...',
+  'admin.linkHealth.emptyTitle': 'No link scan report yet',
+  'admin.linkHealth.emptyBody':
+    'Click "Start Link Scan" to inspect citations, external files, and inline HTML links across your content.',
+  'admin.linkHealth.noFilterMatches': 'No links match the active filters.',
+
+  'admin.linkHealth.table.colStatus': 'Status',
+  'admin.linkHealth.table.colContent': 'Content',
+  'admin.linkHealth.table.colOrigin': 'Origin',
+  'admin.linkHealth.table.colUrl': 'URL',
+  'admin.linkHealth.table.colActions': 'Actions',
+
+  'admin.linkHealth.csv.colHttpStatus': 'HTTP Status',
+  'admin.linkHealth.csv.colLatencyMs': 'Latency (ms)',
+  'admin.linkHealth.csv.colLabel': 'Link Label',
+  'admin.linkHealth.csv.colError': 'Error Details',
+  'admin.linkHealth.csv.colCheckedAt': 'Checked At',
+  'admin.linkHealth.unit.ms': 'ms',
+
+  'admin.linkHealth.error.reportNotFound': 'The requested link report entry was not found.',
+  'admin.linkHealth.error.scanFailed': 'Running the link health scan failed.',
+  'admin.linkHealth.error.recheckFailed': 'Rechecking the link failed.',
+
+  // Stage 37 Unit Tests
+  'tests.stage37.idbV26AndConfig.name':
+    'IndexedDB v26 (linkCheckReports), Stage 37 config & .bak snapshot exclusion',
+  'tests.stage37.idbV26AndConfig.desc':
+    'Verifies migration v26 defines linkCheckReports with 4 indexes, envConfig is updated to Stage 37 / DB v26, FEATURE_FLAG_KEYS stays 7 keys, and linkCheckReports is excluded from .bak snapshots.',
+  'tests.stage37.linkExtractionAndFiltering.name':
+    'Link extraction from sources, external files & HTML anchors with scope filtering & dedup',
+  'tests.stage37.linkExtractionAndFiltering.desc':
+    'Verifies extractLinksFromContents collects sources, external files (ignoring local files), and body <a href> links while skipping #, /, mailto:, and tel:, filtering publishedOnly, and deduplicating.',
+  'tests.stage37.scanConcurrencyRecheckAndCsv.name':
+    'Bounded scan concurrency (<= 4), URL dedup cache, single recheck & formula-safe CSV',
+  'tests.stage37.scanConcurrencyRecheckAndCsv.desc':
+    'Verifies peak concurrency <= 4, per-scan URL deduplication, all 5 link statuses, recheckSingleLinkAsync persistence update, and UTF8_BOM CSV with formula neutralization.',
+  'tests.stage37.rbacEnforcement.name':
+    'content.manage RBAC enforcement on LinkHealthService',
+  'tests.stage37.rbacEnforcement.desc':
+    'Verifies Member/Guest receive 404, unauthorized Staff receive 403 with a WARN log, and authorized Staff and SuperAdmin receive 200 across all LinkHealthService operations.',
+
+  // Stage 38: Bundle Optimization, Route-Level Lazy Loading & Modular i18n Splitting
+  'common.loadingRoute': 'Loading page...',
+  'health.card.tests.loadingChunks': 'Loading test suite modules...',
+  'health.card.tests.stageSelectorLabel': 'Select test stage',
+  'health.card.tests.allStagesOption': 'All stages (1–39)',
+  'health.card.tests.stageOption': 'Stage {stage}',
+  'health.card.tests.runSelectedStage': 'Run selected stage',
+  'tests.stage38.configAndTestRegistry.name':
+    'Stage 38 config & dynamic Stage 1–38 test loader registry',
+  'tests.stage38.configAndTestRegistry.desc':
+    'Verifies stageNumber/totalStages >= 38, databaseVersion stays intact, and stageTestRegistry registers lazy loaders for all stages 1 through 38.',
+  'tests.stage38.modularI18nSplitting.name':
+    'Modular Persian i18n splitting integrity (zero overlap, full parity & lazy loading)',
+  'tests.stage38.modularI18nSplitting.desc':
+    'Verifies public/admin/healthTests namespaces have zero overlapping keys, sum to faResources, keep admin/test keys out of public, and merge dynamically via loadLocaleNamespaceAsync.',
+
+  // Stage 39: High-Scale Performance Engine (Smart Cache, Inverted Index, Cursor Pagination & Analytics Compaction)
+  'admin.backup.compaction.title': 'Raw Analytics Event Compaction (> 90 Days)',
+  'admin.backup.compaction.subtitle':
+    'Raw view and download events older than the selected retention window are aggregated into dailyStats first and then pruned to keep database queries and backup archives fast and compact.',
+  'admin.backup.compaction.retentionLabel': 'Raw event retention window',
+  'admin.backup.compaction.option30Days': 'Last 30 days',
+  'admin.backup.compaction.option90Days': 'Last 90 days (Recommended)',
+  'admin.backup.compaction.option180Days': 'Last 180 days',
+  'admin.backup.compaction.rawViewsLabel': 'Raw view events',
+  'admin.backup.compaction.rawDownloadsLabel': 'Raw download events',
+  'admin.backup.compaction.dailyStatsLabel': 'Daily summary rows',
+  'admin.backup.compaction.watermarkLabel': 'Protected dailyStats watermark',
+  'admin.backup.compaction.watermarkNone': 'Not compacted yet',
+  'admin.backup.compaction.safetyNotice':
+    'Historical statistics guarantee: Before any raw row is removed, all metrics are aggregated into dailyStats and protected with a date watermark so historical reports are never lost.',
+  'admin.backup.compaction.runButton': 'Compact Old Raw Events',
+  'admin.backup.compaction.runningButton': 'Aggregating & compacting...',
+  'admin.backup.compaction.successFeedback':
+    'Compaction complete: pruned {views} view events and {downloads} download events before {cutoff} (historical dailyStats preserved).',
+  'admin.backup.compaction.nothingToPruneFeedback':
+    'Aggregation complete; no raw analytics events older than {cutoff} needed pruning.',
+  'admin.backup.compaction.errorForbidden':
+    'You lack the required permission (backup.manage or settings.manage) to compact analytics events.',
+  'admin.backup.compaction.errorFailed': 'Analytics raw event compaction failed.',
+  'health.card.performance.title': 'Performance & Scalability (Search Engine & Analytics)',
+  'health.card.performance.subtitle':
+    'Monitors the Persian inverted search index, smart catalog TTL cache, and raw analytics event storage.',
+  'health.card.performance.refreshButton': 'Refresh Metrics',
+  'health.card.performance.clearCacheButton': 'Clear Catalog Cache',
+  'health.card.performance.cacheClearedFeedback':
+    'Catalog cache cleared; the search index will rebuild on the next query.',
+  'health.card.performance.engineKindLabel': 'Search Engine Kind',
+  'health.card.performance.engineLocal': 'Local Inverted Index',
+  'health.card.performance.engineRemote': 'Remote Search',
+  'health.card.performance.indexedDocsLabel': 'Indexed Documents',
+  'health.card.performance.uniqueTokensLabel': 'Unique Indexed Tokens',
+  'health.card.performance.cacheStatusLabel': 'Catalog Cache State',
+  'health.card.performance.cacheWarm': 'Warm (Active)',
+  'health.card.performance.cacheCold': 'Cold (Empty)',
+  'health.card.performance.cacheHitsMissesLabel': 'Cache Hits / Misses',
+  'health.card.performance.cacheHitsMissesValue': '{hits} hits / {misses} loads ({ratio}%)',
+  'health.card.performance.rawViewsLabel': 'Raw View Events (viewEvents)',
+  'health.card.performance.rawDownloadsLabel': 'Raw Download Events (downloadEvents)',
+  'health.card.performance.dailyStatsLabel': 'Daily Summary Rows (dailyStats)',
+  'health.card.performance.prunedBeforeLabel': 'Analytics Pruned Watermark',
+  'health.card.performance.prunedBeforeNone': 'Not compacted',
+  'tests.stage39.invertedIndexAndCursorPagination.name':
+    '5,000-item benchmark, Persian/English inverted index & lossless cursor pagination',
+  'tests.stage39.invertedIndexAndCursorPagination.desc':
+    'Benchmarks 5,000 synthetic Persian/English items for sub-second multi-token/prefix search (including Persian/Latin digits and Arabic Kaf/Yeh) and verifies cursor pagination traverses every record with zero duplicates or skips.',
+  'tests.stage39.smartCacheAndWriteInvalidation.name':
+    'Smart catalog TTL cache & automatic/manual write invalidation',
+  'tests.stage39.smartCacheAndWriteInvalidation.desc':
+    'Verifies consecutive queries hit the warm cache (cacheHits > 0) and that publishing new content or calling invalidateCache immediately surfaces the new item in the catalog and search index.',
+  'tests.stage39.analyticsCompactionAndWatermarkSafety.name':
+    'Safe raw analytics compaction & permanent dailyStats preservation after re-aggregation',
+  'tests.stage39.analyticsCompactionAndWatermarkSafety.desc':
+    'Aggregates 120-day-old events before pruning them, keeps 5-day-old events intact, and verifies a subsequent full aggregateDailyStatsAsync run never deletes historical dailyStats before the watermark.',
+  'tests.stage39.rbacAndConfig.name':
+    'Analytics compaction RBAC (404/403/200) & Stage 39 config without DB migration',
+  'tests.stage39.rbacAndConfig.desc':
+    'Verifies Guest/Member receive 404, unauthorized Staff receive 403 with a WARN log, authorized Staff and SuperAdmin receive 200, and envConfig has stageNumber >= 39 with databaseVersion unchanged at 26.',
+  'admin.survival.title': 'Portable Data Survival System (Multi-Sheet Excel, CSV & Text Archive)',
+  'admin.survival.subtitle':
+    'Database-independent human-readable exports (multi-sheet RTL Excel, RFC-4180 CSV, and Smart-Import text) with strict secret and PII redaction.',
+  'admin.survival.policyBanner':
+    'Automated archiving every 3 days · Auto-purge unused files after 14 days',
+  'admin.survival.securityNote':
+    'Privacy guarantee: passwords, sessions, S3 keys, member emails, and phone numbers are never included in survival exports.',
+  'admin.survival.meta.nextRun': 'Next Auto-Archive',
+  'admin.survival.meta.lastAutoRun': 'Last Auto-Archive',
+  'admin.survival.meta.neverAutoRun': 'Not run yet',
+  'admin.survival.meta.totalSize': 'Total Archive Size',
+  'admin.survival.meta.countValue': '{count} stored archives',
+  'admin.survival.devMode.title': '1-Minute Auto-Archive Test Mode (Development Only)',
+  'admin.survival.devMode.desc':
+    'Creates a scheduled survival Excel workbook and runs expiry checks every 1 minute instead of every 3 days.',
+  'admin.survival.devMode.toggleAria': 'Toggle 1-minute survival auto-archive test mode',
+  'admin.survival.action.exportExcel': 'Create & Download Full Excel (.xls)',
+  'admin.survival.action.exportCsv': 'Export Contents CSV (.csv)',
+  'admin.survival.action.exportTxt': 'Smart-Import Text Archive (.txt)',
+  'admin.survival.action.purgeNow': 'Purge Expired Files Now',
+  'admin.survival.action.exporting': 'Generating archive...',
+  'admin.survival.action.purging': 'Checking & purging...',
+  'admin.survival.action.download': 'Download',
+  'admin.survival.action.pin': 'Pin (Keep Forever)',
+  'admin.survival.action.unpin': 'Unpin',
+  'admin.survival.action.delete': 'Delete',
+  'admin.survival.format.excel_xls': 'Multi-Sheet Excel (.xls)',
+  'admin.survival.format.csv_flat': 'Flat CSV (.csv)',
+  'admin.survival.format.smart_template_txt': 'Smart-Import Text (.txt)',
+  'admin.survival.trigger.Scheduled': 'Auto (3-Day)',
+  'admin.survival.trigger.Manual': 'Manual',
+  'admin.survival.storage.local_db': 'Local Vault',
+  'admin.survival.storage.host_storage': 'Host / S3 + Local',
+  'admin.survival.table.colFile': 'File & Format',
+  'admin.survival.table.colTrigger': 'Trigger',
+  'admin.survival.table.colCreated': 'Created At',
+  'admin.survival.table.colSizeHash': 'Size & SHA-256',
+  'admin.survival.table.colLifecycle': 'Usage & Expiry',
+  'admin.survival.table.colActions': 'Actions',
+  'admin.survival.lifecycle.pinned': 'Pinned (exempt from auto-purge)',
+  'admin.survival.lifecycle.daysRemaining': '{days} days until auto-purge',
+  'admin.survival.lifecycle.expiringToday': 'Expiring today',
+  'admin.survival.lifecycle.accessCount': 'Downloaded {count} times',
+  'admin.survival.lifecycle.unused': 'Never downloaded',
+  'admin.survival.loading': 'Loading survival archives...',
+  'admin.survival.emptyTitle': 'No survival archives stored yet',
+  'admin.survival.emptyBody':
+    'Use one of the export buttons above (Excel workbook, CSV, or Smart-Import text) to create your first portable archive.',
+  'admin.survival.feedback.created':
+    'Archive "{fileName}" was created, saved, and downloaded (retained for 14 days from last access).',
+  'admin.survival.feedback.downloaded':
+    'SHA-256 integrity verified for "{fileName}" and retention extended by 14 days.',
+  'admin.survival.feedback.pinned':
+    '"{fileName}" is now pinned and exempt from 14-day auto-purge.',
+  'admin.survival.feedback.unpinned':
+    '"{fileName}" was unpinned and is again subject to 14-day idle auto-purge.',
+  'admin.survival.feedback.deleted': 'Archive "{fileName}" was deleted.',
+  'admin.survival.feedback.purged':
+    'Purged {count} expired unused archive(s) (freed {size}).',
+  'admin.survival.feedback.purgeNothing': 'No expired archives needed purging.',
+  'admin.survival.error.loadFailed': 'Failed to load survival archives.',
+  'admin.survival.error.createFailed': 'Failed to generate survival export.',
+  'admin.survival.error.downloadFailed': 'Failed to download survival export.',
+  'admin.survival.error.checksumMismatch':
+    'Security alert: SHA-256 checksum mismatch detected; download aborted.',
+  'admin.survival.error.actionFailed': 'Failed to update survival archive.',
+  'admin.survival.panelLoadingFallback': 'Loading portable survival export panel...',
+  'tests.stage40.migrationV27AndBackupExclusion.name':
+    'Migration v27 (survivalExports & survivalExportBlobs), Stage 40 config & .bak exclusion',
+  'tests.stage40.migrationV27AndBackupExclusion.desc':
+    'Verifies v27 creates survivalExports and survivalExportBlobs with indexes, envConfig is Stage 40 / DB v27, and both stores are excluded from .bak snapshots.',
+  'tests.stage40.excelXmlHardeningAndRedaction.name':
+    'RTL Excel XML hardening (control chars, formula neutralization, 35k-char overflow & redaction)',
+  'tests.stage40.excelXmlHardeningAndRedaction.desc':
+    'Verifies illegal XML control chars are stripped, formulas are neutralized, 35,000-char body splits losslessly into overflow sheet, RTL flag is present, and zero secrets leak.',
+  'tests.stage40.smartImportTxtRoundTrip.name':
+    'Lossless Smart-Import .txt round-trip through parseSmartImportText (including | in sources)',
+  'tests.stage40.smartImportTxtRoundTrip.desc':
+    'Exports a content item with pipe characters in source titles to Smart-Import text and parses it back cleanly with parseSmartImportText.',
+  'tests.stage40.schedulerAndIdleAutoPurge.name':
+    '3-day auto-archiver, 14-day download TTL refresh & idle auto-purge with mock clock',
+  'tests.stage40.schedulerAndIdleAutoPurge.desc':
+    'Verifies Day 0 & Day 3 scheduled exports, no duplicate at Day 2, SHA-256 verified download TTL extension at Day 10, pinned preservation, and Day 15 purge.',
+  'tests.stage40.rbacBackupManage.name':
+    'Survival export RBAC enforcement with backup.manage (404/403/200)',
+  'tests.stage40.rbacBackupManage.desc':
+    'Verifies Guest/Member get 404, unauthorized Staff get 403 + WARN log, and authorized Staff/SuperAdmin get 200.',
 };
+
 
 

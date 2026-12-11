@@ -20,3 +20,8 @@ export * from './collectionRepository';
 export * from './contentTranslationRepository';
 export * from './studyRepository';
 export * from './contentRevisionRepository';
+export * from './linkHealthRepository';
+export * from './catalogSearchEngine';
+export * from './survivalExportRepository';
+
+

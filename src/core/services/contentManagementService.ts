@@ -6,6 +6,7 @@ import type {
 } from '../abstractions/contentRepository';
 import type { ISearchNormalizer } from '../abstractions/searchNormalizer';
 import type { ITaxonomyRepository } from '../abstractions/taxonomyRepository';
+import { notifyCatalogDataMutated } from './catalogCacheInvalidation';
 import type { AppUser } from '../domain/auth';
 import {
   CONTENT_FORMATS,
@@ -957,6 +958,8 @@ export class ContentManagementService {
       status: savedItem.status,
     });
 
+    notifyCatalogDataMutated(this.contentRepository);
+
     return {
       ok: true,
       statusCode: 200,
@@ -1046,6 +1049,8 @@ export class ContentManagementService {
       publishedAt: updatedItem.publishedAt,
     });
 
+    notifyCatalogDataMutated(this.contentRepository);
+
     return {
       ok: true,
       statusCode: 200,
@@ -1093,6 +1098,8 @@ export class ContentManagementService {
       slug: updated.slug,
     });
 
+    notifyCatalogDataMutated(this.contentRepository);
+
     return {
       ok: true,
       statusCode: 200,
@@ -1139,6 +1146,8 @@ export class ContentManagementService {
       contentId: updated.id,
       slug: updated.slug,
     });
+
+    notifyCatalogDataMutated(this.contentRepository);
 
     return {
       ok: true,
@@ -1304,6 +1313,8 @@ export class ContentManagementService {
       newVersion: recordedRollback.versionNumber,
       statusAfterRollback: updatedItem.status,
     });
+
+    notifyCatalogDataMutated(this.contentRepository);
 
     return {
       ok: true,

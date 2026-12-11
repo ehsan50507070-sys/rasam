@@ -6,13 +6,27 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import * as pdfjsLib from 'pdfjs-dist';
-import pdfWorkerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { useEffect, useRef, useState } from 'react';
 import { formatFileSizeParts, toPersianDigits } from '../../resources/formatters';
 import { t } from '../../resources/i18n';
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerSrc;
+type PdfJsModule = typeof import('pdfjs-dist/legacy/build/pdf.mjs');
+
+let pdfJsPromise: Promise<PdfJsModule> | null = null;
+
+function loadPdfJsAsync(): Promise<PdfJsModule> {
+  if (!pdfJsPromise) {
+    pdfJsPromise = Promise.all([
+      import('pdfjs-dist/legacy/build/pdf.mjs'),
+      import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'),
+    ]).then(([pdfjsLib, workerMod]) => {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = workerMod.default;
+      return pdfjsLib;
+    });
+  }
+  return pdfJsPromise;
+}
 
 export interface PdfLocalViewerProps {
   bytes: Uint8Array | null;
@@ -38,7 +52,7 @@ export function PdfLocalViewer({
   isLoading,
 }: PdfLocalViewerProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
+  const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
   const [totalPages, setTotalPages] = useState<number>(0);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [zoom, setZoom] = useState<number>(1);
@@ -49,7 +63,7 @@ export function PdfLocalViewer({
 
   useEffect(() => {
     let cancelled = false;
-    let activeDoc: pdfjsLib.PDFDocumentProxy | null = null;
+    let activeDoc: PDFDocumentProxy | null = null;
 
     const loadDocument = async () => {
       setPdfDoc(null);
@@ -63,6 +77,10 @@ export function PdfLocalViewer({
 
       setIsParsing(true);
       try {
+        const pdfjsLib = await loadPdfJsAsync();
+        if (cancelled) {
+          return;
+        }
         // Copy bytes before passing to pdf.js worker (worker detaches transferred ArrayBuffer)
         const bufferCopy = new Uint8Array(bytes.byteLength);
         bufferCopy.set(bytes);
@@ -101,7 +119,7 @@ export function PdfLocalViewer({
 
   useEffect(() => {
     let cancelled = false;
-    let renderTask: pdfjsLib.RenderTask | null = null;
+    let renderTask: RenderTask | null = null;
 
     const renderPage = async () => {
       if (!pdfDoc || !canvasRef.current || totalPages === 0) {

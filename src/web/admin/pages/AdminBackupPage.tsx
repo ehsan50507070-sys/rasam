@@ -4,6 +4,7 @@ import {
   BookOpen,
   CheckCircle2,
   Clock,
+  Database,
   Download,
   FlaskConical,
   HardDrive,
@@ -13,6 +14,8 @@ import {
   Upload,
 } from 'lucide-react';
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -26,6 +29,10 @@ import type {
   BackupSnapshotFile,
 } from '../../../core/domain/backup';
 import { MAX_RETAINED_BACKUPS } from '../../../core/services/backupService';
+import {
+  DEFAULT_RAW_EVENT_RETENTION_DAYS,
+  type AnalyticsStorageStats,
+} from '../../../core/services/dailyStatAggregationService';
 import { envConfig } from '../../../infrastructure/config/envConfig';
 import { STORE_NAMES } from '../../../infrastructure/data/migrations';
 import type { BackupSchedulerState } from '../../../infrastructure/jobs/BackupScheduler';
@@ -40,6 +47,10 @@ import {
 import { t } from '../../resources/i18n';
 import { appContainer } from '../../services/appContainer';
 import { AdminLayout } from '../AdminLayout';
+
+const AdminSurvivalExportPanel = lazy(
+  () => import('../components/AdminSurvivalExportPanel'),
+);
 
 export interface AdminBackupPageProps {
   currentRoute: string;
@@ -119,6 +130,20 @@ export function AdminBackupPage({ currentRoute }: AdminBackupPageProps) {
   const [confirmCheckbox, setConfirmCheckbox] = useState<boolean>(false);
   const [isRestoringPrimary, setIsRestoringPrimary] = useState<boolean>(false);
 
+  // Stage 39: Analytics raw event compaction state
+  const [analyticsStats, setAnalyticsStats] = useState<AnalyticsStorageStats | null>(null);
+  const [retentionDays, setRetentionDays] = useState<30 | 90 | 180>(
+    DEFAULT_RAW_EVENT_RETENTION_DAYS as 90,
+  );
+  const [isCompactingAnalytics, setIsCompactingAnalytics] = useState<boolean>(false);
+  const [compactionSuccess, setCompactionSuccess] = useState<string | null>(null);
+  const [compactionError, setCompactionError] = useState<string | null>(null);
+
+  const loadAnalyticsStats = useCallback(async () => {
+    const stats = await appContainer.dailyStatAggregationService.getAnalyticsStorageStatsAsync();
+    setAnalyticsStats(stats);
+  }, []);
+
   const loadLogs = useCallback(
     async (silent = false) => {
       if (!silent) {
@@ -145,7 +170,8 @@ export function AdminBackupPage({ currentRoute }: AdminBackupPageProps) {
 
   useEffect(() => {
     void loadLogs(false);
-  }, [loadLogs]);
+    void loadAnalyticsStats();
+  }, [loadAnalyticsStats, loadLogs]);
 
   // Subscribe to scheduler ticks so live 1-minute dev tests auto-refresh the table
   useEffect(() => {
@@ -396,8 +422,50 @@ export function AdminBackupPage({ currentRoute }: AdminBackupPageProps) {
         }),
       );
       await loadLogs(true);
+      await loadAnalyticsStats();
     } finally {
       setIsRestoringPrimary(false);
+    }
+  };
+
+  const handleCompactAnalytics = async () => {
+    setCompactionSuccess(null);
+    setCompactionError(null);
+    setIsCompactingAnalytics(true);
+    try {
+      const res = await appContainer.dailyStatAggregationService.compactOldRawEventsAsAdminAsync(
+        currentUser,
+        retentionDays,
+      );
+      if (!res.ok || !res.data) {
+        setCompactionError(
+          res.statusCode === 403 || res.statusCode === 404
+            ? t('admin.backup.compaction.errorForbidden')
+            : t('admin.backup.compaction.errorFailed'),
+        );
+        return;
+      }
+
+      const prunedTotal =
+        res.data.deletedViewEventsCount + res.data.deletedDownloadEventsCount;
+      if (prunedTotal > 0) {
+        setCompactionSuccess(
+          t('admin.backup.compaction.successFeedback', {
+            views: toPersianDigits(res.data.deletedViewEventsCount),
+            downloads: toPersianDigits(res.data.deletedDownloadEventsCount),
+            cutoff: res.data.cutoffDateKey,
+          }),
+        );
+      } else {
+        setCompactionSuccess(
+          t('admin.backup.compaction.nothingToPruneFeedback', {
+            cutoff: res.data.cutoffDateKey,
+          }),
+        );
+      }
+      await loadAnalyticsStats();
+    } finally {
+      setIsCompactingAnalytics(false);
     }
   };
 
@@ -564,6 +632,17 @@ export function AdminBackupPage({ currentRoute }: AdminBackupPageProps) {
             </p>
           </div>
         </section>
+
+        {/* Stage 40: Lazy-Loaded Portable Data Survival Export Panel */}
+        <Suspense
+          fallback={
+            <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-5 text-sm text-[var(--color-muted)] text-center">
+              {t('admin.survival.panelLoadingFallback')}
+            </div>
+          }
+        >
+          <AdminSurvivalExportPanel />
+        </Suspense>
 
         {/* Dev-Only Scheduler 1-Minute Test Mode Switch */}
         {envConfig.isDevelopment && (
@@ -815,6 +894,126 @@ export function AdminBackupPage({ currentRoute }: AdminBackupPageProps) {
               </ul>
             </>
           )}
+        </section>
+
+        {/* Stage 39: Analytics Raw Event Compaction */}
+        <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 pb-3 border-b border-[var(--color-border)]">
+            <div className="space-y-1 min-w-0">
+              <h2 className="text-base sm:text-lg font-semibold text-[var(--color-text)] flex items-center gap-2">
+                <Database
+                  className="w-5 h-5 text-[var(--color-primary)] shrink-0"
+                  aria-hidden="true"
+                />
+                <span>{t('admin.backup.compaction.title')}</span>
+              </h2>
+              <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed">
+                {t('admin.backup.compaction.subtitle')}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <label className="sr-only" htmlFor="analytics-compaction-retention">
+                {t('admin.backup.compaction.retentionLabel')}
+              </label>
+              <select
+                id="analytics-compaction-retention"
+                aria-label={t('admin.backup.compaction.retentionLabel')}
+                value={String(retentionDays)}
+                disabled={isCompactingAnalytics}
+                onChange={(e) => {
+                  const parsed = Number.parseInt(e.target.value, 10);
+                  if (parsed === 30 || parsed === 90 || parsed === 180) {
+                    setRetentionDays(parsed);
+                  }
+                }}
+                className="min-h-[40px] rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-1.5 text-xs font-medium text-[var(--color-text)]"
+              >
+                <option value="30">{t('admin.backup.compaction.option30Days')}</option>
+                <option value="90">{t('admin.backup.compaction.option90Days')}</option>
+                <option value="180">{t('admin.backup.compaction.option180Days')}</option>
+              </select>
+
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={isCompactingAnalytics}
+                onClick={() => void handleCompactAnalytics()}
+                startIcon={
+                  <Database
+                    className={`w-4 h-4 ${isCompactingAnalytics ? 'animate-pulse' : ''}`}
+                  />
+                }
+              >
+                {isCompactingAnalytics
+                  ? t('admin.backup.compaction.runningButton')
+                  : t('admin.backup.compaction.runButton')}
+              </Button>
+            </div>
+          </div>
+
+          {compactionError && (
+            <Alert
+              variant="error"
+              message={compactionError}
+              onDismiss={() => setCompactionError(null)}
+            />
+          )}
+
+          {compactionSuccess && (
+            <Alert
+              variant="success"
+              message={compactionSuccess}
+              onDismiss={() => setCompactionSuccess(null)}
+            />
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs sm:text-sm">
+            <div className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] p-3 space-y-1">
+              <p className="text-xs text-[var(--color-muted)]">
+                {t('admin.backup.compaction.rawViewsLabel')}
+              </p>
+              <p className="text-base font-bold text-[var(--color-text)] tabular-nums-strict">
+                {analyticsStats ? toPersianDigits(analyticsStats.rawViewEventsCount) : '—'}
+              </p>
+            </div>
+            <div className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] p-3 space-y-1">
+              <p className="text-xs text-[var(--color-muted)]">
+                {t('admin.backup.compaction.rawDownloadsLabel')}
+              </p>
+              <p className="text-base font-bold text-[var(--color-text)] tabular-nums-strict">
+                {analyticsStats ? toPersianDigits(analyticsStats.rawDownloadEventsCount) : '—'}
+              </p>
+            </div>
+            <div className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] p-3 space-y-1">
+              <p className="text-xs text-[var(--color-muted)]">
+                {t('admin.backup.compaction.dailyStatsLabel')}
+              </p>
+              <p className="text-base font-bold text-[var(--color-text)] tabular-nums-strict">
+                {analyticsStats ? toPersianDigits(analyticsStats.dailyStatsCount) : '—'}
+              </p>
+            </div>
+            <div className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] p-3 space-y-1">
+              <p className="text-xs text-[var(--color-muted)]">
+                {t('admin.backup.compaction.watermarkLabel')}
+              </p>
+              <p
+                dir="ltr"
+                className="text-xs sm:text-sm font-mono font-semibold text-[var(--color-text)] tabular-nums-strict truncate"
+              >
+                {analyticsStats?.prunedBeforeDateKey ??
+                  t('admin.backup.compaction.watermarkNone')}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-2 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] p-3 text-xs text-[var(--color-muted)] leading-relaxed">
+            <ShieldCheck
+              className="w-4 h-4 text-[var(--color-success-text)] shrink-0 mt-0.5"
+              aria-hidden="true"
+            />
+            <p>{t('admin.backup.compaction.safetyNotice')}</p>
+          </div>
         </section>
 
         {/* Restore Upload & Step-by-Step Guide */}

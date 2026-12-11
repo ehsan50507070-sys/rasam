@@ -1,4 +1,12 @@
 import type { IAdminRepository } from '../abstractions/adminRepository';
+import type {
+  CatalogCursorPayload,
+  CatalogSearchEngineKind,
+  CatalogSearchEngineStats,
+  ICatalogSearchEngine,
+  SearchIndexDocument,
+} from '../abstractions/catalogSearchEngine';
+import type { IClock } from '../abstractions/IClock';
 import type { IContentRepository } from '../abstractions/contentRepository';
 import type { ISearchNormalizer } from '../abstractions/searchNormalizer';
 import type { ITaxonomyRepository } from '../abstractions/taxonomyRepository';
@@ -30,11 +38,97 @@ import {
   filterContentsByLanguageWithFallback,
   normalizeSupportedLanguage,
 } from './localizationService';
+import { subscribeCatalogInvalidation } from './catalogCacheInvalidation';
+import { LocalInvertedSearchIndex } from './invertedSearchIndex';
 import { defaultSearchNormalizer } from './searchNormalizer';
 
 export type CatalogSortOption = 'latest' | 'most_viewed' | 'most_liked';
 
 export const DEFAULT_CATALOG_PAGE_SIZE = 12;
+export const DEFAULT_CATALOG_CACHE_TTL_MS = 60_000;
+
+const VALID_CURSOR_SORTS = new Set<CatalogSortOption>(['latest', 'most_viewed', 'most_liked']);
+
+function toBase64UrlAscii(rawAscii: string): string {
+  let base64: string;
+  if (typeof btoa === 'function') {
+    base64 = btoa(rawAscii);
+  } else {
+    base64 = Buffer.from(rawAscii, 'utf8').toString('base64');
+  }
+  return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function fromBase64UrlAscii(encoded: string): string {
+  const normalized = encoded.replace(/-/g, '+').replace(/_/g, '/');
+  const padLength = (4 - (normalized.length % 4)) % 4;
+  const padded = normalized + '='.repeat(padLength);
+  if (typeof atob === 'function') {
+    return atob(padded);
+  }
+  return Buffer.from(padded, 'base64').toString('utf8');
+}
+
+export function encodeCatalogCursor(payload: CatalogCursorPayload): string {
+  const json = JSON.stringify({
+    sort: payload.sort,
+    lastPriorityGroup: payload.lastPriorityGroup,
+    lastSortValue: payload.lastSortValue,
+    lastId: payload.lastId,
+  });
+  return toBase64UrlAscii(json);
+}
+
+export function decodeCatalogCursor(
+  cursor: string | null | undefined,
+): CatalogCursorPayload | null {
+  if (!cursor || typeof cursor !== 'string') {
+    return null;
+  }
+  const trimmed = cursor.trim();
+  if (!trimmed || trimmed.length > 512) {
+    return null;
+  }
+  try {
+    const raw = fromBase64UrlAscii(trimmed);
+    const parsed = JSON.parse(raw) as Partial<CatalogCursorPayload> | null;
+    if (!parsed || typeof parsed !== 'object') {
+      return null;
+    }
+    if (
+      typeof parsed.sort !== 'string' ||
+      !VALID_CURSOR_SORTS.has(parsed.sort as CatalogSortOption)
+    ) {
+      return null;
+    }
+    if (
+      typeof parsed.lastPriorityGroup !== 'number' ||
+      !Number.isInteger(parsed.lastPriorityGroup) ||
+      parsed.lastPriorityGroup < 1 ||
+      parsed.lastPriorityGroup > 3
+    ) {
+      return null;
+    }
+    if (typeof parsed.lastSortValue !== 'number' || !Number.isFinite(parsed.lastSortValue)) {
+      return null;
+    }
+    if (
+      typeof parsed.lastId !== 'number' ||
+      !Number.isInteger(parsed.lastId) ||
+      parsed.lastId <= 0
+    ) {
+      return null;
+    }
+    return {
+      sort: parsed.sort as CatalogSortOption,
+      lastPriorityGroup: parsed.lastPriorityGroup,
+      lastSortValue: parsed.lastSortValue,
+      lastId: parsed.lastId,
+    };
+  } catch {
+    return null;
+  }
+}
 
 export interface CatalogDataset {
   items: readonly ContentItem[];
@@ -60,6 +154,8 @@ export interface PublicCatalogQuery {
   sort?: CatalogSortOption;
   page?: number;
   pageSize?: number;
+  /** Optional opaque keyset cursor for O(1)-stable deep pagination */
+  cursor?: string | null;
   activeAgeGroup: AgeGroup | null;
   language?: SupportedLanguage;
 }
@@ -89,6 +185,8 @@ export interface PublicCatalogResult {
   page: number;
   pageSize: number;
   totalPages: number;
+  nextCursor: string | null;
+  hasMore: boolean;
   facetsCounts: CatalogFacetsCounts;
   expandedTopicIds: number[];
 }
@@ -265,6 +363,7 @@ export function queryPublicCatalog(
   dataset: CatalogDataset,
   query: PublicCatalogQuery,
   normalizer: ISearchNormalizer = defaultSearchNormalizer,
+  candidateIds?: ReadonlySet<number> | null,
 ): PublicCatalogResult {
   const topicsByContent = buildLinkMap(
     dataset.contentTopics,
@@ -345,9 +444,15 @@ export function queryPublicCatalog(
     const item = languageFilteredItems[i];
     const ageGroupIds = ageGroupsByContent.get(item.id) ?? [];
 
-    // Rule 5: Normalized search query filter
-    if (!matchesCompiledQuery(item, compiledQuery, normalizer)) {
-      continue;
+    // Rule 5: Normalized search query filter (uses O(1) inverted index candidate set when available)
+    if (compiledQuery.hasQuery) {
+      if (candidateIds !== undefined && candidateIds !== null) {
+        if (!candidateIds.has(item.id)) {
+          continue;
+        }
+      } else if (!matchesCompiledQuery(item, compiledQuery, normalizer)) {
+        continue;
+      }
     }
 
     const topicIds = topicsByContent.get(item.id) ?? [];
@@ -487,7 +592,7 @@ export function queryPublicCatalog(
       });
   }
 
-  // Rule 7: Pagination
+  // Rule 7: Pagination (Keyset Cursor or Offset)
   const rawPageSize = query.pageSize ?? DEFAULT_CATALOG_PAGE_SIZE;
   const pageSize =
     Number.isFinite(rawPageSize) && rawPageSize >= 1
@@ -495,14 +600,81 @@ export function queryPublicCatalog(
       : DEFAULT_CATALOG_PAGE_SIZE;
   const totalCount = sortedEntries.length;
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const rawPage = query.page ?? 1;
-  const page =
-    Number.isFinite(rawPage) && rawPage >= 1
-      ? Math.min(Math.floor(rawPage), totalPages)
-      : 1;
 
-  const startIndex = (page - 1) * pageSize;
-  const pagedItems = sortedEntries.slice(startIndex, startIndex + pageSize);
+  const getEntrySortValue = (entry: CatalogContentCardItem): number => {
+    if (sortMode === 'most_viewed') {
+      return entry.item.viewCount;
+    }
+    if (sortMode === 'most_liked') {
+      return entry.item.likeCount;
+    }
+    const pubMs = parseTimestampMs(entry.item.publishedAt);
+    return pubMs !== 0 ? pubMs : parseTimestampMs(entry.item.createdAt);
+  };
+
+  const isStrictlyAfterCursor = (
+    entry: CatalogContentCardItem,
+    decoded: CatalogCursorPayload,
+  ): boolean => {
+    const sortVal = getEntrySortValue(entry);
+    if (sortMode === 'latest') {
+      if (query.activeAgeGroup !== null && entry.priorityGroup !== decoded.lastPriorityGroup) {
+        return entry.priorityGroup > decoded.lastPriorityGroup;
+      }
+      if (sortVal !== decoded.lastSortValue) {
+        return sortVal < decoded.lastSortValue;
+      }
+      return entry.item.id < decoded.lastId;
+    }
+
+    if (sortVal !== decoded.lastSortValue) {
+      return sortVal < decoded.lastSortValue;
+    }
+    if (entry.priorityGroup !== decoded.lastPriorityGroup) {
+      return entry.priorityGroup > decoded.lastPriorityGroup;
+    }
+    return entry.item.id < decoded.lastId;
+  };
+
+  const decodedCursor = decodeCatalogCursor(query.cursor);
+  let startIndex: number;
+  let page: number;
+
+  if (decodedCursor && decodedCursor.sort === sortMode) {
+    // Prefer exact lastId position for deterministic continuation even on identical timestamps,
+    // and fall back to tuple comparison if lastId was deleted/filtered between requests.
+    const exactIndex = sortedEntries.findIndex((entry) => entry.item.id === decodedCursor.lastId);
+    if (exactIndex >= 0) {
+      startIndex = exactIndex + 1;
+    } else {
+      const nextIdx = sortedEntries.findIndex((entry) =>
+        isStrictlyAfterCursor(entry, decodedCursor),
+      );
+      startIndex = nextIdx >= 0 ? nextIdx : totalCount;
+    }
+    page = Math.min(totalPages, Math.floor(startIndex / pageSize) + 1);
+  } else {
+    const rawPage = query.page ?? 1;
+    page =
+      Number.isFinite(rawPage) && rawPage >= 1
+        ? Math.min(Math.floor(rawPage), totalPages)
+        : 1;
+    startIndex = (page - 1) * pageSize;
+  }
+
+  const endIndex = Math.min(totalCount, startIndex + pageSize);
+  const pagedItems = sortedEntries.slice(startIndex, endIndex);
+  const hasMore = endIndex < totalCount;
+  let nextCursor: string | null = null;
+  if (hasMore && pagedItems.length > 0) {
+    const lastEntry = pagedItems[pagedItems.length - 1];
+    nextCursor = encodeCatalogCursor({
+      sort: sortMode,
+      lastPriorityGroup: lastEntry.priorityGroup,
+      lastSortValue: getEntrySortValue(lastEntry),
+      lastId: lastEntry.item.id,
+    });
+  }
 
   return {
     items: pagedItems,
@@ -510,6 +682,8 @@ export function queryPublicCatalog(
     page,
     pageSize,
     totalPages,
+    nextCursor,
+    hasMore,
     facetsCounts,
     expandedTopicIds,
   };
@@ -523,22 +697,97 @@ export interface CatalogTaxonomyLists {
   ageGroups: AgeGroup[];
 }
 
+export interface ContentCatalogServiceOptions {
+  cacheTtlMs?: number;
+  searchEngine?: ICatalogSearchEngine;
+  clock?: IClock;
+}
+
+export interface CatalogPerformanceStats {
+  engineKind: CatalogSearchEngineKind;
+  cacheHits: number;
+  cacheMisses: number;
+  lastLoadedAt: string | null;
+  cacheTtlMs: number;
+  isCacheWarm: boolean;
+  indexStats: CatalogSearchEngineStats;
+}
+
 export class ContentCatalogService {
   private readonly contentRepository: IContentRepository;
   private readonly taxonomyRepository: ITaxonomyRepository;
   private readonly adminRepository: IAdminRepository;
   private readonly searchNormalizer: ISearchNormalizer;
+  private readonly searchEngine: ICatalogSearchEngine;
+  private readonly cacheTtlMs: number;
+  private readonly clock?: IClock;
+
+  private cachedBundle: {
+    dataset: CatalogDataset;
+    taxonomy: CatalogTaxonomyLists;
+  } | null = null;
+  private cachedAtMs = 0;
+  private lastLoadedAt: string | null = null;
+  private cacheHits = 0;
+  private cacheMisses = 0;
 
   constructor(
     contentRepository: IContentRepository,
     taxonomyRepository: ITaxonomyRepository,
     adminRepository: IAdminRepository,
     searchNormalizer: ISearchNormalizer,
+    options?: ContentCatalogServiceOptions,
   ) {
     this.contentRepository = contentRepository;
     this.taxonomyRepository = taxonomyRepository;
     this.adminRepository = adminRepository;
     this.searchNormalizer = searchNormalizer;
+    this.clock = options?.clock;
+    this.cacheTtlMs =
+      typeof options?.cacheTtlMs === 'number' && Number.isFinite(options.cacheTtlMs) && options.cacheTtlMs >= 0
+        ? options.cacheTtlMs
+        : DEFAULT_CATALOG_CACHE_TTL_MS;
+    this.searchEngine =
+      options?.searchEngine ?? new LocalInvertedSearchIndex(searchNormalizer, options?.clock);
+
+    const handleRepoMutated = (): void => {
+      this.invalidateCache();
+    };
+    subscribeCatalogInvalidation(this.contentRepository, handleRepoMutated);
+    subscribeCatalogInvalidation(this.taxonomyRepository, handleRepoMutated);
+  }
+
+  private nowMs(): number {
+    return this.clock ? Date.parse(this.clock.nowUtcIso()) : Date.now();
+  }
+
+  private nowIso(): string {
+    return this.clock ? this.clock.nowUtcIso() : new Date().toISOString();
+  }
+
+  private isCacheValid(nowMs: number): boolean {
+    if (!this.cachedBundle || this.cacheTtlMs <= 0) {
+      return false;
+    }
+    return nowMs - this.cachedAtMs < this.cacheTtlMs;
+  }
+
+  public invalidateCache(): void {
+    this.cachedBundle = null;
+    this.cachedAtMs = 0;
+  }
+
+  public getPerformanceStats(): CatalogPerformanceStats {
+    const nowMs = this.nowMs();
+    return {
+      engineKind: this.searchEngine.engineKind,
+      cacheHits: this.cacheHits,
+      cacheMisses: this.cacheMisses,
+      lastLoadedAt: this.lastLoadedAt,
+      cacheTtlMs: this.cacheTtlMs,
+      isCacheWarm: this.isCacheValid(nowMs),
+      indexStats: this.searchEngine.getStats(),
+    };
   }
 
   public async getPublicPageSize(): Promise<number> {
@@ -558,6 +807,14 @@ export class ContentCatalogService {
     dataset: CatalogDataset;
     taxonomy: CatalogTaxonomyLists;
   }> {
+    const nowMs = this.nowMs();
+    if (this.isCacheValid(nowMs) && this.cachedBundle) {
+      this.cacheHits += 1;
+      return this.cachedBundle;
+    }
+
+    this.cacheMisses += 1;
+
     const [
       items,
       topics,
@@ -592,7 +849,7 @@ export class ContentCatalogService {
     const sortedTags = [...tags].sort((a, b) => a.name.localeCompare(b.name, 'fa'));
     const sortedPersons = [...persons].sort((a, b) => a.name.localeCompare(b.name, 'fa'));
 
-    return {
+    const bundle = {
       dataset: {
         items,
         topics: sortedTopics,
@@ -613,6 +870,26 @@ export class ContentCatalogService {
         ageGroups: sortedAges,
       },
     };
+
+    const indexDocs: SearchIndexDocument[] = [];
+    for (let i = 0; i < items.length; i += 1) {
+      const item = items[i];
+      if (item.status === ContentStatus.Published) {
+        indexDocs.push({
+          contentId: item.id,
+          searchText: item.searchText,
+          title: item.title,
+          summary: item.summary,
+        });
+      }
+    }
+    this.searchEngine.rebuildIndex(indexDocs);
+
+    this.cachedBundle = bundle;
+    this.cachedAtMs = this.nowMs();
+    this.lastLoadedAt = this.nowIso();
+
+    return bundle;
   }
 
   public async queryCatalogAsync(query: PublicCatalogQuery): Promise<{
@@ -624,6 +901,13 @@ export class ContentCatalogService {
       query.pageSize ? Promise.resolve(query.pageSize) : this.getPublicPageSize(),
     ]);
 
+    const normalizedQuery = query.query
+      ? this.searchNormalizer.normalize(query.query)
+      : '';
+    const candidateIds = normalizedQuery
+      ? this.searchEngine.searchIds(normalizedQuery)
+      : null;
+
     const result = queryPublicCatalog(
       dataset,
       {
@@ -631,6 +915,7 @@ export class ContentCatalogService {
         pageSize: query.pageSize ?? defaultPageSize,
       },
       this.searchNormalizer,
+      candidateIds,
     );
 
     return {

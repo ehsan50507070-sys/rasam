@@ -51,6 +51,14 @@ export const ADMIN_ROUTES: readonly AdminRouteSpec[] = [
     permissionDescKey: 'permissions.content.manage.desc',
   },
   {
+    id: 'link-health',
+    path: '/admin/link-health',
+    hash: '#/admin/link-health',
+    labelKey: 'admin.nav.linkHealth',
+    requirement: 'content.manage',
+    permissionDescKey: 'permissions.content.manage.desc',
+  },
+  {
     id: 'taxonomy',
     path: '/admin/taxonomy',
     hash: '#/admin/taxonomy',

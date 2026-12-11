@@ -11,6 +11,7 @@ import {
   KeyRound,
   Layers,
   LayoutTemplate,
+  Link2,
   LogOut,
   Menu,
   MessageSquare,
@@ -20,12 +21,15 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { Button, Tag } from '../components/ui';
+import { useLocale } from '../context/LocaleContext';
 import type { ResourceKey } from '../resources/fa';
-import { t } from '../resources/i18n';
+import { formatNumber } from '../resources/formatters';
+import { loadLocaleNamespaceAsync, t } from '../resources/i18n';
 import { navigateToHash } from '../router/HashRouter';
+import { appContainer } from '../services/appContainer';
 import { ADMIN_ROUTES, canSeeAdminNavItem } from './adminNavConfig';
 
 interface AdminLayoutProps {
@@ -44,6 +48,8 @@ function renderNavIcon(id: string) {
       return <FileText className={iconClass} aria-hidden="true" />;
     case 'collections':
       return <Layers className={iconClass} aria-hidden="true" />;
+    case 'link-health':
+      return <Link2 className={iconClass} aria-hidden="true" />;
     case 'taxonomy':
       return <FolderTree className={iconClass} aria-hidden="true" />;
     case 'requests':
@@ -78,7 +84,16 @@ export function AdminLayout({ currentRoute, children }: AdminLayoutProps) {
     isContentRequestsEnabled,
     logout,
   } = useAuth();
+  const { language } = useLocale();
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [linkHealthBadge, setLinkHealthBadge] = useState<{
+    brokenCount: number;
+    isStale: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    void loadLocaleNamespaceAsync('admin');
+  }, []);
 
   const normalizedPath = currentRoute.split('?')[0].replace(/^#/, '').toLowerCase() || '/admin';
   const visibleItems = ADMIN_ROUTES.filter(
@@ -87,6 +102,31 @@ export function AdminLayout({ currentRoute, children }: AdminLayoutProps) {
       !(item.id === 'requests' && !isContentRequestsEnabled) &&
       canSeeAdminNavItem(currentUser, userPermissions, item.requirement),
   );
+  const canSeeLinkHealth = visibleItems.some((item) => item.id === 'link-health');
+
+  useEffect(() => {
+    if (!canSeeLinkHealth || !currentUser) {
+      setLinkHealthBadge(null);
+      return;
+    }
+    let active = true;
+    void (async () => {
+      try {
+        const res = await appContainer.linkHealthService.getLatestReportAsync(currentUser);
+        if (active && res.ok && res.data) {
+          setLinkHealthBadge({
+            brokenCount: res.data.summary.brokenCount,
+            isStale: res.data.summary.isStale,
+          });
+        }
+      } catch {
+        // Local readout failure should never block admin navigation
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [canSeeLinkHealth, currentUser, normalizedPath]);
 
   const roleLabelKey: ResourceKey =
     currentUser?.role === 'SuperAdmin'
@@ -119,7 +159,27 @@ export function AdminLayout({ currentRoute, children }: AdminLayoutProps) {
             }`}
           >
             {renderNavIcon(item.id)}
-            <span className="truncate">{t(item.labelKey)}</span>
+            <span className="truncate flex-1">{t(item.labelKey)}</span>
+            {item.id === 'link-health' && linkHealthBadge && linkHealthBadge.brokenCount > 0 && (
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums-strict ${
+                  isActive
+                    ? 'bg-white/20 text-white'
+                    : 'bg-rose-500/15 text-rose-700'
+                }`}
+              >
+                {formatNumber(linkHealthBadge.brokenCount, language)}
+              </span>
+            )}
+            {item.id === 'link-health' &&
+              linkHealthBadge &&
+              linkHealthBadge.brokenCount === 0 &&
+              linkHealthBadge.isStale && (
+                <span
+                  aria-label={t('admin.linkHealth.staleBadgeAria')}
+                  className="w-2 h-2 rounded-full bg-amber-500 shrink-0"
+                />
+              )}
           </a>
         );
       })}

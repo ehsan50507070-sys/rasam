@@ -148,6 +148,8 @@ export interface DailyAggregationOptions {
   fromDateKey?: string;
   /** Optional inclusive end UTC date key (YYYY-MM-DD) */
   toDateKey?: string;
+  /** Optional alias for toDateKey (YYYY-MM-DD) */
+  toDate?: string;
 }
 
 export interface DailyAggregationResult {

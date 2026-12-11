@@ -1,44 +1,119 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { canAccessAdminRoute } from '../../core/services/navigationGuardService';
-import { AdminForbiddenPage } from '../admin/AdminForbiddenPage';
-import { AdminHomePage } from '../admin/AdminHomePage';
-import { AdminModulePlaceholderPage } from '../admin/AdminModulePlaceholderPage';
-import { AdminSettingsPage } from '../admin/AdminSettingsPage';
-import { AdminStaffPage } from '../admin/AdminStaffPage';
-import { AdminStorageTestPage } from '../admin/AdminStorageTestPage';
-import { AdminUsersPage } from '../admin/AdminUsersPage';
-import { AdminContentFormPage } from '../admin/pages/AdminContentFormPage';
-import { AdminContentListPage } from '../admin/pages/AdminContentListPage';
-import { AdminBackupPage } from '../admin/pages/AdminBackupPage';
-import { AdminCommentsPage } from '../admin/pages/AdminCommentsPage';
-import { AdminDashboardPage } from '../admin/pages/AdminDashboardPage';
-import { AdminLayoutPage } from '../admin/pages/AdminLayoutPage';
-import { AdminPortalsPage } from '../admin/pages/AdminPortalsPage';
-import { AdminRequestsPage } from '../admin/pages/AdminRequestsPage';
-import { AdminSmartImportPage } from '../admin/pages/AdminSmartImportPage';
-import { AdminTaxonomyPage } from '../admin/pages/AdminTaxonomyPage';
 import { canSeeAdminNavItem, findAdminRouteSpec } from '../admin/adminNavConfig';
 import { useAuth } from '../auth/AuthContext';
-import { MainLayout } from '../layouts/MainLayout';
-import { BookDetailPage } from '../pages/BookDetailPage';
-import { ContentDetailPage } from '../pages/ContentDetailPage';
-import { FilmDetailPage } from '../pages/FilmDetailPage';
-import { GamePlayPage } from '../pages/GamePlayPage';
-import { NotFoundPage } from '../pages/NotFoundPage';
-import { PublicMediaPage } from '../pages/PublicMediaPage';
-import { ServerErrorPage } from '../pages/ServerErrorPage';
-import { SignedDownloadPage } from '../pages/SignedDownloadPage';
-import { StaticPageView } from '../pages/StaticPageView';
-import { ChangePasswordPage } from '../pages/account/ChangePasswordPage';
+import { RouteLoadingFallback } from '../components/RouteLoadingFallback';
+import { useLocale } from '../context/LocaleContext';
 import { usePageMeta } from '../hooks/usePageMeta';
+import { MainLayout } from '../layouts/MainLayout';
+import { NotFoundPage } from '../pages/NotFoundPage';
+import { ServerErrorPage } from '../pages/ServerErrorPage';
+import {
+  isLocaleNamespaceLoaded,
+  loadLocaleNamespaceAsync,
+  type LocaleNamespace,
+} from '../resources/i18n';
 import { appContainer } from '../services/appContainer';
 import { ThemeManager } from '../theme/ThemeManager';
 
+// Lazily loaded public detail & utility pages
+const LazyContentDetailPage = lazy(() =>
+  import('../pages/ContentDetailPage').then((m) => ({ default: m.ContentDetailPage })),
+);
 const LazyCollectionDetailPage = lazy(
   () => import('../pages/CollectionDetailPage'),
 );
+const LazyFilmDetailPage = lazy(() =>
+  import('../pages/FilmDetailPage').then((m) => ({ default: m.FilmDetailPage })),
+);
+const LazyBookDetailPage = lazy(() =>
+  import('../pages/BookDetailPage').then((m) => ({ default: m.BookDetailPage })),
+);
+const LazyGamePlayPage = lazy(() =>
+  import('../pages/GamePlayPage').then((m) => ({ default: m.GamePlayPage })),
+);
+const LazyPublicMediaPage = lazy(() =>
+  import('../pages/PublicMediaPage').then((m) => ({ default: m.PublicMediaPage })),
+);
+const LazySignedDownloadPage = lazy(() =>
+  import('../pages/SignedDownloadPage').then((m) => ({ default: m.SignedDownloadPage })),
+);
+const LazyStaticPageView = lazy(() =>
+  import('../pages/StaticPageView').then((m) => ({ default: m.StaticPageView })),
+);
+const LazyChangePasswordPage = lazy(() =>
+  import('../pages/account/ChangePasswordPage').then((m) => ({
+    default: m.ChangePasswordPage,
+  })),
+);
+
+// Lazily loaded admin pages (0 bytes in public entry bundle)
+const LazyAdminForbiddenPage = lazy(() =>
+  import('../admin/AdminForbiddenPage').then((m) => ({ default: m.AdminForbiddenPage })),
+);
+const LazyAdminHomePage = lazy(() =>
+  import('../admin/AdminHomePage').then((m) => ({ default: m.AdminHomePage })),
+);
+const LazyAdminModulePlaceholderPage = lazy(() =>
+  import('../admin/AdminModulePlaceholderPage').then((m) => ({
+    default: m.AdminModulePlaceholderPage,
+  })),
+);
+const LazyAdminSettingsPage = lazy(() =>
+  import('../admin/AdminSettingsPage').then((m) => ({ default: m.AdminSettingsPage })),
+);
+const LazyAdminStaffPage = lazy(() =>
+  import('../admin/AdminStaffPage').then((m) => ({ default: m.AdminStaffPage })),
+);
+const LazyAdminStorageTestPage = lazy(() =>
+  import('../admin/AdminStorageTestPage').then((m) => ({ default: m.AdminStorageTestPage })),
+);
+const LazyAdminUsersPage = lazy(() =>
+  import('../admin/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })),
+);
+const LazyAdminContentFormPage = lazy(() =>
+  import('../admin/pages/AdminContentFormPage').then((m) => ({
+    default: m.AdminContentFormPage,
+  })),
+);
+const LazyAdminContentListPage = lazy(() =>
+  import('../admin/pages/AdminContentListPage').then((m) => ({
+    default: m.AdminContentListPage,
+  })),
+);
+const LazyAdminBackupPage = lazy(() =>
+  import('../admin/pages/AdminBackupPage').then((m) => ({ default: m.AdminBackupPage })),
+);
+const LazyAdminCommentsPage = lazy(() =>
+  import('../admin/pages/AdminCommentsPage').then((m) => ({ default: m.AdminCommentsPage })),
+);
+const LazyAdminDashboardPage = lazy(() =>
+  import('../admin/pages/AdminDashboardPage').then((m) => ({
+    default: m.AdminDashboardPage,
+  })),
+);
+const LazyAdminLayoutPage = lazy(() =>
+  import('../admin/pages/AdminLayoutPage').then((m) => ({ default: m.AdminLayoutPage })),
+);
+const LazyAdminPortalsPage = lazy(() =>
+  import('../admin/pages/AdminPortalsPage').then((m) => ({ default: m.AdminPortalsPage })),
+);
+const LazyAdminRequestsPage = lazy(() =>
+  import('../admin/pages/AdminRequestsPage').then((m) => ({ default: m.AdminRequestsPage })),
+);
+const LazyAdminSmartImportPage = lazy(() =>
+  import('../admin/pages/AdminSmartImportPage').then((m) => ({
+    default: m.AdminSmartImportPage,
+  })),
+);
+const LazyAdminTaxonomyPage = lazy(() =>
+  import('../admin/pages/AdminTaxonomyPage').then((m) => ({ default: m.AdminTaxonomyPage })),
+);
 const LazyAdminCollectionsPage = lazy(
   () => import('../admin/pages/AdminCollectionsPage'),
+);
+const LazyAdminLinkHealthPage = lazy(
+  () => import('../admin/pages/AdminLinkHealthPage'),
 );
 
 export interface HashRouteConfig {
@@ -71,6 +146,29 @@ function splitHashParts(rawHash: string): { path: string; query: string } {
   return { path: normalizedPath || '/', query };
 }
 
+function getRequiredNamespacesForPath(normalizedLowerPath: string): LocaleNamespace[] {
+  if (normalizedLowerPath === '/admin' || normalizedLowerPath.startsWith('/admin/')) {
+    return ['admin'];
+  }
+  if (normalizedLowerPath === '/setup' || normalizedLowerPath.startsWith('/setup/')) {
+    return ['admin', 'health'];
+  }
+  if (normalizedLowerPath === '/health' || normalizedLowerPath.startsWith('/health/')) {
+    return ['health', 'admin'];
+  }
+  if (normalizedLowerPath === '/dev' || normalizedLowerPath.startsWith('/dev/')) {
+    return ['health'];
+  }
+  if (normalizedLowerPath.startsWith('/media/')) {
+    return ['admin'];
+  }
+  return [];
+}
+
+function withLazyFallback(node: ReactNode): ReactNode {
+  return <Suspense fallback={<RouteLoadingFallback />}>{node}</Suspense>;
+}
+
 export function navigateToHash(path: string): void {
   const cleanTarget = path.startsWith('#') ? path.slice(1) : path;
   const normalized = cleanTarget.startsWith('/') ? cleanTarget : `/${cleanTarget}`;
@@ -89,6 +187,10 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
     isContentRequestsEnabled,
     isAuthReady,
   } = useAuth();
+  // Subscribe to locale dictionary version so lazy namespace loads trigger immediate re-render
+  const { dictionaryVersion } = useLocale();
+  void dictionaryVersion;
+
   const normalizedDefault = splitHashParts(defaultRoute).path;
   const mustForcePasswordChange = Boolean(isAuthReady && currentUser?.mustChangePassword);
   const lastDeniedLogKeyRef = useRef<string | null>(null);
@@ -142,12 +244,26 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
     }
   }, [mustForcePasswordChange, routeState.path]);
 
+  const normalizedRouteLower = routeState.path.toLowerCase();
+  const requiredNamespaces = getRequiredNamespacesForPath(normalizedRouteLower);
+  const areRequiredNamespacesReady = requiredNamespaces.every((ns) =>
+    isLocaleNamespaceLoaded(ns),
+  );
+
+  useEffect(() => {
+    if (requiredNamespaces.length === 0 || areRequiredNamespacesReady) {
+      return;
+    }
+    for (const ns of requiredNamespaces) {
+      void loadLocaleNamespaceAsync(ns);
+    }
+  }, [areRequiredNamespacesReady, normalizedRouteLower]);
+
   usePageMeta({
     currentRoute: routeState.fullHash,
     siteTitle,
   });
 
-  const normalizedRouteLower = routeState.path.toLowerCase();
   const isAdminRoute =
     normalizedRouteLower === '/admin' || normalizedRouteLower.startsWith('/admin/');
   const matchedAdminSpec = isAdminRoute ? findAdminRouteSpec(routeState.path) : null;
@@ -210,12 +326,20 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
     isAdminAllowed,
     isAdminRoute,
     isAuthReady,
+    isModuleDisabledAdminRoute,
     matchedAdminSpec,
     routeState.fullHash,
   ]);
 
   if (mustForcePasswordChange) {
-    return <ChangePasswordPage currentRoute="#/account/change-password" />;
+    return withLazyFallback(
+      <LazyChangePasswordPage currentRoute="#/account/change-password" />,
+    );
+  }
+
+  // Wait briefly for route-specific lazy Persian namespace so raw keys never flash
+  if (!areRequiredNamespacesReady) {
+    return <RouteLoadingFallback />;
   }
 
   // 500 Server Error Preview Route (#/error/500)
@@ -232,7 +356,9 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
     } catch {
       decodedKey = rawKey;
     }
-    return <PublicMediaPage currentRoute={routeState.fullHash} storageKey={decodedKey} />;
+    return withLazyFallback(
+      <LazyPublicMediaPage currentRoute={routeState.fullHash} storageKey={decodedKey} />,
+    );
   }
 
   // Signed Download Route (#/download/:token)
@@ -247,11 +373,11 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
     if (!decodedToken.trim()) {
       return <NotFoundPage currentRoute={routeState.fullHash} />;
     }
-    return (
-      <SignedDownloadPage
+    return withLazyFallback(
+      <LazySignedDownloadPage
         currentRoute={routeState.fullHash}
         token={decodedToken.trim()}
-      />
+      />,
     );
   }
 
@@ -267,11 +393,11 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
     if (!decodedSlug.trim()) {
       return <NotFoundPage currentRoute={routeState.fullHash} />;
     }
-    return (
-      <ContentDetailPage
+    return withLazyFallback(
+      <LazyContentDetailPage
         currentRoute={routeState.fullHash}
         slug={decodedSlug}
-      />
+      />,
     );
   }
 
@@ -287,13 +413,11 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
     if (!decodedSlug.trim()) {
       return <NotFoundPage currentRoute={routeState.fullHash} />;
     }
-    return (
-      <Suspense fallback={<div className="min-h-[40vh]" />}>
-        <LazyCollectionDetailPage
-          currentRoute={routeState.fullHash}
-          slug={decodedSlug}
-        />
-      </Suspense>
+    return withLazyFallback(
+      <LazyCollectionDetailPage
+        currentRoute={routeState.fullHash}
+        slug={decodedSlug}
+      />,
     );
   }
 
@@ -309,11 +433,11 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
     if (!decodedSlug.trim()) {
       return <NotFoundPage currentRoute={routeState.fullHash} />;
     }
-    return (
-      <FilmDetailPage
+    return withLazyFallback(
+      <LazyFilmDetailPage
         currentRoute={routeState.fullHash}
         slug={decodedSlug}
-      />
+      />,
     );
   }
 
@@ -329,11 +453,11 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
     if (!decodedSlug.trim()) {
       return <NotFoundPage currentRoute={routeState.fullHash} />;
     }
-    return (
-      <BookDetailPage
+    return withLazyFallback(
+      <LazyBookDetailPage
         currentRoute={routeState.fullHash}
         slug={decodedSlug}
-      />
+      />,
     );
   }
 
@@ -349,11 +473,11 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
     if (!decodedSlug.trim()) {
       return <NotFoundPage currentRoute={routeState.fullHash} />;
     }
-    return (
-      <GamePlayPage
+    return withLazyFallback(
+      <LazyGamePlayPage
         currentRoute={routeState.fullHash}
         slug={decodedSlug}
-      />
+      />,
     );
   }
 
@@ -369,11 +493,11 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
     if (!decodedSlug.trim()) {
       return <NotFoundPage currentRoute={routeState.fullHash} />;
     }
-    return (
-      <StaticPageView
+    return withLazyFallback(
+      <LazyStaticPageView
         currentRoute={routeState.fullHash}
         slug={decodedSlug}
-      />
+      />,
     );
   }
 
@@ -381,7 +505,7 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
     if (!isAuthReady) {
       return (
         <MainLayout currentRoute={routeState.fullHash}>
-          <div className="min-h-[40vh]" />
+          <RouteLoadingFallback compact />
         </MainLayout>
       );
     }
@@ -395,8 +519,8 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
     }
 
     if (!isAdminAllowed) {
-      return (
-        <AdminForbiddenPage
+      return withLazyFallback(
+        <LazyAdminForbiddenPage
           currentRoute={routeState.fullHash}
           requiredPermission={
             matchedAdminSpec.requirement === 'superadmin'
@@ -405,59 +529,74 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
                 ? 'dashboard.view'
                 : matchedAdminSpec.requirement
           }
-        />
+        />,
       );
     }
 
     switch (matchedAdminSpec.id) {
       case 'home':
-        return <AdminHomePage currentRoute={routeState.fullHash} />;
+        return withLazyFallback(<LazyAdminHomePage currentRoute={routeState.fullHash} />);
       case 'dashboard':
-        return <AdminDashboardPage currentRoute={routeState.fullHash} />;
+        return withLazyFallback(<LazyAdminDashboardPage currentRoute={routeState.fullHash} />);
       case 'staff':
-        return <AdminStaffPage currentRoute={routeState.fullHash} />;
+        return withLazyFallback(<LazyAdminStaffPage currentRoute={routeState.fullHash} />);
       case 'users':
-        return <AdminUsersPage currentRoute={routeState.fullHash} />;
+        return withLazyFallback(<LazyAdminUsersPage currentRoute={routeState.fullHash} />);
       case 'settings':
-        return <AdminSettingsPage currentRoute={routeState.fullHash} />;
+        return withLazyFallback(<LazyAdminSettingsPage currentRoute={routeState.fullHash} />);
       case 'taxonomy':
-        return <AdminTaxonomyPage currentRoute={routeState.fullHash} />;
+        return withLazyFallback(<LazyAdminTaxonomyPage currentRoute={routeState.fullHash} />);
       case 'comments':
-        return <AdminCommentsPage currentRoute={routeState.fullHash} />;
+        return withLazyFallback(<LazyAdminCommentsPage currentRoute={routeState.fullHash} />);
       case 'requests':
-        return <AdminRequestsPage currentRoute={routeState.fullHash} />;
+        return withLazyFallback(<LazyAdminRequestsPage currentRoute={routeState.fullHash} />);
       case 'layout':
-        return <AdminLayoutPage currentRoute={routeState.fullHash} />;
+        return withLazyFallback(<LazyAdminLayoutPage currentRoute={routeState.fullHash} />);
       case 'portals':
-        return <AdminPortalsPage currentRoute={routeState.fullHash} />;
+        return withLazyFallback(<LazyAdminPortalsPage currentRoute={routeState.fullHash} />);
       case 'backup':
-        return <AdminBackupPage currentRoute={routeState.fullHash} />;
+        return withLazyFallback(<LazyAdminBackupPage currentRoute={routeState.fullHash} />);
       case 'content': {
         const lowerPath = routeState.path.toLowerCase();
         if (lowerPath === '/admin/content/smart-import') {
-          return <AdminSmartImportPage currentRoute={routeState.fullHash} />;
+          return withLazyFallback(
+            <LazyAdminSmartImportPage currentRoute={routeState.fullHash} />,
+          );
         }
         if (lowerPath === '/admin/content/new') {
-          return <AdminContentFormPage currentRoute={routeState.fullHash} />;
+          return withLazyFallback(
+            <LazyAdminContentFormPage currentRoute={routeState.fullHash} />,
+          );
         }
         const editMatch = lowerPath.match(/^\/admin\/content\/edit\/(\d+)$/);
         if (editMatch) {
           const contentId = Number.parseInt(editMatch[1], 10);
-          return <AdminContentFormPage currentRoute={routeState.fullHash} contentId={contentId} />;
+          return withLazyFallback(
+            <LazyAdminContentFormPage
+              currentRoute={routeState.fullHash}
+              contentId={contentId}
+            />,
+          );
         }
-        return <AdminContentListPage currentRoute={routeState.fullHash} />;
+        return withLazyFallback(
+          <LazyAdminContentListPage currentRoute={routeState.fullHash} />,
+        );
       }
       case 'collections':
-        return (
-          <Suspense fallback={<div className="min-h-[40vh]" />}>
-            <LazyAdminCollectionsPage currentRoute={routeState.fullHash} />
-          </Suspense>
+        return withLazyFallback(
+          <LazyAdminCollectionsPage currentRoute={routeState.fullHash} />,
+        );
+      case 'link-health':
+        return withLazyFallback(
+          <LazyAdminLinkHealthPage currentRoute={routeState.fullHash} />,
         );
       case 'storage-test':
-        return <AdminStorageTestPage currentRoute={routeState.fullHash} />;
+        return withLazyFallback(
+          <LazyAdminStorageTestPage currentRoute={routeState.fullHash} />,
+        );
       default:
-        return (
-          <AdminModulePlaceholderPage
+        return withLazyFallback(
+          <LazyAdminModulePlaceholderPage
             currentRoute={routeState.fullHash}
             sectionTitleKey={matchedAdminSpec.labelKey}
             permissionKey={
@@ -467,7 +606,7 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
                 ? matchedAdminSpec.requirement
                 : 'dashboard.view'
             }
-          />
+          />,
         );
     }
   }

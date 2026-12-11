@@ -15,3 +15,6 @@ export * from './i18n';
 export * from './collections';
 export * from './study';
 export * from './revisions';
+export * from './linkHealth';
+export * from './survivalExport';
+

@@ -5,6 +5,7 @@ import {
   Download,
   ExternalLink,
   FileText,
+  Gauge,
   Globe,
   Languages,
   Layers,
@@ -23,6 +24,8 @@ import { useCallback, useEffect, useState } from 'react';
 import type { HealthStatus } from '../../core/domain/HealthStatus';
 import type { LogEntry, LogLevel } from '../../core/domain/LogEntry';
 import type { TestSuiteResult } from '../../core/domain/TestResult';
+import type { CatalogPerformanceStats } from '../../core/services/contentCatalogService';
+import type { AnalyticsStorageStats } from '../../core/services/dailyStatAggregationService';
 import {
   auditDocumentExternalCdnUrls,
   validateCspPolicy,
@@ -32,43 +35,12 @@ import { envConfig } from '../../infrastructure/config/envConfig';
 import { seedDevAllFormatsSamplesAsync } from '../../infrastructure/data/devStage13Samples';
 import type { SeedSummary } from '../../infrastructure/data/seed';
 import { ensureStage18LayoutSeededAsync } from '../../infrastructure/data/stage18LayoutSeed';
-import { stage1Tests } from '../../tests/stage1.tests';
-import { stage2Tests } from '../../tests/stage2.tests';
-import { stage3Tests } from '../../tests/stage3.tests';
-import { stage4Tests } from '../../tests/stage4.tests';
-import { stage5Tests } from '../../tests/stage5.tests';
-import { stage6Tests } from '../../tests/stage6.tests';
-import { stage7Tests } from '../../tests/stage7.tests';
-import { stage8Tests } from '../../tests/stage8.tests';
-import { stage9Tests } from '../../tests/stage9.tests';
-import { stage10Tests } from '../../tests/stage10.tests';
-import { stage11Tests } from '../../tests/stage11.tests';
-import { stage12Tests } from '../../tests/stage12.tests';
-import { stage13Tests } from '../../tests/stage13.tests';
-import { stage14Tests } from '../../tests/stage14.tests';
-import { stage15Tests } from '../../tests/stage15.tests';
-import { stage16Tests } from '../../tests/stage16.tests';
-import { stage17Tests } from '../../tests/stage17.tests';
-import { stage18Tests } from '../../tests/stage18.tests';
-import { stage19Tests } from '../../tests/stage19.tests';
-import { stage20Tests } from '../../tests/stage20.tests';
-import { stage21Tests } from '../../tests/stage21.tests';
-import { stage22Tests } from '../../tests/stage22.tests';
-import { stage23Tests } from '../../tests/stage23.tests';
-import { stage24Tests } from '../../tests/stage24.tests';
-import { stage25Tests } from '../../tests/stage25.tests';
-import { stage26Tests } from '../../tests/stage26.tests';
-import { stage27Tests } from '../../tests/stage27.tests';
-import { stage28Tests } from '../../tests/stage28.tests';
-import { stage29Tests } from '../../tests/stage29.tests';
-import { stage30Tests } from '../../tests/stage30.tests';
-import { stage31Tests } from '../../tests/stage31.tests';
-import { stage32Tests } from '../../tests/stage32.tests';
-import { stage33Tests } from '../../tests/stage33.tests';
-import { stage34Tests } from '../../tests/stage34.tests';
-import { stage35Tests } from '../../tests/stage35.tests';
-import { stage36Tests } from '../../tests/stage36.tests';
-import { runUnitTests } from '../../tests/testRunner';
+import {
+  STAGE_TEST_LOADERS,
+  loadAllStageTestsAsync,
+  loadStageTestsAsync,
+} from '../../tests/stageTestRegistry';
+import { runUnitTests, type UnitTestCase } from '../../tests/testRunner';
 import { useAuth } from '../auth/AuthContext';
 import { useAge } from '../context/AgeContext';
 import { useLocale } from '../context/LocaleContext';
@@ -76,7 +48,7 @@ import { Alert, Button } from '../components/ui';
 import { MainLayout } from '../layouts/MainLayout';
 import { formatNumber } from '../resources/formatters';
 import type { ResourceKey } from '../resources/fa';
-import { t } from '../resources/i18n';
+import { getFullTranslationCoverageAsync, t } from '../resources/i18n';
 import { navigateToHash } from '../router/HashRouter';
 import {
   appContainer,
@@ -93,45 +65,6 @@ import {
 interface HealthPageProps {
   currentRoute: string;
 }
-
-const ALL_UNIT_TESTS = [
-  ...stage1Tests,
-  ...stage2Tests,
-  ...stage3Tests,
-  ...stage4Tests,
-  ...stage5Tests,
-  ...stage6Tests,
-  ...stage7Tests,
-  ...stage8Tests,
-  ...stage9Tests,
-  ...stage10Tests,
-  ...stage11Tests,
-  ...stage12Tests,
-  ...stage13Tests,
-  ...stage14Tests,
-  ...stage15Tests,
-  ...stage16Tests,
-  ...stage17Tests,
-  ...stage18Tests,
-  ...stage19Tests,
-  ...stage20Tests,
-  ...stage21Tests,
-  ...stage22Tests,
-  ...stage23Tests,
-  ...stage24Tests,
-  ...stage25Tests,
-  ...stage26Tests,
-  ...stage27Tests,
-  ...stage28Tests,
-  ...stage29Tests,
-  ...stage30Tests,
-  ...stage31Tests,
-  ...stage32Tests,
-  ...stage33Tests,
-  ...stage34Tests,
-  ...stage35Tests,
-  ...stage36Tests,
-];
 
 const ARCHITECTURE_LAYERS: ReadonlyArray<{
   id: string;
@@ -212,6 +145,9 @@ export function HealthPage({ currentRoute }: HealthPageProps) {
   const [healthStatus, setHealthStatus] = useState<HealthStatus | null>(null);
   const [isCheckingHealth, setIsCheckingHealth] = useState<boolean>(true);
   const [testSuite, setTestSuite] = useState<TestSuiteResult | null>(null);
+  const [loadedTests, setLoadedTests] = useState<UnitTestCase[]>([]);
+  const [selectedStage, setSelectedStage] = useState<'all' | number>('all');
+  const [isLoadingTestChunks, setIsLoadingTestChunks] = useState<boolean>(false);
   const [isRunningTests, setIsRunningTests] = useState<boolean>(false);
   const [logs, setLogs] = useState<LogEntry[]>(() => appContainer.logger.getLogs());
   const [seedSummary, setSeedSummary] = useState<SeedSummary | null>(null);
@@ -224,6 +160,13 @@ export function HealthPage({ currentRoute }: HealthPageProps) {
   const [devStaffFeedback, setDevStaffFeedback] = useState<string | null>(null);
   const [simulateError500, setSimulateError500] = useState<boolean>(false);
   const [showUntranslatedKeys, setShowUntranslatedKeys] = useState<boolean>(false);
+  const [perfStats, setPerfStats] = useState<CatalogPerformanceStats>(() =>
+    appContainer.contentCatalogService.getPerformanceStats(),
+  );
+  const [analyticsStorageStats, setAnalyticsStorageStats] =
+    useState<AnalyticsStorageStats | null>(null);
+  const [isRefreshingPerf, setIsRefreshingPerf] = useState<boolean>(false);
+  const [cacheClearedFeedback, setCacheClearedFeedback] = useState<string | null>(null);
 
   if (envConfig.isDevelopment && simulateError500) {
     throw new Error('DEV_SIMULATED_ERROR_500_TEST');
@@ -407,27 +350,63 @@ export function HealthPage({ currentRoute }: HealthPageProps) {
     [refreshLogs],
   );
 
+  const refreshPerformanceMetrics = useCallback(async () => {
+    setIsRefreshingPerf(true);
+    try {
+      await appContainer.ensureInitializedAtStartup();
+      setPerfStats(appContainer.contentCatalogService.getPerformanceStats());
+      const storageStats =
+        await appContainer.dailyStatAggregationService.getAnalyticsStorageStatsAsync();
+      setAnalyticsStorageStats(storageStats);
+    } finally {
+      setIsRefreshingPerf(false);
+    }
+  }, []);
+
+  const handleClearCatalogCache = useCallback(() => {
+    appContainer.contentCatalogService.invalidateCache();
+    setPerfStats(appContainer.contentCatalogService.getPerformanceStats());
+    setCacheClearedFeedback(t('health.card.performance.cacheClearedFeedback'));
+  }, []);
+
   useEffect(() => {
+    void getFullTranslationCoverageAsync();
     refreshLogs();
-    void performHealthCheck(false).then(() => refreshSeedSummary());
-  }, [performHealthCheck, refreshLogs, refreshSeedSummary]);
+    void performHealthCheck(false).then(() => {
+      void refreshSeedSummary();
+      void refreshPerformanceMetrics();
+    });
+  }, [performHealthCheck, refreshLogs, refreshPerformanceMetrics, refreshSeedSummary]);
 
   const handleManualRecheck = () => {
-    void performHealthCheck(true).then(() => refreshSeedSummary());
+    void performHealthCheck(true).then(() => {
+      void refreshSeedSummary();
+      void refreshPerformanceMetrics();
+    });
   };
 
   const handleRunTests = async () => {
+    setIsLoadingTestChunks(true);
     setIsRunningTests(true);
     try {
-      const suiteResult = await runUnitTests(ALL_UNIT_TESTS, appContainer.clock);
+      const targetTests =
+        selectedStage === 'all'
+          ? await loadAllStageTestsAsync()
+          : await loadStageTestsAsync(selectedStage);
+      setLoadedTests(targetTests);
+      setIsLoadingTestChunks(false);
+
+      const suiteResult = await runUnitTests(targetTests, appContainer.clock);
       setTestSuite(suiteResult);
       appContainer.logger.info(t('logs.testsCompleted'), {
+        scope: selectedStage === 'all' ? 'all' : `stage-${selectedStage}`,
         total: suiteResult.total,
         passed: suiteResult.passed,
         failed: suiteResult.failed,
         durationMs: suiteResult.durationMs,
       });
     } finally {
+      setIsLoadingTestChunks(false);
       setIsRunningTests(false);
       refreshLogs();
     }
@@ -914,21 +893,49 @@ export function HealthPage({ currentRoute }: HealthPageProps) {
                   </p>
                 </div>
 
-                <Button
-                  variant="primary"
-                  onClick={handleRunTests}
-                  disabled={isRunningTests}
-                  startIcon={<Play className="w-4 h-4" />}
-                >
-                  {isRunningTests
-                    ? t('health.card.tests.runningButton')
-                    : t('health.card.tests.runButton')}
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label={t('health.card.tests.stageSelectorLabel')}
+                    value={selectedStage === 'all' ? 'all' : String(selectedStage)}
+                    disabled={isRunningTests}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSelectedStage(val === 'all' ? 'all' : Number.parseInt(val, 10));
+                    }}
+                    className="min-h-[40px] rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-1.5 text-xs font-medium text-[var(--color-text)]"
+                  >
+                    <option value="all">{t('health.card.tests.allStagesOption')}</option>
+                    {STAGE_TEST_LOADERS.map((entry) => (
+                      <option key={entry.stage} value={String(entry.stage)}>
+                        {t('health.card.tests.stageOption', {
+                          stage: formatNumber(entry.stage),
+                        })}
+                      </option>
+                    ))}
+                  </select>
+
+                  <Button
+                    variant="primary"
+                    onClick={handleRunTests}
+                    disabled={isRunningTests}
+                    startIcon={<Play className="w-4 h-4" />}
+                  >
+                    {isLoadingTestChunks
+                      ? t('health.card.tests.loadingChunks')
+                      : isRunningTests
+                        ? t('health.card.tests.runningButton')
+                        : selectedStage === 'all'
+                          ? t('health.card.tests.runButton')
+                          : t('health.card.tests.runSelectedStage')}
+                  </Button>
+                </div>
               </div>
 
               {/* Test Suite Summary Line */}
               <div className="py-3 border-b border-[var(--color-border)] text-xs text-[var(--color-muted)] tabular-nums-strict">
-                {testSuite ? (
+                {isLoadingTestChunks ? (
+                  <span>{t('health.card.tests.loadingChunks')}</span>
+                ) : testSuite ? (
                   <span
                     className={
                       testSuite.failed === 0
@@ -949,7 +956,7 @@ export function HealthPage({ currentRoute }: HealthPageProps) {
 
               {/* Test Cases List */}
               <ul className="divide-y divide-[var(--color-border)] max-h-[420px] overflow-y-auto pl-1">
-                {ALL_UNIT_TESTS.map((testCase) => {
+                {loadedTests.map((testCase) => {
                   const outcome = testSuite?.results.find((item) => item.id === testCase.id);
                   const isPassed = outcome?.status === 'passed';
                   const isFailed = outcome?.status === 'failed';
@@ -1675,7 +1682,7 @@ export function HealthPage({ currentRoute }: HealthPageProps) {
               <div className="flex items-center justify-between gap-3">
                 <span className="text-[var(--color-text)]">
                   {t('health.card.release.item.unitTestsSuite', {
-                    total: formatNumber(ALL_UNIT_TESTS.length),
+                    total: formatNumber(testSuite?.total ?? STAGE_TEST_LOADERS.length),
                   })}
                 </span>
                 <span
@@ -1848,6 +1855,155 @@ export function HealthPage({ currentRoute }: HealthPageProps) {
             </div>
           </section>
         )}
+
+        {/* Stage 39: Performance & Scalability Diagnostics Card */}
+        <section className="mt-6 bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[var(--color-border)]">
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-semibold text-[var(--color-text)] flex items-center gap-2">
+                <Gauge className="w-5 h-5 text-[var(--color-primary)] shrink-0" aria-hidden="true" />
+                <span>{t('health.card.performance.title')}</span>
+              </h2>
+              <p className="mt-1 text-xs sm:text-sm text-[var(--color-muted)]">
+                {t('health.card.performance.subtitle')}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setCacheClearedFeedback(null);
+                  void refreshPerformanceMetrics();
+                }}
+                disabled={isRefreshingPerf}
+                startIcon={
+                  <RefreshCw className={`w-4 h-4 ${isRefreshingPerf ? 'animate-spin' : ''}`} />
+                }
+              >
+                {t('health.card.performance.refreshButton')}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleClearCatalogCache}
+                startIcon={<Trash2 className="w-4 h-4" />}
+              >
+                {t('health.card.performance.clearCacheButton')}
+              </Button>
+            </div>
+          </div>
+
+          {cacheClearedFeedback && (
+            <Alert
+              variant="info"
+              message={cacheClearedFeedback}
+              onDismiss={() => setCacheClearedFeedback(null)}
+            />
+          )}
+
+          <dl className="grid grid-cols-1 md:grid-cols-2 gap-x-8 divide-y divide-[var(--color-border)] text-xs sm:text-sm">
+            <div className="py-2.5 flex items-center justify-between gap-3">
+              <dt className="text-[var(--color-muted)]">
+                {t('health.card.performance.engineKindLabel')}
+              </dt>
+              <dd className="font-medium text-[var(--color-text)]">
+                {perfStats.engineKind === 'local_inverted_index'
+                  ? t('health.card.performance.engineLocal')
+                  : t('health.card.performance.engineRemote')}
+              </dd>
+            </div>
+            <div className="py-2.5 flex items-center justify-between gap-3">
+              <dt className="text-[var(--color-muted)]">
+                {t('health.card.performance.cacheStatusLabel')}
+              </dt>
+              <dd
+                className={`font-semibold ${
+                  perfStats.isCacheWarm
+                    ? 'text-[var(--color-success-text)]'
+                    : 'text-[var(--color-muted)]'
+                }`}
+              >
+                {perfStats.isCacheWarm
+                  ? t('health.card.performance.cacheWarm')
+                  : t('health.card.performance.cacheCold')}
+              </dd>
+            </div>
+            <div className="py-2.5 flex items-center justify-between gap-3">
+              <dt className="text-[var(--color-muted)]">
+                {t('health.card.performance.indexedDocsLabel')}
+              </dt>
+              <dd className="font-semibold text-[var(--color-text)] tabular-nums-strict">
+                {formatNumber(perfStats.indexStats.documentCount)}
+              </dd>
+            </div>
+            <div className="py-2.5 flex items-center justify-between gap-3">
+              <dt className="text-[var(--color-muted)]">
+                {t('health.card.performance.uniqueTokensLabel')}
+              </dt>
+              <dd className="font-semibold text-[var(--color-text)] tabular-nums-strict">
+                {formatNumber(perfStats.indexStats.tokenCount)}
+              </dd>
+            </div>
+            <div className="py-2.5 flex items-center justify-between gap-3">
+              <dt className="text-[var(--color-muted)]">
+                {t('health.card.performance.cacheHitsMissesLabel')}
+              </dt>
+              <dd className="font-medium text-[var(--color-text)] tabular-nums-strict">
+                {t('health.card.performance.cacheHitsMissesValue', {
+                  hits: formatNumber(perfStats.cacheHits),
+                  misses: formatNumber(perfStats.cacheMisses),
+                  ratio: formatNumber(
+                    perfStats.cacheHits + perfStats.cacheMisses > 0
+                      ? Math.round(
+                          (perfStats.cacheHits / (perfStats.cacheHits + perfStats.cacheMisses)) *
+                            100,
+                        )
+                      : 0,
+                  ),
+                })}
+              </dd>
+            </div>
+            <div className="py-2.5 flex items-center justify-between gap-3">
+              <dt className="text-[var(--color-muted)]">
+                {t('health.card.performance.rawViewsLabel')}
+              </dt>
+              <dd className="font-semibold text-[var(--color-text)] tabular-nums-strict">
+                {analyticsStorageStats
+                  ? formatNumber(analyticsStorageStats.rawViewEventsCount)
+                  : '—'}
+              </dd>
+            </div>
+            <div className="py-2.5 flex items-center justify-between gap-3">
+              <dt className="text-[var(--color-muted)]">
+                {t('health.card.performance.rawDownloadsLabel')}
+              </dt>
+              <dd className="font-semibold text-[var(--color-text)] tabular-nums-strict">
+                {analyticsStorageStats
+                  ? formatNumber(analyticsStorageStats.rawDownloadEventsCount)
+                  : '—'}
+              </dd>
+            </div>
+            <div className="py-2.5 flex items-center justify-between gap-3">
+              <dt className="text-[var(--color-muted)]">
+                {t('health.card.performance.dailyStatsLabel')}
+              </dt>
+              <dd className="font-semibold text-[var(--color-text)] tabular-nums-strict">
+                {analyticsStorageStats ? formatNumber(analyticsStorageStats.dailyStatsCount) : '—'}
+              </dd>
+            </div>
+            <div className="py-2.5 flex items-center justify-between gap-3 md:col-span-2">
+              <dt className="text-[var(--color-muted)]">
+                {t('health.card.performance.prunedBeforeLabel')}
+              </dt>
+              <dd dir="ltr" className="font-mono text-xs text-[var(--color-text)] tabular-nums-strict">
+                {analyticsStorageStats?.prunedBeforeDateKey ??
+                  t('health.card.performance.prunedBeforeNone')}
+              </dd>
+            </div>
+          </dl>
+        </section>
       </div>
     </MainLayout>
   );

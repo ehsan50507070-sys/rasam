@@ -18,8 +18,10 @@ import {
   normalizeSupportedLanguage,
 } from '../../core/services/localizationService';
 import {
+  getActiveLanguage,
   getTranslationCoverage,
   setActiveLanguage,
+  subscribeActiveLanguage,
 } from '../resources/i18n';
 import { appContainer } from '../services/appContainer';
 
@@ -29,6 +31,7 @@ export interface LocaleContextValue {
   setLanguage: (lang: SupportedLanguage) => void;
   toggleLanguage: () => void;
   coverageReport: TranslationCoverageReport;
+  dictionaryVersion: number;
 }
 
 const LocaleContext = createContext<LocaleContextValue | null>(null);
@@ -50,11 +53,20 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
     applyDocumentLocaleAttributes(initial);
     return initial;
   });
+  const [dictionaryVersion, setDictionaryVersion] = useState<number>(0);
 
   useEffect(() => {
     setActiveLanguage(language);
     applyDocumentLocaleAttributes(language);
   }, [language]);
+
+  useEffect(() => {
+    return subscribeActiveLanguage(() => {
+      const current = getActiveLanguage();
+      setLanguageState((prev) => (prev === current ? prev : current));
+      setDictionaryVersion((v) => v + 1);
+    });
+  }, []);
 
   const setLanguage = useCallback((next: SupportedLanguage) => {
     const normalized = normalizeSupportedLanguage(next);
@@ -69,7 +81,12 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   }, [language, setLanguage]);
 
   const localeConfig = useMemo(() => getLocaleConfig(language), [language]);
-  const coverageReport = useMemo(() => getTranslationCoverage(), []);
+  const coverageReport = useMemo(
+    () => getTranslationCoverage(),
+    // Recompute whenever lazy Persian namespaces finish loading
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dictionaryVersion],
+  );
 
   const value = useMemo<LocaleContextValue>(
     () => ({
@@ -78,8 +95,9 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
       setLanguage,
       toggleLanguage,
       coverageReport,
+      dictionaryVersion,
     }),
-    [language, localeConfig, setLanguage, toggleLanguage, coverageReport],
+    [language, localeConfig, setLanguage, toggleLanguage, coverageReport, dictionaryVersion],
   );
 
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;

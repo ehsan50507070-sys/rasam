@@ -24,6 +24,7 @@ import { HomePageService } from '../../core/services/homePageService';
 import { InitialSuperAdminService } from '../../core/services/initialSuperAdminService';
 import { InteractionService } from '../../core/services/interactionService';
 import { LayoutManagementService } from '../../core/services/layoutManagementService';
+import { LinkHealthService } from '../../core/services/linkHealthService';
 import { OfflineReadingService } from '../../core/services/offlineReadingService';
 import { OtpService } from '../../core/services/otpService';
 import { PermissionPolicyService } from '../../core/services/permissionPolicyService';
@@ -41,6 +42,7 @@ import { StorageMigrationService } from '../../core/services/storageMigrationSer
 import { StoryService } from '../../core/services/storyService';
 import { StudioExclusiveGameService } from '../../core/services/studioExclusiveGameService';
 import { StudyToolsService } from '../../core/services/studyToolsService';
+import { SurvivalExportService } from '../../core/services/survivalExportService';
 import { TaxonomyService } from '../../core/services/taxonomyService';
 import { UserManagementService } from '../../core/services/userManagementService';
 import { ViewTrackerService } from '../../core/services/viewTrackerService';
@@ -67,7 +69,9 @@ import { IndexedDbFilmRepository } from '../../infrastructure/data/IndexedDbFilm
 import { IndexedDbGameRepository } from '../../infrastructure/data/IndexedDbGameRepository';
 import { IndexedDbInteractionRepository } from '../../infrastructure/data/IndexedDbInteractionRepository';
 import { IndexedDbLayoutRepository } from '../../infrastructure/data/IndexedDbLayoutRepository';
+import { IndexedDbLinkHealthRepository } from '../../infrastructure/data/IndexedDbLinkHealthRepository';
 import { IndexedDbStudyRepository } from '../../infrastructure/data/IndexedDbStudyRepository';
+import { IndexedDbSurvivalExportRepository } from '../../infrastructure/data/IndexedDbSurvivalExportRepository';
 import { IndexedDbTaxonomyRepository } from '../../infrastructure/data/IndexedDbTaxonomyRepository';
 import { IndexedDbUserTopicAffinityRepository } from '../../infrastructure/data/IndexedDbUserTopicAffinityRepository';
 import { IndexedDbViewEventRepository } from '../../infrastructure/data/IndexedDbViewEventRepository';
@@ -77,9 +81,11 @@ import { DatabaseSeeder } from '../../infrastructure/data/seed';
 import { ensureStage18LayoutSeededAsync } from '../../infrastructure/data/stage18LayoutSeed';
 import { BackupScheduler } from '../../infrastructure/jobs/BackupScheduler';
 import { DailyStatsAggregationJob } from '../../infrastructure/jobs/DailyStatsAggregationJob';
+import { SurvivalExportScheduler } from '../../infrastructure/jobs/SurvivalExportScheduler';
 import { AppLogger } from '../../infrastructure/logging/AppLogger';
 import { DevEmailSender } from '../../infrastructure/messaging/DevEmailSender';
 import { DevSmsSender } from '../../infrastructure/messaging/DevSmsSender';
+import { BrowserLinkProbe } from '../../infrastructure/network/BrowserLinkProbe';
 import { BrowserPasswordHasher } from '../../infrastructure/security/BrowserPasswordHasher';
 import { HmacDownloadTokenProtector } from '../../infrastructure/security/HmacDownloadTokenProtector';
 import { BrowserAffinityCookieStorage } from '../../infrastructure/storage/BrowserAffinityCookieStorage';
@@ -92,6 +98,8 @@ import { LocalIndexedDbFileStorage } from '../../infrastructure/storage/LocalInd
 import { RoutingFileStorage } from '../../infrastructure/storage/RoutingFileStorage';
 import { S3FileStorage } from '../../infrastructure/storage/S3FileStorage';
 import { Html5GamePackageService } from '../../infrastructure/storage/html5GamePackageService';
+import type { ISurvivalHostMirror } from '../../core/abstractions/survivalExportRepository';
+import { isS3ConfigComplete } from '../../core/domain/storage';
 import { t } from '../resources/i18n';
 
 export interface AppContainer {
@@ -119,12 +127,14 @@ export interface AppContainer {
   collectionRepository: IndexedDbCollectionRepository;
   contentTranslationRepository: IndexedDbContentTranslationRepository;
   contentRevisionRepository: IndexedDbContentRevisionRepository;
+  linkHealthRepository: IndexedDbLinkHealthRepository;
   studyRepository: IndexedDbStudyRepository;
   gamePackageStorage: Html5GamePackageService;
   studioExclusiveGameCatalog: StudioExclusiveGameCatalog;
   accountCleanupRepository: IndexedDbAccountCleanupRepository;
   backupRepository: IndexedDbBackupRepository;
   backupSnapshotProvider: IndexedDbBackupSnapshotProvider;
+  survivalExportRepository: IndexedDbSurvivalExportRepository;
   downloadTokenProtector: HmacDownloadTokenProtector;
   s3StorageConfigStore: IndexedDbS3StorageConfigStore;
   localFileStorage: LocalIndexedDbFileStorage;
@@ -166,6 +176,7 @@ export interface AppContainer {
   collectionService: CollectionService;
   contentTranslationService: ContentTranslationService;
   contentRevisionService: ContentRevisionService;
+  linkHealthService: LinkHealthService;
   studyToolsService: StudyToolsService;
   offlineReadingService: OfflineReadingService;
   homePageService: HomePageService;
@@ -177,6 +188,8 @@ export interface AppContainer {
   dailyStatsAggregationJob: DailyStatsAggregationJob;
   backupService: BackupService;
   backupScheduler: BackupScheduler;
+  survivalExportService: SurvivalExportService;
+  survivalExportScheduler: SurvivalExportScheduler;
   profileService: ProfileService;
   searchSuggestionService: SearchSuggestionService;
   sitemapService: SitemapService;
@@ -216,12 +229,15 @@ const gameRepository = new IndexedDbGameRepository(dataStore);
 const collectionRepository = new IndexedDbCollectionRepository(dataStore);
 const contentTranslationRepository = new IndexedDbContentTranslationRepository(dataStore);
 const contentRevisionRepository = new IndexedDbContentRevisionRepository(dataStore);
+const linkHealthRepository = new IndexedDbLinkHealthRepository(dataStore);
+const browserLinkProbe = new BrowserLinkProbe();
 const studyRepository = new IndexedDbStudyRepository(dataStore);
 const gamePackageStorage = new Html5GamePackageService(dataStore);
 const studioExclusiveGameCatalog = new StudioExclusiveGameCatalog();
 const accountCleanupRepository = new IndexedDbAccountCleanupRepository(dataStore);
 const backupRepository = new IndexedDbBackupRepository(dataStore, clock);
 const backupSnapshotProvider = new IndexedDbBackupSnapshotProvider(dataStore);
+const survivalExportRepository = new IndexedDbSurvivalExportRepository(dataStore);
 const downloadTokenProtector = new HmacDownloadTokenProtector();
 const s3StorageConfigStore = new IndexedDbS3StorageConfigStore(dataStore);
 const localFileStorage = new LocalIndexedDbFileStorage(dataStore, clock);
@@ -343,11 +359,20 @@ const contentManagementService = new ContentManagementService(
   logger,
   contentRevisionService,
 );
+const linkHealthService = new LinkHealthService(
+  contentRepository,
+  linkHealthRepository,
+  browserLinkProbe,
+  permissionPolicyService,
+  clock,
+  logger,
+);
 const contentCatalogService = new ContentCatalogService(
   contentRepository,
   taxonomyRepository,
   adminRepository,
   searchNormalizer,
+  { clock },
 );
 const contentDetailService = new ContentDetailService(
   contentRepository,
@@ -510,6 +535,8 @@ const dailyStatAggregationService = new DailyStatAggregationService(
   dataStore,
   clock,
   logger,
+  undefined,
+  permissionPolicyService,
 );
 const advancedAnalyticsService = new AdvancedAnalyticsService({
   dailyStatRepository,
@@ -536,6 +563,57 @@ const backupService = new BackupService({
 const backupScheduler = new BackupScheduler({
   backupService,
   backupLogRepository: backupRepository,
+  clock,
+  logger,
+});
+const survivalHostMirror: ISurvivalHostMirror = {
+  async isMirrorActiveAsync(): Promise<boolean> {
+    const config = await s3StorageConfigStore.getConfigAsync();
+    return config.provider === 's3' && isS3ConfigComplete(config);
+  },
+  async saveMirroredBytesAsync(input): Promise<boolean> {
+    const config = await s3StorageConfigStore.getConfigAsync();
+    if (config.provider !== 's3' || !isS3ConfigComplete(config)) {
+      return false;
+    }
+    const ext = input.fileName.split('.').pop()?.toLowerCase() ?? 'xls';
+    await s3FileStorage.saveExistingKeyAsync(
+      {
+        storageKey: input.storageKey,
+        originalFileName: input.fileName,
+        extension: ext,
+        mimeType: input.mimeType,
+        sizeBytes: input.bytes.byteLength,
+        visibility: 'private',
+        category: 'document',
+        uploadedById: null,
+        createdAt: clock.nowUtcIso(),
+      },
+      input.bytes,
+      config.bucketName,
+      null,
+    );
+    return true;
+  },
+  async deleteMirroredKeyAsync(storageKey: string): Promise<void> {
+    await s3FileStorage.deleteAsync(storageKey);
+  },
+};
+const survivalExportService = new SurvivalExportService({
+  dataStore,
+  repository: survivalExportRepository,
+  permissionPolicyService,
+  clock,
+  logger,
+  hostMirror: survivalHostMirror,
+  appName: t('app.brand'),
+  stageNumber: envConfig.stageNumber,
+  databaseVersion: envConfig.databaseVersion,
+});
+const survivalExportScheduler = new SurvivalExportScheduler({
+  survivalExportService,
+  repository: survivalExportRepository,
+  dataStore,
   clock,
   logger,
 });
@@ -827,12 +905,14 @@ export const appContainer: AppContainer = {
   collectionRepository,
   contentTranslationRepository,
   contentRevisionRepository,
+  linkHealthRepository,
   studyRepository,
   gamePackageStorage,
   studioExclusiveGameCatalog,
   accountCleanupRepository,
   backupRepository,
   backupSnapshotProvider,
+  survivalExportRepository,
   downloadTokenProtector,
   s3StorageConfigStore,
   localFileStorage,
@@ -874,6 +954,7 @@ export const appContainer: AppContainer = {
   collectionService,
   contentTranslationService,
   contentRevisionService,
+  linkHealthService,
   studyToolsService,
   offlineReadingService,
   homePageService,
@@ -885,6 +966,8 @@ export const appContainer: AppContainer = {
   dailyStatsAggregationJob,
   backupService,
   backupScheduler,
+  survivalExportService,
+  survivalExportScheduler,
   profileService,
   searchSuggestionService,
   sitemapService,

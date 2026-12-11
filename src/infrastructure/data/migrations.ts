@@ -50,6 +50,9 @@ export const STORE_NAMES = {
   STUDY_NOTES: 'studyNotes',
   OFFLINE_PACKS: 'offlinePacks',
   CONTENT_REVISIONS: 'contentRevisions',
+  LINK_CHECK_REPORTS: 'linkCheckReports',
+  SURVIVAL_EXPORTS: 'survivalExports',
+  SURVIVAL_EXPORT_BLOBS: 'survivalExportBlobs',
 } as const;
 
 export const STAGE3_OBJECT_STORES: readonly string[] = [
@@ -169,6 +172,15 @@ export const STAGE35_OBJECT_STORES: readonly string[] = [
 
 export const STAGE36_OBJECT_STORES = [
   STORE_NAMES.CONTENT_REVISIONS,
+] as const;
+
+export const STAGE37_OBJECT_STORES = [
+  STORE_NAMES.LINK_CHECK_REPORTS,
+] as const;
+
+export const STAGE40_OBJECT_STORES = [
+  STORE_NAMES.SURVIVAL_EXPORTS,
+  STORE_NAMES.SURVIVAL_EXPORT_BLOBS,
 ] as const;
 
 interface IndexSpec {
@@ -729,6 +741,38 @@ const STAGE36_STORE_SPECS: readonly StoreSpec[] = [
   },
 ];
 
+const STAGE37_STORE_SPECS: readonly StoreSpec[] = [
+  {
+    name: STORE_NAMES.LINK_CHECK_REPORTS,
+    keyPath: 'id',
+    autoIncrement: true,
+    indexes: [
+      { name: 'by_contentId', keyPath: 'contentId' },
+      { name: 'by_status', keyPath: 'status' },
+      { name: 'by_origin', keyPath: 'origin' },
+      { name: 'by_checkedAt', keyPath: 'checkedAt' },
+    ],
+  },
+];
+
+const STAGE40_STORE_SPECS: readonly StoreSpec[] = [
+  {
+    name: STORE_NAMES.SURVIVAL_EXPORTS,
+    keyPath: 'id',
+    autoIncrement: true,
+    indexes: [
+      { name: 'by_createdAt', keyPath: 'createdAt' },
+      { name: 'by_expiresAt', keyPath: 'expiresAt' },
+      { name: 'by_trigger', keyPath: 'trigger' },
+      { name: 'by_format', keyPath: 'format' },
+    ],
+  },
+  {
+    name: STORE_NAMES.SURVIVAL_EXPORT_BLOBS,
+    keyPath: 'exportId',
+  },
+];
+
 export const DATABASE_MIGRATIONS: readonly MigrationStep[] = [
   {
     version: 1,
@@ -1036,6 +1080,22 @@ export const DATABASE_MIGRATIONS: readonly MigrationStep[] = [
     version: 25,
     up: (db, transaction) => {
       for (const spec of STAGE36_STORE_SPECS) {
+        ensureStore(db, transaction, spec);
+      }
+    },
+  },
+  {
+    version: 26,
+    up: (db, transaction) => {
+      for (const spec of STAGE37_STORE_SPECS) {
+        ensureStore(db, transaction, spec);
+      }
+    },
+  },
+  {
+    version: 27,
+    up: (db, transaction) => {
+      for (const spec of STAGE40_STORE_SPECS) {
         ensureStore(db, transaction, spec);
       }
     },

@@ -1,27 +1,12 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { envConfig } from './infrastructure/config/envConfig';
 import { AuthProvider } from './web/auth/AuthContext';
 import { AgeGateModal } from './web/components/AgeGateModal';
 import { ErrorBoundary } from './web/components/ErrorBoundary';
+import { RouteLoadingFallback } from './web/components/RouteLoadingFallback';
 import { AgeProvider } from './web/context/AgeContext';
 import { LocaleProvider, useLocale } from './web/context/LocaleContext';
-import { BooksPortalPage } from './web/pages/BooksPortalPage';
-import { ComponentsLabPage } from './web/pages/ComponentsLabPage';
-import { ContentBankPage } from './web/pages/ContentBankPage';
-import { ContentRequestsPage } from './web/pages/ContentRequestsPage';
-import { FilmsPortalPage } from './web/pages/FilmsPortalPage';
-import { GamesPortalPage } from './web/pages/GamesPortalPage';
-import { HealthPage } from './web/pages/HealthPage';
 import { HomePage } from './web/pages/HomePage';
-import { InitialAdminSetupPage } from './web/pages/InitialAdminSetupPage';
-import { SearchResultsPage } from './web/pages/SearchResultsPage';
-import { ChangePasswordPage } from './web/pages/account/ChangePasswordPage';
-import { ConfirmEmailPage } from './web/pages/account/ConfirmEmailPage';
-import { ForgotPasswordPage } from './web/pages/account/ForgotPasswordPage';
-import { LoginPage } from './web/pages/account/LoginPage';
-import { ProfilePage } from './web/pages/account/ProfilePage';
-import { RegisterPage } from './web/pages/account/RegisterPage';
-import { ResetPasswordPage } from './web/pages/account/ResetPasswordPage';
 import { HashRouter, type HashRouteConfig } from './web/router/HashRouter';
 import { appContainer } from './web/services/appContainer';
 import { ThemeManager } from './web/theme/ThemeManager';
@@ -31,9 +16,65 @@ ThemeManager.initialize();
 appContainer.recordStartupLogOnce();
 void appContainer.ensureInitializedAtStartup();
 
+// Eagerly loaded: HomePage (instant first paint)
+// Lazily loaded: all secondary public, account, health, setup, and dev pages
+const LazyContentBankPage = lazy(() =>
+  import('./web/pages/ContentBankPage').then((m) => ({ default: m.ContentBankPage })),
+);
 const LazyCollectionsPortalPage = lazy(
   () => import('./web/pages/CollectionsPortalPage'),
 );
+const LazyFilmsPortalPage = lazy(() =>
+  import('./web/pages/FilmsPortalPage').then((m) => ({ default: m.FilmsPortalPage })),
+);
+const LazyBooksPortalPage = lazy(() =>
+  import('./web/pages/BooksPortalPage').then((m) => ({ default: m.BooksPortalPage })),
+);
+const LazyGamesPortalPage = lazy(() =>
+  import('./web/pages/GamesPortalPage').then((m) => ({ default: m.GamesPortalPage })),
+);
+const LazySearchResultsPage = lazy(() =>
+  import('./web/pages/SearchResultsPage').then((m) => ({ default: m.SearchResultsPage })),
+);
+const LazyContentRequestsPage = lazy(() =>
+  import('./web/pages/ContentRequestsPage').then((m) => ({ default: m.ContentRequestsPage })),
+);
+const LazyHealthPage = lazy(() =>
+  import('./web/pages/HealthPage').then((m) => ({ default: m.HealthPage })),
+);
+const LazyComponentsLabPage = lazy(() =>
+  import('./web/pages/ComponentsLabPage').then((m) => ({ default: m.ComponentsLabPage })),
+);
+const LazyInitialAdminSetupPage = lazy(() =>
+  import('./web/pages/InitialAdminSetupPage').then((m) => ({ default: m.InitialAdminSetupPage })),
+);
+const LazyRegisterPage = lazy(() =>
+  import('./web/pages/account/RegisterPage').then((m) => ({ default: m.RegisterPage })),
+);
+const LazyConfirmEmailPage = lazy(() =>
+  import('./web/pages/account/ConfirmEmailPage').then((m) => ({ default: m.ConfirmEmailPage })),
+);
+const LazyLoginPage = lazy(() =>
+  import('./web/pages/account/LoginPage').then((m) => ({ default: m.LoginPage })),
+);
+const LazyProfilePage = lazy(() =>
+  import('./web/pages/account/ProfilePage').then((m) => ({ default: m.ProfilePage })),
+);
+const LazyForgotPasswordPage = lazy(() =>
+  import('./web/pages/account/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })),
+);
+const LazyResetPasswordPage = lazy(() =>
+  import('./web/pages/account/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })),
+);
+const LazyChangePasswordPage = lazy(() =>
+  import('./web/pages/account/ChangePasswordPage').then((m) => ({
+    default: m.ChangePasswordPage,
+  })),
+);
+
+function withRouteSuspense(node: ReactNode): ReactNode {
+  return <Suspense fallback={<RouteLoadingFallback />}>{node}</Suspense>;
+}
 
 const routes: HashRouteConfig[] = [
   {
@@ -42,79 +83,90 @@ const routes: HashRouteConfig[] = [
   },
   {
     path: '/content',
-    render: (currentRoute) => <ContentBankPage currentRoute={currentRoute} />,
+    render: (currentRoute) =>
+      withRouteSuspense(<LazyContentBankPage currentRoute={currentRoute} />),
   },
   {
     path: '/collections',
-    render: (currentRoute) => (
-      <Suspense fallback={<div className="min-h-[40vh]" />}>
-        <LazyCollectionsPortalPage currentRoute={currentRoute} />
-      </Suspense>
-    ),
+    render: (currentRoute) =>
+      withRouteSuspense(<LazyCollectionsPortalPage currentRoute={currentRoute} />),
   },
   {
     path: '/films',
-    render: (currentRoute) => <FilmsPortalPage currentRoute={currentRoute} />,
+    render: (currentRoute) =>
+      withRouteSuspense(<LazyFilmsPortalPage currentRoute={currentRoute} />),
   },
   {
     path: '/books',
-    render: (currentRoute) => <BooksPortalPage currentRoute={currentRoute} />,
+    render: (currentRoute) =>
+      withRouteSuspense(<LazyBooksPortalPage currentRoute={currentRoute} />),
   },
   {
     path: '/games',
-    render: (currentRoute) => <GamesPortalPage currentRoute={currentRoute} />,
+    render: (currentRoute) =>
+      withRouteSuspense(<LazyGamesPortalPage currentRoute={currentRoute} />),
   },
   {
     path: '/search',
-    render: (currentRoute) => <SearchResultsPage currentRoute={currentRoute} />,
+    render: (currentRoute) =>
+      withRouteSuspense(<LazySearchResultsPage currentRoute={currentRoute} />),
   },
   {
     path: '/requests',
-    render: (currentRoute) => <ContentRequestsPage currentRoute={currentRoute} />,
+    render: (currentRoute) =>
+      withRouteSuspense(<LazyContentRequestsPage currentRoute={currentRoute} />),
   },
   {
     path: '/health',
-    render: (currentRoute) => <HealthPage currentRoute={currentRoute} />,
+    render: (currentRoute) =>
+      withRouteSuspense(<LazyHealthPage currentRoute={currentRoute} />),
   },
   {
     path: '/account/register',
-    render: (currentRoute) => <RegisterPage currentRoute={currentRoute} />,
+    render: (currentRoute) =>
+      withRouteSuspense(<LazyRegisterPage currentRoute={currentRoute} />),
   },
   {
     path: '/account/confirm-email',
-    render: (currentRoute) => <ConfirmEmailPage currentRoute={currentRoute} />,
+    render: (currentRoute) =>
+      withRouteSuspense(<LazyConfirmEmailPage currentRoute={currentRoute} />),
   },
   {
     path: '/account/login',
-    render: (currentRoute) => <LoginPage currentRoute={currentRoute} />,
+    render: (currentRoute) =>
+      withRouteSuspense(<LazyLoginPage currentRoute={currentRoute} />),
   },
   {
     path: '/account/profile',
-    render: (currentRoute) => <ProfilePage currentRoute={currentRoute} />,
+    render: (currentRoute) =>
+      withRouteSuspense(<LazyProfilePage currentRoute={currentRoute} />),
   },
   {
     path: '/account/forgot-password',
-    render: (currentRoute) => <ForgotPasswordPage currentRoute={currentRoute} />,
+    render: (currentRoute) =>
+      withRouteSuspense(<LazyForgotPasswordPage currentRoute={currentRoute} />),
   },
   {
     path: '/account/reset-password',
-    render: (currentRoute) => <ResetPasswordPage currentRoute={currentRoute} />,
+    render: (currentRoute) =>
+      withRouteSuspense(<LazyResetPasswordPage currentRoute={currentRoute} />),
   },
   {
     path: '/account/change-password',
-    render: (currentRoute) => <ChangePasswordPage currentRoute={currentRoute} />,
+    render: (currentRoute) =>
+      withRouteSuspense(<LazyChangePasswordPage currentRoute={currentRoute} />),
   },
   {
     path: '/setup/initial-admin',
-    render: (currentRoute) => <InitialAdminSetupPage currentRoute={currentRoute} />,
+    render: (currentRoute) =>
+      withRouteSuspense(<LazyInitialAdminSetupPage currentRoute={currentRoute} />),
   },
   ...(envConfig.isDevPreview
     ? [
         {
           path: '/dev/components',
-          render: (currentRoute: string) => (
-            <ComponentsLabPage currentRoute={currentRoute} />
-          ),
+          render: (currentRoute: string) =>
+            withRouteSuspense(<LazyComponentsLabPage currentRoute={currentRoute} />),
         },
       ]
     : []),
@@ -137,12 +189,14 @@ export default function App() {
       if (active) {
         appContainer.backupScheduler.start();
         appContainer.dailyStatsAggregationJob.start();
+        appContainer.survivalExportScheduler.start();
       }
     });
     return () => {
       active = false;
       appContainer.backupScheduler.stop();
       appContainer.dailyStatsAggregationJob.stop();
+      appContainer.survivalExportScheduler.stop();
     };
   }, []);
 

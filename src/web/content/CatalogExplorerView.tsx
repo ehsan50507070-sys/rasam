@@ -50,6 +50,8 @@ const EMPTY_RESULT: PublicCatalogResult = {
   page: 1,
   pageSize: DEFAULT_CATALOG_PAGE_SIZE,
   totalPages: 1,
+  nextCursor: null,
+  hasMore: false,
   facetsCounts: {
     topics: {},
     tags: {},

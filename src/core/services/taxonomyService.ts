@@ -9,6 +9,7 @@ import type {
   Tag,
   Topic,
 } from '../domain/taxonomy';
+import { notifyCatalogDataMutated } from './catalogCacheInvalidation';
 import { FileUploadService } from './fileUploadService';
 import { normalizeDigits } from './identifierService';
 import { PermissionPolicyService } from './permissionPolicyService';
@@ -317,6 +318,7 @@ export class TaxonomyService {
       isActive: Boolean(input.isActive),
     });
 
+    notifyCatalogDataMutated(this.repository);
     this.logger.info('ADMIN_TOPIC_CREATED', {
       actorId: actor?.id,
       topicId: created.id,
@@ -436,6 +438,7 @@ export class TaxonomyService {
     };
 
     await this.repository.updateTopic(updated);
+    notifyCatalogDataMutated(this.repository);
     this.logger.info('ADMIN_TOPIC_UPDATED', {
       actorId: actor?.id,
       topicId: updated.id,
@@ -475,6 +478,7 @@ export class TaxonomyService {
     };
     await this.repository.updateTopic(updated);
 
+    notifyCatalogDataMutated(this.repository);
     this.logger.info('ADMIN_TOPIC_STATUS_CHANGED', {
       actorId: actor?.id,
       topicId,
@@ -542,6 +546,7 @@ export class TaxonomyService {
     }
 
     await this.repository.deleteTopic(topicId);
+    notifyCatalogDataMutated(this.repository);
     this.logger.info('ADMIN_TOPIC_DELETED', {
       actorId: actor?.id,
       topicId,
@@ -596,6 +601,7 @@ export class TaxonomyService {
       slug: uniqueSlug,
     });
 
+    notifyCatalogDataMutated(this.repository);
     this.logger.info('ADMIN_TAG_CREATED', {
       actorId: actor?.id,
       tagId: created.id,
@@ -649,6 +655,7 @@ export class TaxonomyService {
     };
     await this.repository.updateTag(updated);
 
+    notifyCatalogDataMutated(this.repository);
     this.logger.info('ADMIN_TAG_UPDATED', {
       actorId: actor?.id,
       tagId: updated.id,
@@ -690,6 +697,7 @@ export class TaxonomyService {
     }
 
     await this.repository.deleteTag(tagId);
+    notifyCatalogDataMutated(this.repository);
     this.logger.info('ADMIN_TAG_DELETED', {
       actorId: actor?.id,
       tagId,
@@ -783,6 +791,7 @@ export class TaxonomyService {
       photoKey,
     });
 
+    notifyCatalogDataMutated(this.repository);
     this.logger.info('ADMIN_PERSON_CREATED', {
       actorId: actor?.id,
       personId: created.id,
@@ -891,6 +900,7 @@ export class TaxonomyService {
       });
     }
 
+    notifyCatalogDataMutated(this.repository);
     this.logger.info('ADMIN_PERSON_UPDATED', {
       actorId: actor?.id,
       personId: updated.id,
@@ -940,6 +950,7 @@ export class TaxonomyService {
       });
     }
 
+    notifyCatalogDataMutated(this.repository);
     this.logger.info('ADMIN_PERSON_DELETED', {
       actorId: actor?.id,
       personId,
@@ -999,6 +1010,7 @@ export class TaxonomyService {
       sortOrder: parsedSortOrder,
     });
 
+    notifyCatalogDataMutated(this.repository);
     this.logger.info('ADMIN_IMPACT_LEVEL_CREATED', {
       actorId: actor?.id,
       impactLevelId: created.id,
@@ -1056,6 +1068,7 @@ export class TaxonomyService {
     };
     await this.repository.updateImpactLevel(updated);
 
+    notifyCatalogDataMutated(this.repository);
     this.logger.info('ADMIN_IMPACT_LEVEL_UPDATED', {
       actorId: actor?.id,
       impactLevelId: updated.id,
@@ -1096,6 +1109,7 @@ export class TaxonomyService {
     }
 
     await this.repository.deleteImpactLevel(impactLevelId);
+    notifyCatalogDataMutated(this.repository);
     this.logger.info('ADMIN_IMPACT_LEVEL_DELETED', {
       actorId: actor?.id,
       impactLevelId,
@@ -1226,6 +1240,7 @@ export class TaxonomyService {
     };
 
     await this.repository.updateAgeGroup(updated);
+    notifyCatalogDataMutated(this.repository);
     this.logger.info('ADMIN_AGE_GROUP_UPDATED', {
       actorId: actor?.id,
       ageGroupId: updated.id,
