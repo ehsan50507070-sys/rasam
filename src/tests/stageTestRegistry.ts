@@ -47,6 +47,7 @@ export const STAGE_TEST_LOADERS: readonly StageTestLoaderEntry[] = [
   { stage: 38, load: () => import('./stage38.tests').then((m) => m.stage38Tests) },
   { stage: 39, load: () => import('./stage39.tests').then((m) => m.stage39Tests) },
   { stage: 40, load: () => import('./stage40.tests').then((m) => m.stage40Tests) },
+  { stage: 41, load: () => import('./stage41.tests').then((m) => m.stage41Tests) },
 ];
 
 async function ensureAllTestI18nNamespacesAsync(): Promise<void> {

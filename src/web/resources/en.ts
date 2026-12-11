@@ -742,7 +742,7 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
   'common.loadingRoute': 'Loading page...',
   'health.card.tests.loadingChunks': 'Loading test suite modules...',
   'health.card.tests.stageSelectorLabel': 'Select test stage',
-  'health.card.tests.allStagesOption': 'All stages (1–39)',
+  'health.card.tests.allStagesOption': 'All stages (1–41)',
   'health.card.tests.stageOption': 'Stage {stage}',
   'health.card.tests.runSelectedStage': 'Run selected stage',
   'tests.stage38.configAndTestRegistry.name':
@@ -903,6 +903,18 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
     'Survival export RBAC enforcement with backup.manage (404/403/200)',
   'tests.stage40.rbacBackupManage.desc':
     'Verifies Guest/Member get 404, unauthorized Staff get 403 + WARN log, and authorized Staff/SuperAdmin get 200.',
+  'tests.stage41.configAndGuardrails.name':
+    'Stage 41 config, unchanged DB v27, locked flags/permissions & Stage 1–41 test registry',
+  'tests.stage41.configAndGuardrails.desc':
+    'Verifies stageNumber/totalStages >= 41, databaseVersion === 27, FEATURE_FLAG_KEYS length 7, ALL_PERMISSION_KEYS length 10, and all 41 stages registered in stageTestRegistry.',
+  'tests.stage41.refactoredModulesIntegrity.name':
+    'Dynamic import & export integrity of all 4 refactored pages and 19 lazy tab modules',
+  'tests.stage41.refactoredModulesIntegrity.desc':
+    'Dynamically imports AdminContentFormPage, AdminLayoutPage, AdminPortalsPage, ProfilePage, useAdminContentForm, ContentFormModals, and all 19 lazy tab modules with zero circular dependency errors.',
+  'tests.stage41.tabContractsAndHelpers.name':
+    'Tab key contracts, Profile route tab extraction, validation-to-tab mapping & helper purity',
+  'tests.stage41.tabContractsAndHelpers.desc':
+    'Verifies all tab key tuples across the 4 pages, extractProfileTabFromRoute across all 7 profile routes, mapValidationFieldToTab, layout topic tree helpers, and portal status/film helpers.',
 };
 
 
