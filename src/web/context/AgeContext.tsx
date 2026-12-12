@@ -7,7 +7,11 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { AgeGroup } from '../../core/domain/taxonomy';
+import {
+  getCanonicalDisplayAgeGroups,
+  resolveCanonicalAgeGroup,
+  type AgeGroup,
+} from '../../core/domain/taxonomy';
 import {
   resolveEffectiveAgeGroup,
   selectAgeGroupAsync,
@@ -57,17 +61,22 @@ function getNormalizedPath(rawHash: string): string {
 
 export function AgeProvider({ children }: { children: ReactNode }) {
   const { currentUser, isAuthReady, refreshAuthState } = useAuth();
-  const [activeAgeGroups, setActiveAgeGroups] = useState<AgeGroup[]>([]);
+  const [rawActiveAgeGroups, setRawActiveAgeGroups] = useState<AgeGroup[]>([]);
   const [isAgeReady, setIsAgeReady] = useState<boolean>(false);
   const [isManualSelectorOpen, setIsManualSelectorOpen] = useState<boolean>(false);
   const [preferenceVersion, setPreferenceVersion] = useState<number>(0);
   const [lastSwitchNotice, setLastSwitchNotice] = useState<string | null>(null);
   const [currentHashRaw, setCurrentHashRaw] = useState<string>(() => getCurrentHashRaw());
 
+  const activeAgeGroups = useMemo(
+    () => getCanonicalDisplayAgeGroups(rawActiveAgeGroups),
+    [rawActiveAgeGroups],
+  );
+
   const refreshAgeGroups = useCallback(async () => {
     await appContainer.ensureInitializedAtStartup();
     const groups = await appContainer.authRepository.getActiveAgeGroups();
-    setActiveAgeGroups(groups);
+    setRawActiveAgeGroups(groups);
     setIsAgeReady(true);
   }, []);
 
@@ -90,8 +99,13 @@ export function AgeProvider({ children }: { children: ReactNode }) {
     if (!isAgeReady) {
       return null;
     }
-    return resolveEffectiveAgeGroup(currentUser, activeAgeGroups, appContainer.agePreferenceStorage);
-  }, [currentUser, activeAgeGroups, isAgeReady, preferenceVersion]);
+    const rawResolved = resolveEffectiveAgeGroup(
+      currentUser,
+      rawActiveAgeGroups,
+      appContainer.agePreferenceStorage,
+    );
+    return resolveCanonicalAgeGroup(rawResolved, rawActiveAgeGroups);
+  }, [currentUser, rawActiveAgeGroups, isAgeReady, preferenceVersion]);
 
   const ageSource: AgeSource = useMemo(() => {
     if (!effectiveAgeGroup) {
@@ -152,8 +166,8 @@ export function AgeProvider({ children }: { children: ReactNode }) {
   const selectAgeGroup = useCallback(
     async (ageGroupId: number): Promise<SelectAgeGroupResult> => {
       const latestGroups =
-        activeAgeGroups.length > 0
-          ? activeAgeGroups
+        rawActiveAgeGroups.length > 0
+          ? rawActiveAgeGroups
           : await appContainer.authRepository.getActiveAgeGroups();
 
       const result = await selectAgeGroupAsync({
@@ -188,7 +202,7 @@ export function AgeProvider({ children }: { children: ReactNode }) {
 
       return result;
     },
-    [activeAgeGroups, currentUser, currentPath, refreshAuthState],
+    [rawActiveAgeGroups, currentUser, currentPath, refreshAuthState],
   );
 
   const clearVisitorAgeCookie = useCallback(() => {

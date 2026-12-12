@@ -1,5 +1,6 @@
 import { BookOpen, MessageSquarePlus, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { resolveCanonicalAgeGroup } from '../../core/domain/taxonomy';
 import type { HomePageData } from '../../core/services/homePageService';
 import { useAuth } from '../auth/AuthContext';
 import { HeroSlider } from '../components/HeroSlider';
@@ -18,7 +19,11 @@ export interface HomePageProps {
 
 export function HomePage({ currentRoute }: HomePageProps) {
   const { currentUser, isAuthReady, isContentRequestsEnabled } = useAuth();
-  const { activeAgeGroups, effectiveAgeGroup, isAgeReady, openAgeSelector } = useAge();
+  const { activeAgeGroups, effectiveAgeGroup, isAgeReady } = useAge();
+  const canonicalActiveAge = useMemo(
+    () => resolveCanonicalAgeGroup(effectiveAgeGroup, activeAgeGroups),
+    [effectiveAgeGroup, activeAgeGroups],
+  );
   const { language } = useLocale();
 
   const [homeData, setHomeData] = useState<HomePageData>({
@@ -59,6 +64,7 @@ export function HomePage({ currentRoute }: HomePageProps) {
             user: currentUser,
             visitorId,
             language,
+            strictAgeFilter: Boolean(effectiveAgeGroup),
           },
         );
         if (!active) {
@@ -142,19 +148,18 @@ export function HomePage({ currentRoute }: HomePageProps) {
               aria-hidden="true"
             />
             <span>
-              {effectiveAgeGroup
-                ? t('home.page.activeAgeStrip', { age: effectiveAgeGroup.name })
+              {canonicalActiveAge
+                ? t('home.page.activeAgeStrip', { age: canonicalActiveAge.name })
                 : t('home.page.unsetAgeStrip')}
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={openAgeSelector}
+          <a
+            href="#/content"
             className="text-xs font-semibold text-[var(--color-primary)] hover:underline underline-offset-4 whitespace-nowrap"
           >
-            {t('home.page.changeAgeLink')}
-          </button>
+            {t('home.page.filterAgesInBankLink')}
+          </a>
         </div>
 
         {/* Hero Slider */}

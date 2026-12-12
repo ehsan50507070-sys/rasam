@@ -128,7 +128,7 @@ export function AgeGateModal() {
               {t('ageGate.emptyGroups')}
             </p>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {activeAgeGroups.map((group) => {
                 const isSelected = effectiveAgeGroup?.id === group.id;
                 const isBusy = selectingId === group.id;

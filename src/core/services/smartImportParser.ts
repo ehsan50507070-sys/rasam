@@ -6,12 +6,15 @@ import {
   type ContentImpactTier,
   type TargetGender,
 } from '../domain/content';
-import type {
-  AgeGroup,
-  ImpactLevel,
-  Person,
-  Tag,
-  Topic,
+import {
+  getCanonicalDisplayAgeGroups,
+  normalizeToCanonicalAgeKey,
+  type AgeGroup,
+  type CanonicalAgeGroupKey,
+  type ImpactLevel,
+  type Person,
+  type Tag,
+  type Topic,
 } from '../domain/taxonomy';
 import {
   normalizeAudienceLevel,
@@ -52,7 +55,8 @@ export type SmartImportSectionKey =
   | 'audienceLevel'
   | 'productionYear'
   | 'speakerName'
-  | 'reviewDueDate';
+  | 'reviewDueDate'
+  | 'subtitles';
 
 export interface SmartImportIssue {
   code:
@@ -221,6 +225,8 @@ const TAG_ALIAS_MAP: Readonly<Record<string, SmartImportSectionKey>> = {
   'تاریخبازبینی': 'reviewDueDate',
   'تاریخیادآوری': 'reviewDueDate',
   'تاریخبازنگری': 'reviewDueDate',
+  'زیرنویس': 'subtitles',
+  'زیرنویسها': 'subtitles',
   // English aliases
   title: 'title',
   summary: 'summary',
@@ -255,6 +261,8 @@ const TAG_ALIAS_MAP: Readonly<Record<string, SmartImportSectionKey>> = {
   presenter: 'speakerName',
   reviewduedate: 'reviewDueDate',
   reviewdate: 'reviewDueDate',
+  subtitle: 'subtitles',
+  subtitles: 'subtitles',
 };
 
 const FORMAT_ALIAS_MAP: Readonly<Record<string, ContentFormat>> = {
@@ -538,6 +546,7 @@ export function parseSmartImportText(
     productionYear: [],
     speakerName: [],
     reviewDueDate: [],
+    subtitles: [],
   };
 
   let recognizedTagsCount = 0;
@@ -767,24 +776,107 @@ export function parseSmartImportText(
     }
   }
 
-  // AgeGroups (active only)
+  // AgeGroups (Stage 43b: canonical 3-group mapping with legacy adult/بزرگسال -> youth alias)
   const activeAgeGroups = taxonomy.ageGroups.filter((g) => g.isActive);
+  const canonicalGroups = getCanonicalDisplayAgeGroups(
+    activeAgeGroups.length > 0 ? activeAgeGroups : taxonomy.ageGroups,
+  );
   const matchedAgeGroups: AgeGroup[] = [];
   const seenAgeGroupIds = new Set<number>();
   const unmatchedAgeGroups: string[] = [];
+
+  const resolveCanonicalKeyFromToken = (normToken: string): CanonicalAgeGroupKey | null => {
+    const compact = normToken.replace(/[()\-–—:،,\s]+/g, '').trim();
+    if (!compact) return null;
+    if (
+      compact === 'child' ||
+      compact === 'children' ||
+      compact === 'kids' ||
+      compact === 'kid' ||
+      compact.startsWith('کودک') ||
+      compact === '4تا9' ||
+      compact === '49'
+    ) {
+      return 'child';
+    }
+    if (
+      compact === 'teen' ||
+      compact === 'teens' ||
+      compact === 'teenager' ||
+      compact.startsWith('نوجوان') ||
+      compact === '10تا15' ||
+      compact === '1015'
+    ) {
+      return 'teen';
+    }
+    if (
+      compact === 'youth' ||
+      compact === 'adult' ||
+      compact === 'adults' ||
+      compact === '16+' ||
+      compact === '+16' ||
+      compact === '16' ||
+      compact.startsWith('جوان') ||
+      compact.startsWith('بزرگسال') ||
+      compact.includes('16+') ||
+      compact.includes('۱۶+')
+    ) {
+      return 'youth';
+    }
+    return null;
+  };
 
   const rawAgeTokens = splitListValues(sectionLines.ageGroups.join(','), /[,،;؛\n]+/);
   for (const token of rawAgeTokens) {
     const key = normalizeMatchKey(normalizer, token);
     if (!key) continue;
-    const found =
-      activeAgeGroups.find((g) => {
-        const fullKey = normalizeMatchKey(normalizer, g.name);
-        const shortName = g.name.split('(')[0]?.trim() ?? g.name;
-        const shortKey = normalizeMatchKey(normalizer, shortName);
-        const codeKey = normalizeMatchKey(normalizer, g.key);
-        return fullKey === key || shortKey === key || codeKey === key;
-      }) ?? null;
+
+    let found: AgeGroup | null = null;
+
+    // 1. Canonical token alias (maps بزرگسال / بزرگسالان / adult / adults / ۱۶+ -> canonical youth)
+    const canonicalKey = resolveCanonicalKeyFromToken(key);
+    if (canonicalKey) {
+      found =
+        activeAgeGroups.find((g) => g.key === canonicalKey) ??
+        canonicalGroups.find((g) => g.key === canonicalKey) ??
+        (canonicalKey === 'youth'
+          ? (taxonomy.ageGroups.find((g) => g.key === 'youth') ??
+            taxonomy.ageGroups.find((g) => g.key === 'adult') ??
+            null)
+          : null);
+    }
+
+    // 2. Fallback direct match against active or legacy groups (canonicalizing legacy adult -> youth)
+    if (!found) {
+      const direct =
+        activeAgeGroups.find((g) => {
+          const fullKey = normalizeMatchKey(normalizer, g.name);
+          const shortName = g.name.split('(')[0]?.trim() ?? g.name;
+          const shortKey = normalizeMatchKey(normalizer, shortName);
+          const codeKey = normalizeMatchKey(normalizer, g.key);
+          return fullKey === key || shortKey === key || codeKey === key;
+        }) ??
+        taxonomy.ageGroups.find((g) => {
+          const fullKey = normalizeMatchKey(normalizer, g.name);
+          const shortName = g.name.split('(')[0]?.trim() ?? g.name;
+          const shortKey = normalizeMatchKey(normalizer, shortName);
+          const codeKey = normalizeMatchKey(normalizer, g.key);
+          return fullKey === key || shortKey === key || codeKey === key;
+        }) ??
+        null;
+
+      if (direct) {
+        const directCanonical = normalizeToCanonicalAgeKey(direct.key);
+        if (directCanonical === 'youth') {
+          found =
+            activeAgeGroups.find((g) => g.key === 'youth') ??
+            taxonomy.ageGroups.find((g) => g.key === 'youth') ??
+            direct;
+        } else {
+          found = direct;
+        }
+      }
+    }
 
     if (found) {
       if (!seenAgeGroupIds.has(found.id)) {
@@ -952,9 +1044,17 @@ export function buildSmartImportPrompt(
         return topic.name;
       });
 
-    const ageGroupNames = (options.activeAgeGroups ?? [])
-      .filter((g) => g.isActive)
-      .map((g) => g.name);
+    const canonicalPromptAges = getCanonicalDisplayAgeGroups(
+      (options.activeAgeGroups ?? []).filter((g) => g.isActive),
+    );
+    const ageGroupNames =
+      canonicalPromptAges.length > 0
+        ? canonicalPromptAges.map((g) => {
+            if (g.key === 'child') return 'کودک ۴ تا ۹';
+            if (g.key === 'teen') return 'نوجوان ۱۰ تا ۱۵';
+            return 'جوان ۱۶+';
+          })
+        : ['کودک ۴ تا ۹', 'نوجوان ۱۰ تا ۱۵', 'جوان ۱۶+'];
 
     const impactNames = ['ناب', 'معمولی'];
 

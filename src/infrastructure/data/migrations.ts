@@ -53,6 +53,9 @@ export const STORE_NAMES = {
   LINK_CHECK_REPORTS: 'linkCheckReports',
   SURVIVAL_EXPORTS: 'survivalExports',
   SURVIVAL_EXPORT_BLOBS: 'survivalExportBlobs',
+  SEARCH_SYNONYMS: 'searchSynonyms',
+  ZERO_RESULT_SEARCHES: 'zeroResultSearches',
+  CONTENT_SUBTITLES: 'contentSubtitles',
 } as const;
 
 export const STAGE3_OBJECT_STORES: readonly string[] = [
@@ -781,6 +784,38 @@ const STAGE40_STORE_SPECS: readonly StoreSpec[] = [
   },
 ];
 
+const STAGE43B_STORE_SPECS: readonly StoreSpec[] = [
+  {
+    name: STORE_NAMES.SEARCH_SYNONYMS,
+    keyPath: 'id',
+    autoIncrement: true,
+    indexes: [{ name: 'by_enabled', keyPath: 'enabled' }],
+  },
+  {
+    name: STORE_NAMES.ZERO_RESULT_SEARCHES,
+    keyPath: 'key',
+    indexes: [
+      { name: 'by_ageScope', keyPath: 'ageScope' },
+      { name: 'by_addressed', keyPath: 'addressed' },
+      { name: 'by_count', keyPath: 'count' },
+      { name: 'by_lastSearchedAt', keyPath: 'lastSearchedAt' },
+    ],
+  },
+];
+
+const STAGE44_STORE_SPECS: readonly StoreSpec[] = [
+  {
+    name: STORE_NAMES.CONTENT_SUBTITLES,
+    keyPath: 'id',
+    autoIncrement: true,
+    indexes: [
+      { name: 'by_contentId', keyPath: 'contentId' },
+      { name: 'by_content_lang', keyPath: ['contentId', 'languageCode'], unique: true },
+      { name: 'by_languageCode', keyPath: 'languageCode' },
+    ],
+  },
+];
+
 const STAGE42_STORE_SPECS: readonly StoreSpec[] = [
   {
     name: STORE_NAMES.CONTENT_ITEMS,
@@ -1168,7 +1203,190 @@ export const DATABASE_MIGRATIONS: readonly MigrationStep[] = [
       }
     },
   },
+  {
+    version: 29,
+    up: (db, transaction) => {
+      if (
+        !transaction ||
+        !db.objectStoreNames.contains(STORE_NAMES.AGE_GROUPS)
+      ) {
+        return;
+      }
+
+      const ageStore = transaction.objectStore(STORE_NAMES.AGE_GROUPS);
+      const getAllReq = ageStore.getAll();
+      getAllReq.onsuccess = () => {
+        const groups = (getAllReq.result as Array<{ id?: number; key?: string }>) ?? [];
+        const adultGroup = groups.find((g) => g && g.key === 'adult');
+        const youthGroup = groups.find((g) => g && g.key === 'youth');
+
+        if (
+          adultGroup &&
+          youthGroup &&
+          typeof adultGroup.id === 'number' &&
+          typeof youthGroup.id === 'number' &&
+          adultGroup.id !== youthGroup.id
+        ) {
+          const adultId = adultGroup.id;
+          const youthId = youthGroup.id;
+
+          // 1. Remap users.ageGroupId: adult -> youth
+          if (db.objectStoreNames.contains(STORE_NAMES.USERS)) {
+            const usersStore = transaction.objectStore(STORE_NAMES.USERS);
+            const req = usersStore.openCursor();
+            req.onsuccess = () => {
+              const cursor = req.result;
+              if (!cursor) return;
+              const row = cursor.value as Record<string, unknown> | null;
+              if (row && row.ageGroupId === adultId) {
+                cursor.update({ ...row, ageGroupId: youthId });
+              }
+              cursor.continue();
+            };
+          }
+
+          // 2. Remap heroSlides.targetAgeGroupId: adult -> youth
+          if (db.objectStoreNames.contains(STORE_NAMES.HERO_SLIDES)) {
+            const slidesStore = transaction.objectStore(STORE_NAMES.HERO_SLIDES);
+            const req = slidesStore.openCursor();
+            req.onsuccess = () => {
+              const cursor = req.result;
+              if (!cursor) return;
+              const row = cursor.value as Record<string, unknown> | null;
+              if (row && row.targetAgeGroupId === adultId) {
+                cursor.update({ ...row, targetAgeGroupId: youthId });
+              }
+              cursor.continue();
+            };
+          }
+
+          // 3. Remap homeShelves.targetAgeGroupId: adult -> youth
+          if (db.objectStoreNames.contains(STORE_NAMES.HOME_SHELVES)) {
+            const shelvesStore = transaction.objectStore(STORE_NAMES.HOME_SHELVES);
+            const req = shelvesStore.openCursor();
+            req.onsuccess = () => {
+              const cursor = req.result;
+              if (!cursor) return;
+              const row = cursor.value as Record<string, unknown> | null;
+              if (row && row.targetAgeGroupId === adultId) {
+                cursor.update({ ...row, targetAgeGroupId: youthId });
+              }
+              cursor.continue();
+            };
+          }
+
+          // 4. Remap collections.ageGroupIds: replace adultId with youthId (deduped)
+          if (db.objectStoreNames.contains(STORE_NAMES.COLLECTIONS)) {
+            const colStore = transaction.objectStore(STORE_NAMES.COLLECTIONS);
+            const req = colStore.openCursor();
+            req.onsuccess = () => {
+              const cursor = req.result;
+              if (!cursor) return;
+              const row = cursor.value as Record<string, unknown> | null;
+              if (row && Array.isArray(row.ageGroupIds) && row.ageGroupIds.includes(adultId)) {
+                const deduped = Array.from(
+                  new Set(
+                    (row.ageGroupIds as number[]).map((id) => (id === adultId ? youthId : id)),
+                  ),
+                );
+                cursor.update({ ...row, ageGroupIds: deduped });
+              }
+              cursor.continue();
+            };
+          }
+
+          // 5. Remap contentAgeGroups compound-key links [contentId, ageGroupId] (deduped)
+          if (db.objectStoreNames.contains(STORE_NAMES.CONTENT_AGE_GROUPS)) {
+            const linkStore = transaction.objectStore(STORE_NAMES.CONTENT_AGE_GROUPS);
+            const req = linkStore.openCursor();
+            req.onsuccess = () => {
+              const cursor = req.result;
+              if (!cursor) return;
+              const row = cursor.value as { contentId?: number; ageGroupId?: number } | null;
+              if (row && typeof row.contentId === 'number' && row.ageGroupId === adultId) {
+                linkStore.put({ contentId: row.contentId, ageGroupId: youthId });
+                cursor.delete();
+              }
+              cursor.continue();
+            };
+          }
+
+          // 6. Remap gameAgeGroups compound-key links [gameId, ageGroupId] (deduped)
+          if (db.objectStoreNames.contains(STORE_NAMES.GAME_AGE_GROUPS)) {
+            const gameLinkStore = transaction.objectStore(STORE_NAMES.GAME_AGE_GROUPS);
+            const req = gameLinkStore.openCursor();
+            req.onsuccess = () => {
+              const cursor = req.result;
+              if (!cursor) return;
+              const row = cursor.value as { gameId?: number; ageGroupId?: number } | null;
+              if (row && typeof row.gameId === 'number' && row.ageGroupId === adultId) {
+                gameLinkStore.put({ gameId: row.gameId, ageGroupId: youthId });
+                cursor.delete();
+              }
+              cursor.continue();
+            };
+          }
+        }
+
+        if (db.objectStoreNames.contains(STORE_NAMES.META)) {
+          transaction.objectStore(STORE_NAMES.META).put({
+            key: 'stage43_age_groups_unified_v29',
+            value: '1',
+            updatedAtUtc: new Date().toISOString(),
+          });
+        }
+      };
+    },
+  },
+  {
+    version: 30,
+    up: (db, transaction) => {
+      for (const spec of STAGE43B_STORE_SPECS) {
+        ensureStore(db, transaction, spec);
+      }
+      if (transaction && db.objectStoreNames.contains(STORE_NAMES.META)) {
+        transaction.objectStore(STORE_NAMES.META).put({
+          key: 'stage43b_search_enhancements_v30',
+          value: '1',
+          updatedAtUtc: new Date().toISOString(),
+        });
+      }
+    },
+  },
+  {
+    version: 31,
+    up: (db, transaction) => {
+      for (const spec of STAGE44_STORE_SPECS) {
+        ensureStore(db, transaction, spec);
+      }
+      if (transaction && db.objectStoreNames.contains(STORE_NAMES.META)) {
+        transaction.objectStore(STORE_NAMES.META).put({
+          key: 'stage44_content_subtitles_v31',
+          value: '1',
+          updatedAtUtc: new Date().toISOString(),
+        });
+      }
+    },
+  },
 ];
+
+export const STAGE43_MIGRATED_STORES: readonly string[] = [
+  STORE_NAMES.USERS,
+  STORE_NAMES.CONTENT_AGE_GROUPS,
+  STORE_NAMES.GAME_AGE_GROUPS,
+  STORE_NAMES.HERO_SLIDES,
+  STORE_NAMES.HOME_SHELVES,
+  STORE_NAMES.COLLECTIONS,
+] as const;
+
+export const STAGE43B_OBJECT_STORES: readonly string[] = [
+  STORE_NAMES.SEARCH_SYNONYMS,
+  STORE_NAMES.ZERO_RESULT_SEARCHES,
+] as const;
+
+export const STAGE44_OBJECT_STORES: readonly string[] = [
+  STORE_NAMES.CONTENT_SUBTITLES,
+] as const;
 
 export function applyMigrations(
   db: IDBDatabase,

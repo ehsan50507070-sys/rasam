@@ -6,14 +6,18 @@ import {
   type ContentFormat,
   type TargetGender,
 } from '../../core/domain/content';
-import type { AgeGroup, Topic } from '../../core/domain/taxonomy';
+import {
+  getCanonicalDisplayAgeGroups,
+  type AgeGroup,
+  type Topic,
+} from '../../core/domain/taxonomy';
 import type {
   CatalogFacetsCounts,
   CatalogTaxonomyLists,
 } from '../../core/services/contentCatalogService';
 import { defaultSearchNormalizer } from '../../core/services/searchNormalizer';
 import { buildTopicTree, type TopicTreeNode } from '../../core/services/taxonomyService';
-import { toPersianDigits } from '../resources/formatters';
+import { formatNumber, toPersianDigits } from '../resources/formatters';
 import type { ResourceKey } from '../resources/fa';
 import { t } from '../resources/i18n';
 import type { CatalogFilterState } from './catalogHashParams';
@@ -23,12 +27,14 @@ export interface CatalogFilterSidebarProps {
   taxonomy: CatalogTaxonomyLists;
   facetsCounts: CatalogFacetsCounts;
   activeAgeGroup: AgeGroup | null;
+  effectiveAgeGroupIds?: readonly number[];
   onToggleTopic: (topicId: number) => void;
   onToggleFormat: (format: ContentFormat) => void;
   onToggleTag: (tagId: number) => void;
   onTogglePerson: (personId: number) => void;
   onToggleImpact?: (impactId: number) => void;
   onToggleAgeGroup: (ageGroupId: number) => void;
+  onShowAllAges?: () => void;
   onToggleOnlyNab: () => void;
   onChangeTargetGender: (gender: TargetGender) => void;
   onChangeAudienceLevel: (level: AudienceLevel | 'all') => void;
@@ -196,11 +202,13 @@ export function CatalogFilterSidebar({
   taxonomy,
   facetsCounts,
   activeAgeGroup,
+  effectiveAgeGroupIds,
   onToggleTopic,
   onToggleFormat,
   onToggleTag,
   onTogglePerson,
   onToggleAgeGroup,
+  onShowAllAges,
   onToggleOnlyNab,
   onChangeTargetGender,
   onChangeAudienceLevel,
@@ -237,10 +245,8 @@ export function CatalogFilterSidebar({
   const selectedFormatSet = useMemo(() => new Set(state.formats), [state.formats]);
   const selectedTagSet = useMemo(() => new Set(state.tagIds), [state.tagIds]);
   const selectedPersonSet = useMemo(() => new Set(state.personIds), [state.personIds]);
-  const selectedAgeSet = useMemo(
-    () => new Set(state.filterAgeGroupIds),
-    [state.filterAgeGroupIds],
-  );
+  const checkedAgeIds = effectiveAgeGroupIds ?? state.filterAgeGroupIds;
+  const selectedAgeSet = useMemo(() => new Set(checkedAgeIds), [checkedAgeIds]);
 
   const filteredTags = useMemo(
     () => taxonomy.tags.filter((tag) => matchesSearchFilter(tag.name, tagSearch)),
@@ -251,7 +257,10 @@ export function CatalogFilterSidebar({
     [taxonomy.persons, personSearch],
   );
   const activeAgeGroups = useMemo(
-    () => taxonomy.ageGroups.filter((group) => group.isActive),
+    () =>
+      getCanonicalDisplayAgeGroups(
+        taxonomy.ageGroups.filter((group) => group.isActive),
+      ),
     [taxonomy.ageGroups],
   );
 
@@ -261,7 +270,7 @@ export function CatalogFilterSidebar({
     state.tagIds.length > 0 ||
     state.personIds.length > 0 ||
     state.impactLevelIds.length > 0 ||
-    state.filterAgeGroupIds.length > 0 ||
+    checkedAgeIds.length > 0 ||
     state.onlyNab ||
     state.isInternationalOnly ||
     state.targetGender !== 'all' ||
@@ -557,37 +566,65 @@ export function CatalogFilterSidebar({
         </div>
       </CollapsibleSection>
 
-      {/* 6. Target Age Groups */}
+      {/* 6. Target Age Groups (Stage 43: 3 canonical groups + checkbox-driven control) */}
       <CollapsibleSection
         title={t('catalog.filters.section.ages')}
-        defaultOpen={state.filterAgeGroupIds.length > 0}
+        defaultOpen
       >
-        {activeAgeGroup?.key === 'child' && (
-          <p className="text-[11px] leading-relaxed text-[var(--color-info-text)] bg-[var(--color-info-bg)] rounded-[var(--radius-control)] px-2.5 py-2">
-            {t('catalog.filters.childSafetyNotice')}
-          </p>
-        )}
+        <p className="text-[11px] leading-relaxed text-[var(--color-muted)]">
+          {t('catalog.filters.ageCheckboxHint')}
+        </p>
 
         <ul className="space-y-1.5">
-          {activeAgeGroups.map((group) => (
-            <li key={group.id} className="flex items-center justify-between gap-2 min-h-[32px]">
-              <label className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={selectedAgeSet.has(group.id)}
-                  onChange={() => onToggleAgeGroup(group.id)}
-                  className="w-4 h-4 rounded accent-[var(--color-primary)] shrink-0"
-                />
-                <span className="text-xs sm:text-sm text-[var(--color-text)] truncate">
-                  {group.name}
+          {activeAgeGroups.map((group) => {
+            const rangeText =
+              group.maxAge !== null
+                ? t('catalog.filters.ageRangeBetween', {
+                    min: formatNumber(group.minAge),
+                    max: formatNumber(group.maxAge),
+                  })
+                : t('catalog.filters.ageRangePlus', {
+                    min: formatNumber(group.minAge),
+                  });
+            const isOwnAge = activeAgeGroup?.id === group.id;
+            return (
+              <li key={group.id} className="flex items-center justify-between gap-2 min-h-[34px]">
+                <label className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={selectedAgeSet.has(group.id)}
+                    onChange={() => onToggleAgeGroup(group.id)}
+                    className="w-4 h-4 rounded accent-[var(--color-primary)] shrink-0"
+                  />
+                  <span className="text-xs sm:text-sm text-[var(--color-text)] truncate">
+                    <span className="font-medium">{group.name}</span>
+                    <span className="text-[11px] text-[var(--color-muted)] mr-1">
+                      ({rangeText})
+                    </span>
+                    {isOwnAge && (
+                      <span className="text-[10px] text-[var(--color-primary)] font-semibold mr-1">
+                        {t('catalog.filters.ownAgeBadge')}
+                      </span>
+                    )}
+                  </span>
+                </label>
+                <span className="text-[11px] text-[var(--color-muted)] tabular-nums-strict shrink-0">
+                  {toPersianDigits(facetsCounts.ageGroups[group.id] ?? 0)}
                 </span>
-              </label>
-              <span className="text-[11px] text-[var(--color-muted)] tabular-nums-strict shrink-0">
-                {toPersianDigits(facetsCounts.ageGroups[group.id] ?? 0)}
-              </span>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
+
+        {selectedAgeSet.size > 0 && onShowAllAges && (
+          <button
+            type="button"
+            onClick={onShowAllAges}
+            className="mt-1 text-[11px] font-semibold text-[var(--color-primary)] hover:underline underline-offset-4"
+          >
+            {t('catalog.filters.showAllAges')}
+          </button>
+        )}
       </CollapsibleSection>
     </div>
   );

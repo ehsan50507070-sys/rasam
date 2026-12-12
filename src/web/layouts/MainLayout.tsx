@@ -6,7 +6,6 @@ import {
   LogOut,
   Menu,
   SlidersHorizontal,
-  Sparkles,
   User,
   WifiOff,
   X,
@@ -72,7 +71,6 @@ export function MainLayout({
     effectiveAgeGroup,
     lastSwitchNotice,
     clearLastSwitchNotice,
-    openAgeSelector,
   } = useAge();
   const { language, setLanguage } = useLocale();
   const [personalizationState, setPersonalizationState] = useState<{
@@ -343,21 +341,6 @@ export function MainLayout({
                 {t('layout.header.languageEnLabel')}
               </button>
             </div>
-
-            <button
-              type="button"
-              onClick={openAgeSelector}
-              title={t('ageGate.headerAriaLabel')}
-              aria-label={t('ageGate.headerAriaLabel')}
-              className="inline-flex items-center gap-1.5 min-h-[38px] max-w-[112px] sm:max-w-none px-2 sm:px-3 py-1.5 text-xs font-medium rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-alt)] text-[var(--color-text)] hover:border-[var(--color-muted)] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
-            >
-              <Sparkles className="w-3.5 h-3.5 shrink-0 text-[var(--color-primary)]" aria-hidden="true" />
-              <span className="truncate">
-                {effectiveAgeGroup
-                  ? t('ageGate.headerSwitchLabel', { name: effectiveAgeGroup.name })
-                  : t('ageGate.headerUnselectedLabel')}
-              </span>
-            </button>
 
             <button
               type="button"

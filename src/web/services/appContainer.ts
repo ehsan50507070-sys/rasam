@@ -13,6 +13,7 @@ import { ContentIntegrityService } from '../../core/services/contentIntegritySer
 import { ContentManagementService } from '../../core/services/contentManagementService';
 import { ContentRequestService } from '../../core/services/contentRequestService';
 import { ContentRevisionService } from '../../core/services/contentRevisionService';
+import { ContentSubtitleService } from '../../core/services/contentSubtitleService';
 import { ContentTranslationService } from '../../core/services/contentTranslationService';
 import { DailyStatAggregationService } from '../../core/services/dailyStatAggregationService';
 import { DownloadService } from '../../core/services/downloadService';
@@ -34,6 +35,7 @@ import { RateLimiter } from '../../core/services/rateLimiter';
 import { S3PresignedUrlService } from '../../core/services/s3PresignedUrlService';
 import { SearchNormalizer } from '../../core/services/searchNormalizer';
 import { SearchSuggestionService } from '../../core/services/searchSuggestionService';
+import { SearchSynonymService } from '../../core/services/searchSynonymService';
 import { SettingsManagementService } from '../../core/services/settingsManagementService';
 import { SitemapService } from '../../core/services/sitemapService';
 import { SmartImportService } from '../../core/services/smartImportService';
@@ -46,6 +48,7 @@ import { SurvivalExportService } from '../../core/services/survivalExportService
 import { TaxonomyService } from '../../core/services/taxonomyService';
 import { UserManagementService } from '../../core/services/userManagementService';
 import { ViewTrackerService } from '../../core/services/viewTrackerService';
+import { ZeroResultRadarService } from '../../core/services/zeroResultRadarService';
 import { SystemClock } from '../../infrastructure/clock/SystemClock';
 import { envConfig } from '../../infrastructure/config/envConfig';
 import { StudioExclusiveGameCatalog } from '../../infrastructure/games/studioExclusiveGames/StudioExclusiveGameCatalog';
@@ -61,6 +64,7 @@ import { IndexedDbCommentRepository } from '../../infrastructure/data/IndexedDbC
 import { IndexedDbContentRepository } from '../../infrastructure/data/IndexedDbContentRepository';
 import { IndexedDbContentRequestRepository } from '../../infrastructure/data/IndexedDbContentRequestRepository';
 import { IndexedDbContentRevisionRepository } from '../../infrastructure/data/IndexedDbContentRevisionRepository';
+import { IndexedDbContentSubtitleRepository } from '../../infrastructure/data/IndexedDbContentSubtitleRepository';
 import { IndexedDbContentTranslationRepository } from '../../infrastructure/data/IndexedDbContentTranslationRepository';
 import { IndexedDbDailyStatRepository } from '../../infrastructure/data/IndexedDbDailyStatRepository';
 import { IndexedDbDataStore } from '../../infrastructure/data/IndexedDbDataStore';
@@ -70,11 +74,13 @@ import { IndexedDbGameRepository } from '../../infrastructure/data/IndexedDbGame
 import { IndexedDbInteractionRepository } from '../../infrastructure/data/IndexedDbInteractionRepository';
 import { IndexedDbLayoutRepository } from '../../infrastructure/data/IndexedDbLayoutRepository';
 import { IndexedDbLinkHealthRepository } from '../../infrastructure/data/IndexedDbLinkHealthRepository';
+import { IndexedDbSearchSynonymRepository } from '../../infrastructure/data/IndexedDbSearchSynonymRepository';
 import { IndexedDbStudyRepository } from '../../infrastructure/data/IndexedDbStudyRepository';
 import { IndexedDbSurvivalExportRepository } from '../../infrastructure/data/IndexedDbSurvivalExportRepository';
 import { IndexedDbTaxonomyRepository } from '../../infrastructure/data/IndexedDbTaxonomyRepository';
 import { IndexedDbUserTopicAffinityRepository } from '../../infrastructure/data/IndexedDbUserTopicAffinityRepository';
 import { IndexedDbViewEventRepository } from '../../infrastructure/data/IndexedDbViewEventRepository';
+import { IndexedDbZeroResultRadarRepository } from '../../infrastructure/data/IndexedDbZeroResultRadarRepository';
 import { STORE_NAMES } from '../../infrastructure/data/migrations';
 import { LocalSessionTokenStore } from '../../infrastructure/data/LocalSessionTokenStore';
 import { DatabaseSeeder } from '../../infrastructure/data/seed';
@@ -135,6 +141,9 @@ export interface AppContainer {
   backupRepository: IndexedDbBackupRepository;
   backupSnapshotProvider: IndexedDbBackupSnapshotProvider;
   survivalExportRepository: IndexedDbSurvivalExportRepository;
+  searchSynonymRepository: IndexedDbSearchSynonymRepository;
+  zeroResultRadarRepository: IndexedDbZeroResultRadarRepository;
+  contentSubtitleRepository: IndexedDbContentSubtitleRepository;
   downloadTokenProtector: HmacDownloadTokenProtector;
   s3StorageConfigStore: IndexedDbS3StorageConfigStore;
   localFileStorage: LocalIndexedDbFileStorage;
@@ -192,6 +201,9 @@ export interface AppContainer {
   survivalExportScheduler: SurvivalExportScheduler;
   profileService: ProfileService;
   searchSuggestionService: SearchSuggestionService;
+  searchSynonymService: SearchSynonymService;
+  zeroResultRadarService: ZeroResultRadarService;
+  contentSubtitleService: ContentSubtitleService;
   sitemapService: SitemapService;
   smartImportService: SmartImportService;
   storyService: StoryService;
@@ -238,6 +250,9 @@ const accountCleanupRepository = new IndexedDbAccountCleanupRepository(dataStore
 const backupRepository = new IndexedDbBackupRepository(dataStore, clock);
 const backupSnapshotProvider = new IndexedDbBackupSnapshotProvider(dataStore);
 const survivalExportRepository = new IndexedDbSurvivalExportRepository(dataStore);
+const searchSynonymRepository = new IndexedDbSearchSynonymRepository(dataStore);
+const zeroResultRadarRepository = new IndexedDbZeroResultRadarRepository(dataStore);
+const contentSubtitleRepository = new IndexedDbContentSubtitleRepository(dataStore);
 const downloadTokenProtector = new HmacDownloadTokenProtector();
 const s3StorageConfigStore = new IndexedDbS3StorageConfigStore(dataStore);
 const localFileStorage = new LocalIndexedDbFileStorage(dataStore, clock);
@@ -367,12 +382,19 @@ const linkHealthService = new LinkHealthService(
   clock,
   logger,
 );
+const contentSubtitleService = new ContentSubtitleService({
+  repository: contentSubtitleRepository,
+  policyService: permissionPolicyService,
+  clock,
+  logger,
+  catalogInvalidationTarget: contentRepository,
+});
 const contentCatalogService = new ContentCatalogService(
   contentRepository,
   taxonomyRepository,
   adminRepository,
   searchNormalizer,
-  { clock },
+  { clock, searchSynonymRepository, contentSubtitleRepository },
 );
 const contentDetailService = new ContentDetailService(
   contentRepository,
@@ -506,6 +528,7 @@ const homePageService = new HomePageService({
   viewEventRepository,
   clock,
   personalizationService,
+  contentSubtitleRepository,
 });
 const layoutManagementService = new LayoutManagementService({
   layoutRepository,
@@ -634,6 +657,21 @@ const searchSuggestionService = new SearchSuggestionService(
   taxonomyRepository,
   searchNormalizer,
 );
+const searchSynonymService = new SearchSynonymService({
+  repository: searchSynonymRepository,
+  policyService: permissionPolicyService,
+  clock,
+  logger,
+  dataStore,
+  searchNormalizer,
+});
+const zeroResultRadarService = new ZeroResultRadarService({
+  repository: zeroResultRadarRepository,
+  policyService: permissionPolicyService,
+  clock,
+  logger,
+  searchNormalizer,
+});
 const sitemapService = new SitemapService({
   contentRepository,
   layoutRepository,
@@ -865,6 +903,8 @@ function ensureInitializedAtStartup(): Promise<void> {
           dataStore,
           studioExclusiveGameService,
         );
+        await searchSynonymService.ensureDefaultSynonymsSeededAsync();
+        contentCatalogService.invalidateCache();
         await initialSuperAdminService.bootstrapFromEnvIfConfigured(
           envConfig.initialSuperAdminEmail,
           envConfig.initialSuperAdminTempPassword,
@@ -913,6 +953,9 @@ export const appContainer: AppContainer = {
   backupRepository,
   backupSnapshotProvider,
   survivalExportRepository,
+  searchSynonymRepository,
+  zeroResultRadarRepository,
+  contentSubtitleRepository,
   downloadTokenProtector,
   s3StorageConfigStore,
   localFileStorage,
@@ -970,6 +1013,9 @@ export const appContainer: AppContainer = {
   survivalExportScheduler,
   profileService,
   searchSuggestionService,
+  searchSynonymService,
+  zeroResultRadarService,
+  contentSubtitleService,
   sitemapService,
   smartImportService,
   storyService,

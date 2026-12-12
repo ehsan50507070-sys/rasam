@@ -11,6 +11,11 @@ import {
 } from '../../../../core/domain/content';
 import type { FilmKind } from '../../../../core/domain/portals';
 import type {
+  SubtitleDetectedEncoding,
+  SubtitleDirection,
+  SubtitleOriginalFormat,
+} from '../../../../core/domain/subtitles';
+import type {
   AgeGroup,
   Person,
   Tag as TagModel,
@@ -40,7 +45,30 @@ export const CONTENT_FORM_TAB_KEYS = [
   'audience',
 ] as const;
 
-export type FormTabKey = (typeof CONTENT_FORM_TAB_KEYS)[number];
+/** Stage 44 adds conditional lazy 'subtitles' tab while preserving Stage 41's 5 base tabs contract */
+export type FormTabKey = (typeof CONTENT_FORM_TAB_KEYS)[number] | 'subtitles';
+
+export interface SubtitleDraftItem {
+  clientKey: string;
+  id?: number;
+  languageCode: string;
+  label: string;
+  direction: SubtitleDirection;
+  isDefault: boolean;
+  vttContent: string;
+  initialVttContent: string;
+  accumulatedShiftSeconds: number;
+  cueCount: number;
+  originalFormat: SubtitleOriginalFormat;
+  externalUrl?: string | null;
+  detectedEncoding?: SubtitleDetectedEncoding;
+  originalFileName?: string | null;
+}
+
+export interface AdminContentSubtitlesSectionProps {
+  subtitles: SubtitleDraftItem[];
+  onChangeSubtitles: Dispatch<SetStateAction<SubtitleDraftItem[]>>;
+}
 
 export interface ContentFormFeedback {
   variant: 'success' | 'error' | 'warning';
@@ -238,6 +266,9 @@ export interface ContentFormFilesTabProps {
   onToggleFileDownloadable: (index: number, checked: boolean) => void;
   onMoveFile: (index: number, direction: -1 | 1) => void;
   onRemoveFileAt: (index: number) => void;
+  subtitleCount?: number;
+  showSubtitlesTab?: boolean;
+  onOpenSubtitlesTab?: () => void;
 }
 
 export interface ContentFormSourcesTabProps {
@@ -336,6 +367,9 @@ export interface UseAdminContentFormResult {
   handleRestore: () => Promise<void>;
   basicTabProps: ContentFormBasicTabProps;
   filesTabProps: ContentFormFilesTabProps;
+  subtitlesTabProps: AdminContentSubtitlesSectionProps;
+  showSubtitlesTab: boolean;
+  subtitleCount: number;
   sourcesTabProps: ContentFormSourcesTabProps;
   taxonomyTabProps: ContentFormTaxonomyTabProps;
   audienceTabProps: ContentFormAudienceTabProps;

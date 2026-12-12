@@ -178,6 +178,7 @@ export function BooksPortalPage({ currentRoute }: BooksPortalPageProps) {
                 ? topicIdNum
                 : null,
             query: appliedQuery,
+            strictAgeFilter: Boolean(effectiveAgeGroup),
           },
         );
         if (!active) return;

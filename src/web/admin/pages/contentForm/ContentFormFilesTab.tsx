@@ -1,6 +1,7 @@
 import {
   ArrowDown,
   ArrowUp,
+  Captions,
   FileUp,
   Link2,
   Plus,
@@ -46,6 +47,9 @@ export function ContentFormFilesTab({
   onToggleFileDownloadable,
   onMoveFile,
   onRemoveFileAt,
+  subtitleCount = 0,
+  showSubtitlesTab = false,
+  onOpenSubtitlesTab,
 }: ContentFormFilesTabProps) {
   const isVideoOrFilm = format === 'Video' || format === 'Film';
   const displayedFiles = files
@@ -303,10 +307,31 @@ export function ContentFormFilesTab({
         )}
       </div>
 
+      {showSubtitlesTab && onOpenSubtitlesTab && (
+        <div className="pt-5 border-t border-[var(--color-border)] flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1 min-w-0">
+            <h3 className="text-sm font-bold text-[var(--color-text)] flex items-center gap-2">
+              <Captions className="w-4 h-4 text-[var(--color-primary)] shrink-0" aria-hidden="true" />
+              <span>{t('admin.subtitles44.filesTabBridgeTitle')}</span>
+            </h3>
+            <p className="text-xs text-[var(--color-muted)] tabular-nums-strict">
+              {t('admin.subtitles44.filesTabBridgeDesc', {
+                count: toPersianDigits(subtitleCount),
+              })}
+            </p>
+          </div>
+          <Button type="button" variant="secondary" size="sm" onClick={onOpenSubtitlesTab}>
+            {t('admin.subtitles44.filesTabBridgeCta')}
+          </Button>
+        </div>
+      )}
+
       {isVideoOrFilm && (
         <>
-          <AdminVideoSubtitlesSection files={files} onChangeFiles={onChangeFiles} />
           <AdminAdaptiveStreamSection files={files} onChangeFiles={onChangeFiles} />
+          {files.some((f) => f.kind === ContentFileKind.Subtitle) && (
+            <AdminVideoSubtitlesSection files={files} onChangeFiles={onChangeFiles} />
+          )}
         </>
       )}
     </section>

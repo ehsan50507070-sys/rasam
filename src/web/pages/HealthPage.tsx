@@ -907,9 +907,11 @@ export function HealthPage({ currentRoute }: HealthPageProps) {
                     <option value="all">{t('health.card.tests.allStagesOption')}</option>
                     {STAGE_TEST_LOADERS.map((entry) => (
                       <option key={entry.stage} value={String(entry.stage)}>
-                        {t('health.card.tests.stageOption', {
-                          stage: formatNumber(entry.stage),
-                        })}
+                        {entry.labelKey
+                          ? t(entry.labelKey as ResourceKey)
+                          : t('health.card.tests.stageOption', {
+                              stage: formatNumber(entry.stage),
+                            })}
                       </option>
                     ))}
                   </select>

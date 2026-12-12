@@ -15,6 +15,8 @@ export interface CatalogFilterState {
   formats: ContentFormat[];
   impactLevelIds: number[];
   filterAgeGroupIds: number[];
+  /** Stage 43: true when user explicitly cleared age checkboxes (ages=all) to view all content */
+  ageFilterCleared: boolean;
   targetGender: TargetGender;
   audienceLevel: AudienceLevel | 'all';
   isInternationalOnly: boolean;
@@ -31,6 +33,7 @@ export const EMPTY_CATALOG_FILTER_STATE: CatalogFilterState = {
   formats: [],
   impactLevelIds: [],
   filterAgeGroupIds: [],
+  ageFilterCleared: false,
   targetGender: 'all',
   audienceLevel: 'all',
   isInternationalOnly: false,
@@ -128,6 +131,9 @@ export function parseCatalogHashState(rawHash: string): CatalogFilterState {
   }
 
   const params = new URLSearchParams(rawHash.slice(qIndex + 1));
+  const rawAges = (params.get('ages') ?? '').trim().toLowerCase();
+  const ageFilterCleared = rawAges === 'all';
+  const filterAgeGroupIds = ageFilterCleared ? [] : parsePositiveIntList(rawAges);
 
   return {
     query: (params.get('q') ?? '').trim(),
@@ -136,7 +142,8 @@ export function parseCatalogHashState(rawHash: string): CatalogFilterState {
     personIds: parsePositiveIntList(params.get('persons')),
     formats: parseFormatList(params.get('formats')),
     impactLevelIds: parsePositiveIntList(params.get('impacts')),
-    filterAgeGroupIds: parsePositiveIntList(params.get('ages')),
+    filterAgeGroupIds,
+    ageFilterCleared,
     targetGender: parseTargetGenderParam(params.get('gender')),
     audienceLevel: parseAudienceLevelParam(params.get('level')),
     isInternationalOnly: parseBooleanParam(params.get('intl')),
@@ -144,6 +151,88 @@ export function parseCatalogHashState(rawHash: string): CatalogFilterState {
     sort: parseSortOption(params.get('sort')),
     page: parsePageNumber(params.get('page')),
   };
+}
+
+export function hasExplicitAgesParam(rawHash: string): boolean {
+  const qIndex = rawHash.indexOf('?');
+  if (qIndex === -1) {
+    return false;
+  }
+  const params = new URLSearchParams(rawHash.slice(qIndex + 1));
+  return params.has('ages');
+}
+
+export const TEMPORARY_AGE_FILTER_STORAGE_KEY = 'rassam_temp_catalog_age_filter_v1';
+
+export interface TemporaryCatalogAgeFilter {
+  filterAgeGroupIds: number[];
+  ageFilterCleared: boolean;
+}
+
+export function saveTemporaryAgeFilter(filter: TemporaryCatalogAgeFilter): void {
+  if (typeof sessionStorage === 'undefined') {
+    return;
+  }
+  try {
+    const cleanIds = Array.from(
+      new Set(
+        filter.filterAgeGroupIds.filter((id) => Number.isInteger(id) && id > 0),
+      ),
+    );
+    const payload: TemporaryCatalogAgeFilter = {
+      filterAgeGroupIds: filter.ageFilterCleared ? [] : cleanIds,
+      ageFilterCleared: Boolean(filter.ageFilterCleared && cleanIds.length === 0),
+    };
+    sessionStorage.setItem(TEMPORARY_AGE_FILTER_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota / privacy mode errors gracefully
+  }
+}
+
+export function loadTemporaryAgeFilter(): TemporaryCatalogAgeFilter | null {
+  if (typeof sessionStorage === 'undefined') {
+    return null;
+  }
+  try {
+    const raw = sessionStorage.getItem(TEMPORARY_AGE_FILTER_STORAGE_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as Partial<TemporaryCatalogAgeFilter> | null;
+    if (!parsed || typeof parsed !== 'object') {
+      return null;
+    }
+    const cleanIds = Array.isArray(parsed.filterAgeGroupIds)
+      ? Array.from(
+          new Set(
+            parsed.filterAgeGroupIds.filter(
+              (id): id is number => typeof id === 'number' && Number.isInteger(id) && id > 0,
+            ),
+          ),
+        )
+      : [];
+    const ageFilterCleared = Boolean(parsed.ageFilterCleared);
+    if (!ageFilterCleared && cleanIds.length === 0) {
+      return null;
+    }
+    return {
+      filterAgeGroupIds: ageFilterCleared ? [] : cleanIds,
+      ageFilterCleared,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function clearTemporaryAgeFilter(): void {
+  if (typeof sessionStorage === 'undefined') {
+    return;
+  }
+  try {
+    sessionStorage.removeItem(TEMPORARY_AGE_FILTER_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 export function buildCatalogHash(
@@ -173,6 +262,8 @@ export function buildCatalogHash(
   }
   if (state.filterAgeGroupIds.length > 0) {
     params.set('ages', state.filterAgeGroupIds.join(','));
+  } else if (state.ageFilterCleared) {
+    params.set('ages', 'all');
   }
   if (state.targetGender !== 'all') {
     params.set('gender', state.targetGender);

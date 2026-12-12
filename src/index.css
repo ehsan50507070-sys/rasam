@@ -44,3 +44,38 @@
 .tabular-nums-strict {
   font-variant-numeric: tabular-nums;
 }
+
+/* Stage 44: CSP-compliant subtitle cue sizing & hardsub scrim classes */
+video.rassam-video-sub-size-sm::cue {
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+video.rassam-video-sub-size-md::cue {
+  font-size: 1.05rem;
+  line-height: 1.55;
+}
+
+video.rassam-video-sub-size-lg::cue {
+  font-size: 1.25rem;
+  line-height: 1.6;
+}
+
+video.rassam-video-sub-bg-transparent::cue {
+  background-color: rgba(15, 23, 42, 0.72);
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+video.rassam-video-sub-bg-hardsub::cue {
+  background-color: #020617;
+  color: #ffffff;
+}
+
+video.rassam-video-hide-native-cue::cue {
+  color: transparent;
+  background-color: transparent;
+  text-shadow: none;
+  opacity: 0;
+}
+

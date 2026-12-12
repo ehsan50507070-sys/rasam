@@ -18,7 +18,10 @@ import {
   type CollectionStatus,
 } from '../../../core/domain/collections';
 import { ContentStatus, type ContentItem } from '../../../core/domain/content';
-import type { AgeGroup } from '../../../core/domain/taxonomy';
+import {
+  getCanonicalDisplayAgeGroups,
+  type AgeGroup,
+} from '../../../core/domain/taxonomy';
 import type {
   AdminCollectionListEntry,
   CollectionValidationErrorCode,
@@ -144,9 +147,7 @@ export function AdminCollectionsPage({
           (a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id,
         ),
       );
-      setAgeGroups(
-        [...allAges].sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id),
-      );
+      setAgeGroups(getCanonicalDisplayAgeGroups(allAges));
     } finally {
       setIsLoading(false);
     }

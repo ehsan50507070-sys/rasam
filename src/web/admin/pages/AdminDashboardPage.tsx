@@ -5,12 +5,13 @@ import {
   ExternalLink,
   Eye,
   FileSpreadsheet,
+  Radar,
   RefreshCw,
   ShieldCheck,
   TrendingUp,
   Users,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import type {
   AdvancedDashboardAnalytics,
   BasicDashboardStats,
@@ -45,6 +46,11 @@ export interface AdminDashboardPageProps {
 }
 
 type PeriodTabKey = 'daily' | 'weekly';
+type DashboardSectionTab = 'analytics' | 'radar';
+
+const AdminZeroResultRadarTab = lazy(
+  () => import('./dashboard/AdminZeroResultRadarTab'),
+);
 
 const RANGE_PRESETS: readonly DashboardRangePreset[] = ['7d', '30d', '90d', 'all', 'custom'];
 
@@ -239,6 +245,7 @@ function RankedContentTable({
 export function AdminDashboardPage({ currentRoute }: AdminDashboardPageProps) {
   const { currentUser } = useAuth();
 
+  const [sectionTab, setSectionTab] = useState<DashboardSectionTab>('analytics');
   const [selectedPreset, setSelectedPreset] = useState<DashboardRangePreset>('30d');
   const [customFromDate, setCustomFromDate] = useState<string>(() =>
     getDaysAgoJalaliFormatted(6),
@@ -442,6 +449,54 @@ export function AdminDashboardPage({ currentRoute }: AdminDashboardPageProps) {
   return (
     <AdminLayout currentRoute={currentRoute}>
       <div className="space-y-6">
+        {/* Stage 43b Top-Level Dashboard Section Switcher (Analytics vs Zero-Result Search Radar) */}
+        <div
+          role="tablist"
+          aria-label={t('admin.dashboard.tabs.ariaLabel')}
+          className="inline-flex flex-wrap items-center gap-1.5 p-1 rounded-[var(--radius-control)] bg-[var(--color-surface)] border border-[var(--color-border)] shadow-[var(--shadow-card)]"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={sectionTab === 'analytics'}
+            onClick={() => setSectionTab('analytics')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] transition-colors cursor-pointer ${
+              sectionTab === 'analytics'
+                ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)]'
+                : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+            }`}
+          >
+            <BarChart3 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{t('admin.dashboard.tabs.analytics')}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={sectionTab === 'radar'}
+            onClick={() => setSectionTab('radar')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] transition-colors cursor-pointer ${
+              sectionTab === 'radar'
+                ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)]'
+                : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+            }`}
+          >
+            <Radar className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{t('admin.dashboard.tabs.zeroResultRadar')}</span>
+          </button>
+        </div>
+
+        {sectionTab === 'radar' ? (
+          <Suspense
+            fallback={
+              <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-8 text-center text-sm text-[var(--color-muted)]">
+                {t('admin.radar.loading')}
+              </div>
+            }
+          >
+            <AdminZeroResultRadarTab />
+          </Suspense>
+        ) : (
+          <>
         {/* Page Header + Filter Toolbar */}
         <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-4 sm:p-6 space-y-4">
           <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
@@ -915,6 +970,8 @@ export function AdminDashboardPage({ currentRoute }: AdminDashboardPageProps) {
             </section>
           </>
         ) : null}
+          </>
+        )}
       </div>
     </AdminLayout>
   );

@@ -13,6 +13,7 @@ export interface AttachAdaptiveStreamOptions {
   streamUrl: string;
   protocol: AdaptiveStreamProtocol;
   preferredQuality?: string;
+  disableInternalSubtitles?: boolean;
   onLevelsReady?: (levels: LiveAdaptiveLevel[]) => void;
   onActiveLevelChange?: (level: LiveAdaptiveLevel | null) => void;
   onFallbackToProgressive?: () => void;
@@ -21,6 +22,7 @@ export interface AttachAdaptiveStreamOptions {
 
 export interface AdaptiveStreamController {
   setLevel(hlsLevelIndex: number): void;
+  setSubtitleTrack(trackIndex: number): void;
   destroy(): void;
 }
 
@@ -32,6 +34,7 @@ interface HlsMinimalLevel {
 
 interface HlsMinimalInstance {
   currentLevel: number;
+  subtitleTrack?: number;
   levels: HlsMinimalLevel[];
   attachMedia(media: HTMLMediaElement): void;
   loadSource(url: string): void;
@@ -104,6 +107,7 @@ export async function attachAdaptiveStreamAsync(
     streamUrl,
     protocol,
     preferredQuality = 'auto',
+    disableInternalSubtitles = false,
     onLevelsReady,
     onActiveLevelChange,
     onFallbackToProgressive,
@@ -121,6 +125,16 @@ export async function attachAdaptiveStreamAsync(
         return;
       }
       hlsInstance.currentLevel = hlsLevelIndex;
+    },
+    setSubtitleTrack(trackIndex: number) {
+      if (destroyed || !hlsInstance) {
+        return;
+      }
+      try {
+        hlsInstance.subtitleTrack = trackIndex;
+      } catch {
+        // Ignore if hls instance does not expose subtitleTrack setter
+      }
     },
     destroy() {
       if (destroyed) {
@@ -213,6 +227,13 @@ export async function attachAdaptiveStreamAsync(
         onLevelsReady?.(sortedLevels);
         const targetIdx = findPreferredHlsLevelIndex(sortedLevels, preferredQuality);
         hls.currentLevel = targetIdx;
+        if (disableInternalSubtitles) {
+          try {
+            hls.subtitleTrack = -1;
+          } catch {
+            // Ignore when stream has no internal subtitle tracks
+          }
+        }
       });
 
       hls.on(HlsCtor.Events.LEVEL_SWITCHED, (_event, data) => {

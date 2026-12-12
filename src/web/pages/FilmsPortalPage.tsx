@@ -188,6 +188,7 @@ export function FilmsPortalPage({ currentRoute }: FilmsPortalPageProps) {
           {
             kind: selectedKind,
             query: appliedQuery,
+            strictAgeFilter: Boolean(effectiveAgeGroup),
           },
         );
         if (!active) return;

@@ -21,7 +21,11 @@ import type {
   AdminGameListItem,
   StudioExclusiveBlueprintStatus,
 } from '../../../../core/domain/games';
-import type { AgeGroup, Topic } from '../../../../core/domain/taxonomy';
+import {
+  getCanonicalDisplayAgeGroups,
+  type AgeGroup,
+  type Topic,
+} from '../../../../core/domain/taxonomy';
 import { useAuth } from '../../../auth/AuthContext';
 import {
   Alert,
@@ -105,7 +109,7 @@ export function PortalsGamesTab({
         return;
       }
       setAllTopics(topicsList);
-      setAllAgeGroups(agesList);
+      setAllAgeGroups(getCanonicalDisplayAgeGroups(agesList));
       setExclusiveBlueprints(blueprints);
       if (res.ok && res.data) {
         setGames(res.data);

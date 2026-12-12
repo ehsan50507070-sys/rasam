@@ -16,7 +16,7 @@ interface StoredFileRecord extends StoredFileMetadata {
   data: ArrayBuffer;
 }
 
-const EXCLUDED_SNAPSHOT_STORES = new Set<string>([
+export const EXCLUDED_SNAPSHOT_STORES = new Set<string>([
   STORE_NAMES.STORED_FILES,
   STORE_NAMES.S3_BUCKET_OBJECTS,
   STORE_NAMES.BACKUP_LOGS,

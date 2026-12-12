@@ -27,10 +27,16 @@ import {
   type PublicGameDetailResult,
 } from '../domain/games';
 import type { PermissionKey } from '../domain/permissions';
-import type { AgeGroup, Topic } from '../domain/taxonomy';
 import {
+  expandAgeGroupIdsWithLegacyAlias,
+  type AgeGroup,
+  type Topic,
+} from '../domain/taxonomy';
+import {
+  compareCanonicalAgePriority,
+  evaluatePortalAgeMatch,
   isContentAllowedForAgeGroup,
-  type AgePriorityGroup,
+  isExclusiveAgeGroupTarget,
 } from './ageRuleService';
 import { DEFAULT_MAX_OTHER_MB } from './fileValidationService';
 import { normalizeDigits } from './identifierService';
@@ -88,6 +94,7 @@ export interface PublicGamePortalQuery {
   topicId?: 'all' | number;
   ageGroupId?: 'all' | number;
   query?: string;
+  strictAgeFilter?: boolean;
 }
 
 export interface SubmitGameScoreInput {
@@ -159,22 +166,6 @@ function parsePositiveIntFromInput(
 function parseMaxOtherMb(raw: string | null | undefined): number {
   const parsed = parsePositiveIntFromInput(raw, 1, 500);
   return parsed ?? DEFAULT_MAX_OTHER_MB;
-}
-
-function computePriorityGroup(
-  itemAgeGroupIds: readonly number[],
-  activeAgeGroup: AgeGroup | null,
-): AgePriorityGroup {
-  if (!activeAgeGroup) {
-    return itemAgeGroupIds.length === 0 ? 2 : 3;
-  }
-  if (itemAgeGroupIds.includes(activeAgeGroup.id)) {
-    return 1;
-  }
-  if (itemAgeGroupIds.length === 0) {
-    return 2;
-  }
-  return 3;
 }
 
 function buildGameAgeGroupMap(
@@ -830,10 +821,11 @@ export class GamePortalService {
       return { enabled: false };
     }
 
-    const [games, ageLinks, topics, allScores] = await Promise.all([
+    const [games, ageLinks, topics, allAgeGroups, allScores] = await Promise.all([
       this.gameRepository.getAllGamesAsync(),
       this.gameRepository.getAllGameAgeGroupsAsync(),
       this.taxonomyRepository.getAllTopics(),
+      this.taxonomyRepository.getAllAgeGroups(),
       this.gameRepository.getAllScoresAsync(),
     ]);
 
@@ -854,7 +846,10 @@ export class GamePortalService {
         continue;
       }
       const ageGroupIds = ageMap.get(game.id) ?? [];
-      if (!isContentAllowedForAgeGroup(ageGroupIds, activeAgeGroup)) {
+      const ageMatch = evaluatePortalAgeMatch(ageGroupIds, activeAgeGroup, allAgeGroups, {
+        strictAgeFilter: filter?.strictAgeFilter,
+      });
+      if (!ageMatch.allowed) {
         continue;
       }
 
@@ -878,15 +873,17 @@ export class GamePortalService {
         game,
         topicName: topic?.name ?? null,
         ageGroupIds,
-        priorityGroup: computePriorityGroup(ageGroupIds, activeAgeGroup),
+        priorityGroup: ageMatch.priorityGroup,
+        isExclusiveAgeMatch: ageMatch.isExclusiveTarget,
         playersCount: uniquePlayers.size,
         topScore,
       });
     }
 
     allowedSummaries.sort((a, b) => {
-      if (a.priorityGroup !== b.priorityGroup) {
-        return a.priorityGroup - b.priorityGroup;
+      const ageDiff = compareCanonicalAgePriority(a, b);
+      if (ageDiff !== 0) {
+        return ageDiff;
       }
       const updDiff = b.game.updatedAt.localeCompare(a.game.updatedAt);
       return updDiff !== 0 ? updDiff : b.game.id - a.game.id;
@@ -900,16 +897,19 @@ export class GamePortalService {
       filter?.ageGroupId !== undefined && filter.ageGroupId !== 'all'
         ? filter.ageGroupId
         : null;
+    const expandedAgeFilterSet =
+      ageFilter !== null
+        ? new Set<number>(expandAgeGroupIdsWithLegacyAlias([ageFilter], allAgeGroups))
+        : null;
     const rawQuery = (filter?.query ?? '').trim();
 
-    const filteredItems = allowedSummaries.filter((summary) => {
+    let filteredItems = allowedSummaries.filter((summary) => {
       if (topicFilter !== null && summary.game.topicId !== topicFilter) {
         return false;
       }
-      if (ageFilter !== null) {
-        const matchesAge =
-          summary.ageGroupIds.length === 0 ||
-          summary.ageGroupIds.includes(ageFilter);
+      if (expandedAgeFilterSet !== null) {
+        // Stage 43b zero-leak: explicit age filter strictly matches canonical target (no universal backfill)
+        const matchesAge = summary.ageGroupIds.some((id) => expandedAgeFilterSet.has(id));
         if (!matchesAge) {
           return false;
         }
@@ -923,6 +923,26 @@ export class GamePortalService {
       }
       return true;
     });
+
+    if (ageFilter !== null) {
+      filteredItems = filteredItems
+        .map((summary) => ({
+          ...summary,
+          isExclusiveAgeMatch: isExclusiveAgeGroupTarget(
+            summary.ageGroupIds,
+            [ageFilter],
+            allAgeGroups,
+          ),
+        }))
+        .sort((a, b) => {
+          const exclDiff = (b.isExclusiveAgeMatch ? 1 : 0) - (a.isExclusiveAgeMatch ? 1 : 0);
+          if (exclDiff !== 0) {
+            return exclDiff;
+          }
+          const updDiff = b.game.updatedAt.localeCompare(a.game.updatedAt);
+          return updDiff !== 0 ? updDiff : b.game.id - a.game.id;
+        });
+    }
 
     const availableTopics = Array.from(availableTopicsMap.values()).sort(
       (a, b) => a.sortOrder - b.sortOrder || a.id - b.id,
@@ -1029,7 +1049,8 @@ export class GamePortalService {
         continue;
       }
       const candAges = ageMap.get(candidate.id) ?? [];
-      if (!isContentAllowedForAgeGroup(candAges, activeAgeGroup)) {
+      const candAgeMatch = evaluatePortalAgeMatch(candAges, activeAgeGroup, allAgeGroups);
+      if (!candAgeMatch.allowed) {
         continue;
       }
       const stats = scoresCountByGame.get(candidate.id);
@@ -1040,7 +1061,8 @@ export class GamePortalService {
             ? (topicById.get(candidate.topicId)?.name ?? null)
             : null,
         ageGroupIds: candAges,
-        priorityGroup: computePriorityGroup(candAges, activeAgeGroup),
+        priorityGroup: candAgeMatch.priorityGroup,
+        isExclusiveAgeMatch: candAgeMatch.isExclusiveTarget,
         playersCount: stats?.players.size ?? 0,
         topScore: stats?.top ?? null,
       });
@@ -1052,8 +1074,9 @@ export class GamePortalService {
       if (aSameTopic !== bSameTopic) {
         return aSameTopic - bSameTopic;
       }
-      if (a.priorityGroup !== b.priorityGroup) {
-        return a.priorityGroup - b.priorityGroup;
+      const ageDiff = compareCanonicalAgePriority(a, b);
+      if (ageDiff !== 0) {
+        return ageDiff;
       }
       return b.game.id - a.game.id;
     });

@@ -295,3 +295,85 @@ export function filterContentsByLanguageWithFallback<
   // Safe fallback to Persian items when no English content is published yet
   return faItems;
 }
+
+/**
+ * Stage 43 international priority tier when UI language is non-Persian (e.g. 'en'):
+ * - 2: Native target language (`languageCode === activeLang`) OR has a subtitle track in `activeLang`
+ * - 1: Curated international content (`isInternational === true`)
+ * - 0: Non-international Persian-only content
+ */
+export type InternationalPriorityTier = 0 | 1 | 2;
+
+export function computeInternationalPriorityTier(
+  item: { languageCode?: string | null; isInternational?: boolean },
+  activeLang: SupportedLanguage,
+  subtitleLangsForItem?: ReadonlySet<string>,
+): InternationalPriorityTier {
+  if (activeLang === 'fa') {
+    return 0;
+  }
+  const normalizedItemLang = (item.languageCode ?? DEFAULT_LANGUAGE).trim().toLowerCase();
+  if (normalizedItemLang === activeLang) {
+    return 2;
+  }
+  if (subtitleLangsForItem && subtitleLangsForItem.has(activeLang)) {
+    return 2;
+  }
+  if (item.isInternational === true) {
+    return 1;
+  }
+  return 0;
+}
+
+/**
+ * Stage 43 smart language + international prioritization:
+ * - In 'fa' mode: preserves standard Persian filtering.
+ * - In non-'fa' mode: returns Tier 2 (matching language or matching subtitle track) and
+ *   Tier 1 (`isInternational: true`) items when any exist in the provided pool; otherwise
+ *   safely falls back to Persian items from the same pool without leaking external items.
+ */
+export function filterContentsForLanguageWithInternationalPriority<
+  T extends { id: number; languageCode?: string | null; isInternational?: boolean },
+>(
+  items: readonly T[],
+  activeLang: SupportedLanguage,
+  subtitleLangsByContentId?: ReadonlyMap<number, ReadonlySet<string>>,
+): {
+  items: T[];
+  tierByContentId: Map<number, InternationalPriorityTier>;
+} {
+  const tierByContentId = new Map<number, InternationalPriorityTier>();
+
+  if (activeLang === 'fa') {
+    const faItems = filterContentsByLanguageWithFallback(items, 'fa');
+    for (const item of faItems) {
+      tierByContentId.set(item.id, 0);
+    }
+    return { items: faItems, tierByContentId };
+  }
+
+  const prioritized: T[] = [];
+  for (const item of items) {
+    const tier = computeInternationalPriorityTier(
+      item,
+      activeLang,
+      subtitleLangsByContentId?.get(item.id),
+    );
+    tierByContentId.set(item.id, tier);
+    if (tier >= 1) {
+      prioritized.push(item);
+    }
+  }
+
+  if (prioritized.length > 0) {
+    return { items: prioritized, tierByContentId };
+  }
+
+  const fallback = filterContentsByLanguageWithFallback(items, activeLang);
+  for (const item of fallback) {
+    if (!tierByContentId.has(item.id)) {
+      tierByContentId.set(item.id, 0);
+    }
+  }
+  return { items: fallback, tierByContentId };
+}

@@ -192,19 +192,42 @@ export function sanitizeVttText(vttText: string): string {
 export interface PreparedSubtitleVtt {
   vttText: string;
   mimeType: 'text/vtt';
+  detectedEncoding?: 'utf-8' | 'windows-1256';
 }
 
 /**
- * Decodes raw subtitle bytes (.srt or .vtt) and returns sanitized WebVTT text ready for Blob creation.
+ * Decodes raw subtitle bytes (.srt or .vtt) with UTF-8 / Windows-1256 auto-detection
+ * and returns sanitized WebVTT text ready for Blob creation.
  */
 export function prepareSubtitleVttBlob(
   bytes: Uint8Array,
   originalFileName: string,
   mimeType?: string,
 ): PreparedSubtitleVtt {
-  const decoded = new TextDecoder('utf-8', { fatal: false })
-    .decode(bytes)
-    .replace(/^\uFEFF/, '');
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  let decoded = '';
+  let detectedEncoding: 'utf-8' | 'windows-1256' = 'utf-8';
+
+  try {
+    const utf8 = new TextDecoder('utf-8', { fatal: true }).decode(copy);
+    if (!utf8.includes('\uFFFD')) {
+      decoded = utf8.replace(/^\uFEFF/, '');
+    } else {
+      throw new Error('UTF8_REPLACEMENT');
+    }
+  } catch {
+    detectedEncoding = 'windows-1256';
+    try {
+      decoded = new TextDecoder('windows-1256', { fatal: false })
+        .decode(copy)
+        .replace(/^\uFEFF/, '');
+    } catch {
+      decoded = new TextDecoder('utf-8', { fatal: false })
+        .decode(copy)
+        .replace(/^\uFEFF/, '');
+    }
+  }
 
   const lowerName = (originalFileName ?? '').trim().toLowerCase();
   const lowerMime = (mimeType ?? '').trim().toLowerCase();
@@ -220,5 +243,6 @@ export function prepareSubtitleVttBlob(
   return {
     vttText,
     mimeType: 'text/vtt',
+    detectedEncoding,
   };
 }

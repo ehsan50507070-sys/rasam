@@ -63,8 +63,32 @@ import {
   mapValidationFieldToTab,
   type ContentFormFeedback,
   type FormTabKey,
+  type SubtitleDraftItem,
   type UseAdminContentFormResult,
 } from './types';
+
+const VIDEO_FILE_EXT_RE = /\.(?:mp4|webm|mkv|mov|m4v|m3u8|mpd)(?:$|\?)/i;
+
+function hasAttachedVideoMedia(files: readonly SaveContentFileInput[]): boolean {
+  return files.some((file) => {
+    if (file.kind === ContentFileKind.StreamManifest) {
+      return true;
+    }
+    if (file.mimeType && file.mimeType.toLowerCase().startsWith('video/')) {
+      return true;
+    }
+    if (file.originalFileName && VIDEO_FILE_EXT_RE.test(file.originalFileName)) {
+      return true;
+    }
+    if (file.externalUrl) {
+      const lowerUrl = file.externalUrl.toLowerCase();
+      if (VIDEO_FILE_EXT_RE.test(lowerUrl) || lowerUrl.includes('aparat.com')) {
+        return true;
+      }
+    }
+    return false;
+  });
+}
 
 export interface UseAdminContentFormOptions {
   currentRoute: string;
@@ -137,6 +161,7 @@ export function useAdminContentForm({
 
   // Collections
   const [files, setFiles] = useState<SaveContentFileInput[]>([]);
+  const [subtitles, setSubtitles] = useState<SubtitleDraftItem[]>([]);
   const [sources, setSources] = useState<SaveContentSourceInput[]>([]);
   const [topicIds, setTopicIds] = useState<number[]>([]);
   const [tagIds, setTagIds] = useState<number[]>([]);
@@ -317,6 +342,27 @@ export function useAdminContentForm({
             qualityLabel: f.qualityLabel ?? null,
             bandwidthKbps: f.bandwidthKbps ?? null,
             streamProtocol: f.streamProtocol ?? null,
+          })),
+        );
+        const persistedSubs =
+          await appContainer.contentSubtitleService.getSubtitlesForContentAsync(agg.item.id);
+        if (!isMountedRef.current) return;
+        setSubtitles(
+          persistedSubs.map((sub) => ({
+            clientKey: `sub-id-${sub.id}`,
+            id: sub.id,
+            languageCode: sub.languageCode,
+            label: sub.label,
+            direction: sub.direction,
+            isDefault: sub.isDefault,
+            vttContent: sub.vttContent,
+            initialVttContent: sub.vttContent,
+            accumulatedShiftSeconds: 0,
+            cueCount: sub.cueCount,
+            originalFormat: sub.originalFormat,
+            externalUrl: sub.externalUrl ?? null,
+            detectedEncoding: sub.detectedEncoding,
+            originalFileName: sub.originalFileName ?? null,
           })),
         );
         setTopicIds(agg.topicIds);
@@ -1039,6 +1085,45 @@ export function useAdminContentForm({
         }
       }
 
+      const syncedSubsRes =
+        await appContainer.contentSubtitleService.syncSubtitlesForContentAsync(
+          currentUser,
+          saved.item.id,
+          subtitles.map((s) => ({
+            id: s.id,
+            languageCode: s.languageCode,
+            label: s.label,
+            isDefault: s.isDefault,
+            vttContent: s.vttContent,
+            originalFormat: s.originalFormat,
+            externalUrl: s.externalUrl ?? null,
+            detectedEncoding: s.detectedEncoding,
+            originalFileName: s.originalFileName ?? null,
+          })),
+          currentRoute,
+        );
+      if (!isMountedRef.current) return null;
+      if (syncedSubsRes.ok) {
+        setSubtitles(
+          syncedSubsRes.saved.map((sub) => ({
+            clientKey: `sub-id-${sub.id}`,
+            id: sub.id,
+            languageCode: sub.languageCode,
+            label: sub.label,
+            direction: sub.direction,
+            isDefault: sub.isDefault,
+            vttContent: sub.vttContent,
+            initialVttContent: sub.vttContent,
+            accumulatedShiftSeconds: 0,
+            cueCount: sub.cueCount,
+            originalFormat: sub.originalFormat,
+            externalUrl: sub.externalUrl ?? null,
+            detectedEncoding: sub.detectedEncoding,
+            originalFileName: sub.originalFileName ?? null,
+          })),
+        );
+      }
+
       setChangeNote('');
       void refreshRevisionCount(saved.item.id);
       setFeedback({
@@ -1151,6 +1236,45 @@ export function useAdminContentForm({
           }
           return;
         }
+      }
+
+      const syncedSubsRes =
+        await appContainer.contentSubtitleService.syncSubtitlesForContentAsync(
+          currentUser,
+          savedId,
+          subtitles.map((s) => ({
+            id: s.id,
+            languageCode: s.languageCode,
+            label: s.label,
+            isDefault: s.isDefault,
+            vttContent: s.vttContent,
+            originalFormat: s.originalFormat,
+            externalUrl: s.externalUrl ?? null,
+            detectedEncoding: s.detectedEncoding,
+            originalFileName: s.originalFileName ?? null,
+          })),
+          currentRoute,
+        );
+      if (!isMountedRef.current) return;
+      if (syncedSubsRes.ok) {
+        setSubtitles(
+          syncedSubsRes.saved.map((sub) => ({
+            clientKey: `sub-id-${sub.id}`,
+            id: sub.id,
+            languageCode: sub.languageCode,
+            label: sub.label,
+            direction: sub.direction,
+            isDefault: sub.isDefault,
+            vttContent: sub.vttContent,
+            initialVttContent: sub.vttContent,
+            accumulatedShiftSeconds: 0,
+            cueCount: sub.cueCount,
+            originalFormat: sub.originalFormat,
+            externalUrl: sub.externalUrl ?? null,
+            detectedEncoding: sub.detectedEncoding,
+            originalFileName: sub.originalFileName ?? null,
+          })),
+        );
       }
 
       const pubRes = await appContainer.contentManagementService.publishContent(
@@ -1324,6 +1448,20 @@ export function useAdminContentForm({
     () => (externalUrlInput.trim() ? validateExternalUrl(externalUrlInput) : null),
     [externalUrlInput],
   );
+  const showSubtitlesTab = useMemo(
+    () =>
+      format === 'Video' ||
+      format === 'Film' ||
+      hasAttachedVideoMedia(files) ||
+      subtitles.length > 0,
+    [format, files, subtitles.length],
+  );
+
+  useEffect(() => {
+    if (!showSubtitlesTab && activeTab === 'subtitles') {
+      setActiveTab('basic');
+    }
+  }, [showSubtitlesTab, activeTab]);
 
   return {
     activeTab,
@@ -1441,7 +1579,16 @@ export function useAdminContentForm({
       onToggleFileDownloadable: toggleFileDownloadable,
       onMoveFile: moveFile,
       onRemoveFileAt: removeFileAt,
+      subtitleCount: subtitles.length,
+      showSubtitlesTab,
+      onOpenSubtitlesTab: () => setActiveTab('subtitles'),
     },
+    subtitlesTabProps: {
+      subtitles,
+      onChangeSubtitles: setSubtitles,
+    },
+    showSubtitlesTab,
+    subtitleCount: subtitles.length,
     sourcesTabProps: {
       sources,
       sourceTitleInput,

@@ -8,13 +8,18 @@ import type {
 } from '../abstractions/catalogSearchEngine';
 import type { IClock } from '../abstractions/IClock';
 import type { IContentRepository } from '../abstractions/contentRepository';
+import type { ISearchSynonymRepository } from '../abstractions/searchEnhancementsRepository';
 import type { ISearchNormalizer } from '../abstractions/searchNormalizer';
+import type { IContentSubtitleRepository } from '../abstractions/subtitleRepository';
 import type { ITaxonomyRepository } from '../abstractions/taxonomyRepository';
+import type { ContentSubtitle } from '../domain/subtitles';
 import {
   CONTENT_FORMATS,
+  ContentFileKind,
   ContentStatus,
   type AudienceLevel,
   type ContentAgeGroup,
+  type ContentFile,
   type ContentFormat,
   type ContentItem,
   type ContentPerson,
@@ -22,23 +27,26 @@ import {
   type ContentTopic,
   type TargetGender,
 } from '../domain/content';
-import type {
-  AgeGroup,
-  ImpactLevel,
-  Person,
-  Tag,
-  Topic,
+import {
+  expandAgeGroupIdsWithLegacyAlias,
+  type AgeGroup,
+  type ImpactLevel,
+  type Person,
+  type Tag,
+  type Topic,
 } from '../domain/taxonomy';
 import type { SupportedLanguage } from '../domain/i18n';
 import {
   applyAgeGroupRulesWithMeta,
   isContentAllowedForAgeGroup,
+  isExclusiveAgeGroupTarget,
   type AgePriorityGroup,
 } from './ageRuleService';
 import { normalizeDigits } from './identifierService';
 import {
-  filterContentsByLanguageWithFallback,
+  filterContentsForLanguageWithInternationalPriority,
   normalizeSupportedLanguage,
+  type InternationalPriorityTier,
 } from './localizationService';
 import { subscribeCatalogInvalidation } from './catalogCacheInvalidation';
 import {
@@ -46,8 +54,10 @@ import {
   normalizeImpactTier,
   normalizeTargetGender,
 } from './contentIdentityService';
+import type { SearchSynonymGroup } from '../domain/searchEnhancements';
 import { LocalInvertedSearchIndex } from './invertedSearchIndex';
 import { defaultSearchNormalizer } from './searchNormalizer';
+import { expandQueryWithSynonyms } from './searchSynonymService';
 
 export type CatalogSortOption = 'latest' | 'most_viewed' | 'most_liked';
 
@@ -148,6 +158,12 @@ export interface CatalogDataset {
   contentTags: readonly ContentTag[];
   contentPersons: readonly ContentPerson[];
   contentAgeGroups: readonly ContentAgeGroup[];
+  /** Stage 43 optional files list for subtitle-track language matching */
+  files?: readonly ContentFile[];
+  /** Stage 44 optional persistent multilingual subtitles for international ranking */
+  subtitles?: readonly ContentSubtitle[];
+  /** Stage 43b optional active search synonym groups for query-time expansion */
+  synonymGroups?: readonly SearchSynonymGroup[];
 }
 
 export interface PublicCatalogQuery {
@@ -169,6 +185,8 @@ export interface PublicCatalogQuery {
   /** Optional opaque keyset cursor for O(1)-stable deep pagination */
   cursor?: string | null;
   activeAgeGroup: AgeGroup | null;
+  /** Stage 43: when user explicitly clears their age checkbox (ages=all), open all public content */
+  bypassChildHardFilter?: boolean;
   language?: SupportedLanguage;
 }
 
@@ -180,6 +198,10 @@ export interface CatalogContentCardItem {
   ageGroupIds: number[];
   primaryTopicName: string | null;
   priorityGroup: AgePriorityGroup;
+  /** Stage 43: true when item targets exclusively 1 canonical age group matching the active filter */
+  isExclusiveAgeMatch?: boolean;
+  /** Stage 43: international priority tier in non-Persian UI language mode (2 > 1 > 0) */
+  internationalPriorityTier?: InternationalPriorityTier;
 }
 
 export interface CatalogFacetsCounts {
@@ -241,17 +263,60 @@ function createEmptyFormatsRecord(): Record<ContentFormat, number> {
 function computePriorityGroup(
   itemAgeGroupIds: readonly number[],
   activeAgeGroup: AgeGroup | null,
+  allAgeGroups: readonly AgeGroup[] = [],
 ): AgePriorityGroup {
   if (!activeAgeGroup) {
     return itemAgeGroupIds.length === 0 ? 2 : 3;
   }
-  if (itemAgeGroupIds.includes(activeAgeGroup.id)) {
+  const expandedActiveIds = expandAgeGroupIdsWithLegacyAlias(
+    [activeAgeGroup.id],
+    allAgeGroups,
+  );
+  if (itemAgeGroupIds.some((id) => expandedActiveIds.includes(id))) {
     return 1;
   }
   if (itemAgeGroupIds.length === 0) {
     return 2;
   }
   return 3;
+}
+
+function buildSubtitleLangMap(
+  files: readonly ContentFile[] | undefined,
+  subtitles?: readonly ContentSubtitle[] | undefined,
+): Map<number, Set<string>> {
+  const map = new Map<number, Set<string>>();
+  const addLang = (contentId: number, rawLang: string | null | undefined) => {
+    if (!rawLang) return;
+    const normalizedLang = rawLang.trim().toLowerCase();
+    if (!normalizedLang) return;
+    const primary = normalizedLang.split(/[-_]/)[0] ?? normalizedLang;
+    let set = map.get(contentId);
+    if (!set) {
+      set = new Set<string>();
+      map.set(contentId, set);
+    }
+    set.add(normalizedLang);
+    if (primary) {
+      set.add(primary);
+    }
+  };
+
+  if (files && files.length > 0) {
+    for (let i = 0; i < files.length; i += 1) {
+      const file = files[i];
+      if (file.kind === ContentFileKind.Subtitle) {
+        addLang(file.contentId, file.subtitleLang);
+      }
+    }
+  }
+  if (subtitles && subtitles.length > 0) {
+    for (let i = 0; i < subtitles.length; i += 1) {
+      const sub = subtitles[i];
+      addLang(sub.contentId, sub.languageCode);
+    }
+  }
+  return map;
 }
 
 /**
@@ -310,9 +375,14 @@ interface CompiledSearchQuery {
   normalizedQuery: string;
   compactQuery: string;
   tokens: string[];
+  expandedGroups: string[][];
 }
 
-function compileSearchQuery(rawQuery: string | undefined, normalizer: ISearchNormalizer): CompiledSearchQuery {
+function compileSearchQuery(
+  rawQuery: string | undefined,
+  normalizer: ISearchNormalizer,
+  synonymGroups?: readonly SearchSynonymGroup[],
+): CompiledSearchQuery {
   const normalizedQuery = normalizer.normalize(rawQuery ?? '');
   if (!normalizedQuery) {
     return {
@@ -320,14 +390,39 @@ function compileSearchQuery(rawQuery: string | undefined, normalizer: ISearchNor
       normalizedQuery: '',
       compactQuery: '',
       tokens: [],
+      expandedGroups: [],
     };
   }
+  const expandedGroups =
+    synonymGroups && synonymGroups.length > 0
+      ? expandQueryWithSynonyms(normalizedQuery, synonymGroups, normalizer)
+      : [];
   return {
     hasQuery: true,
     normalizedQuery,
     compactQuery: normalizedQuery.replace(/\s+/g, ''),
     tokens: normalizedQuery.split(' ').filter((t) => t.length > 0),
+    expandedGroups,
   };
+}
+
+function matchesPhraseInHaystack(
+  phrase: string,
+  normHaystack: string,
+  compactHaystack: string,
+): boolean {
+  if (normHaystack.includes(phrase)) {
+    return true;
+  }
+  const compactPhrase = phrase.replace(/\s+/g, '');
+  if (compactPhrase.length >= 2 && compactHaystack.includes(compactPhrase)) {
+    return true;
+  }
+  const parts = phrase.split(' ').filter((t) => t.length > 0);
+  if (parts.length > 1) {
+    return parts.every((part) => normHaystack.includes(part) || compactHaystack.includes(part));
+  }
+  return false;
 }
 
 function matchesCompiledQuery(
@@ -344,14 +439,20 @@ function matchesCompiledQuery(
       ? `${item.title} ${item.summary} ${item.searchText}`
       : `${item.title} ${item.summary}`;
   const normHaystack = normalizer.normalize(combinedRaw);
+  const compactHaystack = normHaystack.replace(/\s+/g, '');
 
   if (normHaystack.includes(compiled.normalizedQuery)) {
     return true;
   }
 
-  const compactHaystack = normHaystack.replace(/\s+/g, '');
   if (compiled.compactQuery.length >= 2 && compactHaystack.includes(compiled.compactQuery)) {
     return true;
+  }
+
+  if (compiled.expandedGroups.length > 0) {
+    return compiled.expandedGroups.every((alternatives) =>
+      alternatives.some((alt) => matchesPhraseInHaystack(alt, normHaystack, compactHaystack)),
+    );
   }
 
   if (compiled.tokens.length > 1) {
@@ -412,9 +513,17 @@ export function queryPublicCatalog(
   const personFilterSet = new Set<number>(query.personIds ?? []);
   const formatFilterSet = new Set<ContentFormat>(query.formats ?? []);
   const impactFilterSet = new Set<number>(query.impactLevelIds ?? []);
-  const ageFilterSet = new Set<number>(query.filterAgeGroupIds ?? []);
+  // Stage 43: expand filterAgeGroupIds so selecting 'youth' also matches legacy 'adult' links
+  const expandedFilterAgeGroupIds = expandAgeGroupIdsWithLegacyAlias(
+    query.filterAgeGroupIds ?? [],
+    dataset.ageGroups,
+  );
+  const ageFilterSet = new Set<number>(expandedFilterAgeGroupIds);
+  const youthGroup = dataset.ageGroups.find((g) => g.key === 'youth');
+  const adultGroup = dataset.ageGroups.find((g) => g.key === 'adult');
+  const subtitleLangsByContent = buildSubtitleLangMap(dataset.files, dataset.subtitles);
 
-  const compiledQuery = compileSearchQuery(query.query, normalizer);
+  const compiledQuery = compileSearchQuery(query.query, normalizer, dataset.synonymGroups);
 
   const facetsCounts: CatalogFacetsCounts = {
     topics: {},
@@ -436,6 +545,8 @@ export function queryPublicCatalog(
     personIds: number[];
     ageGroupIds: number[];
     primaryTopicName: string | null;
+    isExclusiveAgeMatch: boolean;
+    internationalPriorityTier: InternationalPriorityTier;
   }
 
   const matchedCandidates: PreparedCandidate[] = [];
@@ -448,24 +559,29 @@ export function queryPublicCatalog(
       continue;
     }
     const ageGroupIds = ageGroupsByContent.get(item.id) ?? [];
-    // Rule 2: Active AgeGroup Section 3.2 hard filter (non-bypassable for child)
-    if (!isContentAllowedForAgeGroup(ageGroupIds, query.activeAgeGroup)) {
+    // Rule 2: Active AgeGroup Section 3.2 hard filter (bypassable only via explicit Stage 43 ages=all)
+    if (
+      !query.bypassChildHardFilter &&
+      !isContentAllowedForAgeGroup(ageGroupIds, query.activeAgeGroup)
+    ) {
       continue;
     }
     ageSafePublishedItems.push(item);
   }
 
   const activeLanguage = normalizeSupportedLanguage(query.language);
-  const languageFilteredItems = filterContentsByLanguageWithFallback(
+
+  // Stage 43: Compute facet counts across language-prioritized age-safe pool (before age checkbox filter)
+  const facetLanguagePool = filterContentsForLanguageWithInternationalPriority(
     ageSafePublishedItems,
     activeLanguage,
+    subtitleLangsByContent,
   );
 
-  for (let i = 0; i < languageFilteredItems.length; i += 1) {
-    const item = languageFilteredItems[i];
+  for (let i = 0; i < facetLanguagePool.items.length; i += 1) {
+    const item = facetLanguagePool.items[i];
     const ageGroupIds = ageGroupsByContent.get(item.id) ?? [];
 
-    // Rule 5: Normalized search query filter (uses O(1) inverted index candidate set when available)
     if (compiledQuery.hasQuery) {
       if (candidateIds !== undefined && candidateIds !== null) {
         if (!candidateIds.has(item.id)) {
@@ -480,7 +596,6 @@ export function queryPublicCatalog(
     const tagIds = tagsByContent.get(item.id) ?? [];
     const personIds = personsByContent.get(item.id) ?? [];
 
-    // Accumulate facet counts across age-safe, search-matched published items
     facetsCounts.formats[item.format] = (facetsCounts.formats[item.format] ?? 0) + 1;
 
     if (item.impactLevelId !== null) {
@@ -488,7 +603,6 @@ export function queryPublicCatalog(
         (facetsCounts.impactLevels[item.impactLevelId] ?? 0) + 1;
     }
 
-    // Topic facet count includes ancestor propagation (deduplicated per content item)
     if (topicIds.length > 0) {
       const countedTopicsForItem = new Set<number>();
       for (let t = 0; t < topicIds.length; t += 1) {
@@ -513,9 +627,24 @@ export function queryPublicCatalog(
       facetsCounts.persons[pid] = (facetsCounts.persons[pid] ?? 0) + 1;
     }
 
+    // Count ageGroups; also merge legacy 'adult' count into canonical 'youth' (deduped per item)
+    const countedAgesForItem = new Set<number>();
     for (let a = 0; a < ageGroupIds.length; a += 1) {
       const aid = ageGroupIds[a];
-      facetsCounts.ageGroups[aid] = (facetsCounts.ageGroups[aid] ?? 0) + 1;
+      if (!countedAgesForItem.has(aid)) {
+        countedAgesForItem.add(aid);
+        facetsCounts.ageGroups[aid] = (facetsCounts.ageGroups[aid] ?? 0) + 1;
+      }
+      if (
+        adultGroup &&
+        youthGroup &&
+        aid === adultGroup.id &&
+        !countedAgesForItem.has(youthGroup.id)
+      ) {
+        countedAgesForItem.add(youthGroup.id);
+        facetsCounts.ageGroups[youthGroup.id] =
+          (facetsCounts.ageGroups[youthGroup.id] ?? 0) + 1;
+      }
     }
 
     const itemImpactTier = normalizeImpactTier(item, dataset.impactLevels);
@@ -537,6 +666,59 @@ export function queryPublicCatalog(
       facetsCounts.audienceLevels[itemAudienceLevel] =
         (facetsCounts.audienceLevels[itemAudienceLevel] ?? 0) + 1;
     }
+  }
+
+  // Stage 43 Zero-Leak Rule:
+  // When explicit age checkboxes are active (`ageFilterSet.size > 0`), restrict strictly to
+  // items matching the selected canonical age group(s) FIRST, then apply smart international
+  // language prioritization ONLY inside that exact age-matched pool (never leaking other ages).
+  const baseCandidateItems =
+    ageFilterSet.size > 0
+      ? ageSafePublishedItems.filter((item) => {
+          const itemAges = ageGroupsByContent.get(item.id) ?? [];
+          return hasAnyMatch(itemAges, ageFilterSet);
+        })
+      : ageSafePublishedItems;
+
+  const { items: languageFilteredItems, tierByContentId } =
+    ageFilterSet.size > 0
+      ? filterContentsForLanguageWithInternationalPriority(
+          baseCandidateItems,
+          activeLanguage,
+          subtitleLangsByContent,
+        )
+      : facetLanguagePool;
+
+  const targetAgeIdsForExclusivity: readonly number[] =
+    query.filterAgeGroupIds && query.filterAgeGroupIds.length > 0
+      ? query.filterAgeGroupIds
+      : query.activeAgeGroup
+        ? [query.activeAgeGroup.id]
+        : [];
+
+  for (let i = 0; i < languageFilteredItems.length; i += 1) {
+    const item = languageFilteredItems[i];
+    const ageGroupIds = ageGroupsByContent.get(item.id) ?? [];
+
+    // Rule 5: Normalized search query filter (uses O(1) inverted index candidate set when available)
+    if (compiledQuery.hasQuery) {
+      if (candidateIds !== undefined && candidateIds !== null) {
+        if (!candidateIds.has(item.id)) {
+          continue;
+        }
+      } else if (!matchesCompiledQuery(item, compiledQuery, normalizer)) {
+        continue;
+      }
+    }
+
+    const topicIds = topicsByContent.get(item.id) ?? [];
+    const tagIds = tagsByContent.get(item.id) ?? [];
+    const personIds = personsByContent.get(item.id) ?? [];
+
+    const itemImpactTier = normalizeImpactTier(item, dataset.impactLevels);
+    const itemTargetGender = normalizeTargetGender(item.targetGender);
+    const itemAudienceLevel = normalizeAudienceLevel(item.audienceLevel);
+    const itemIsInternational = Boolean(item.isInternational);
 
     // Rule 3 & 4: AND across groups, OR within each group
     if (topicFilterSet.size > 0 && !hasAnyMatch(topicIds, topicFilterSet)) {
@@ -567,7 +749,11 @@ export function queryPublicCatalog(
     if (query.isInternationalOnly === true && !itemIsInternational) {
       continue;
     }
-    if (query.targetGender && query.targetGender !== 'all' && itemTargetGender !== query.targetGender) {
+    if (
+      query.targetGender &&
+      query.targetGender !== 'all' &&
+      itemTargetGender !== query.targetGender
+    ) {
       continue;
     }
     if (
@@ -581,6 +767,12 @@ export function queryPublicCatalog(
     const primaryTopicName =
       topicIds.length > 0 ? (topicNameById.get(topicIds[0]) ?? null) : null;
 
+    const isExclusiveAgeMatch = isExclusiveAgeGroupTarget(
+      ageGroupIds,
+      targetAgeIdsForExclusivity,
+      dataset.ageGroups,
+    );
+
     matchedCandidates.push({
       item,
       topicIds,
@@ -588,10 +780,12 @@ export function queryPublicCatalog(
       personIds,
       ageGroupIds,
       primaryTopicName,
+      isExclusiveAgeMatch,
+      internationalPriorityTier: tierByContentId.get(item.id) ?? 0,
     });
   }
 
-  // Rule 6: Sorting
+  // Rule 6: Sorting (Stage 43: smart international tier + priorityGroup + exclusive-over-shared)
   const sortMode: CatalogSortOption = query.sort ?? 'latest';
   let sortedEntries: CatalogContentCardItem[];
 
@@ -607,15 +801,53 @@ export function queryPublicCatalog(
       query.activeAgeGroup,
     );
 
-    sortedEntries = prioritized.map((entry) => ({
-      item: entry.item.item,
-      topicIds: entry.item.topicIds,
-      tagIds: entry.item.tagIds,
-      personIds: entry.item.personIds,
-      ageGroupIds: entry.item.ageGroupIds,
-      primaryTopicName: entry.item.primaryTopicName,
-      priorityGroup: entry.priorityGroup,
-    }));
+    sortedEntries = prioritized
+      .map((entry) => ({
+        item: entry.item.item,
+        topicIds: entry.item.topicIds,
+        tagIds: entry.item.tagIds,
+        personIds: entry.item.personIds,
+        ageGroupIds: entry.item.ageGroupIds,
+        primaryTopicName: entry.item.primaryTopicName,
+        priorityGroup: computePriorityGroup(
+          entry.item.ageGroupIds,
+          query.activeAgeGroup,
+          dataset.ageGroups,
+        ),
+        isExclusiveAgeMatch: entry.item.isExclusiveAgeMatch,
+        internationalPriorityTier: entry.item.internationalPriorityTier,
+      }))
+      .sort((a, b) => {
+        // 1. Stage 43b hard boundary: preserve age priority group (1 = explicit match, 2 = universal, 3 = other)
+        //    BEFORE international tier so non-matching age items never outrank matching age items.
+        if (a.priorityGroup !== b.priorityGroup) {
+          return a.priorityGroup - b.priorityGroup;
+        }
+        // 2. Within the age-allowed pool in non-Persian UI mode, prioritize native/subtitled (2) > international (1) > fallback (0)
+        const tierDiff = (b.internationalPriorityTier ?? 0) - (a.internationalPriorityTier ?? 0);
+        if (tierDiff !== 0) {
+          return tierDiff;
+        }
+        // 3. Stage 43 Exclusive-over-Shared priority: content exclusively targeting 1 canonical
+        //    age group ranks strictly ahead of shared multi-age content
+        const exclA = a.isExclusiveAgeMatch ? 1 : 0;
+        const exclB = b.isExclusiveAgeMatch ? 1 : 0;
+        if (exclB !== exclA) {
+          return exclB - exclA;
+        }
+        // 4. Newest first tie-breakers
+        const pubDiff =
+          parseTimestampMs(b.item.publishedAt) - parseTimestampMs(a.item.publishedAt);
+        if (pubDiff !== 0) {
+          return pubDiff;
+        }
+        const createdDiff =
+          parseTimestampMs(b.item.createdAt) - parseTimestampMs(a.item.createdAt);
+        if (createdDiff !== 0) {
+          return createdDiff;
+        }
+        return b.item.id - a.item.id;
+      });
   } else {
     sortedEntries = matchedCandidates
       .map((c) => ({
@@ -625,7 +857,13 @@ export function queryPublicCatalog(
         personIds: c.personIds,
         ageGroupIds: c.ageGroupIds,
         primaryTopicName: c.primaryTopicName,
-        priorityGroup: computePriorityGroup(c.ageGroupIds, query.activeAgeGroup),
+        priorityGroup: computePriorityGroup(
+          c.ageGroupIds,
+          query.activeAgeGroup,
+          dataset.ageGroups,
+        ),
+        isExclusiveAgeMatch: c.isExclusiveAgeMatch,
+        internationalPriorityTier: c.internationalPriorityTier,
       }))
       .sort((a, b) => {
         const primaryMetric =
@@ -638,11 +876,22 @@ export function queryPublicCatalog(
         if (a.priorityGroup !== b.priorityGroup) {
           return a.priorityGroup - b.priorityGroup;
         }
-        const pubDiff = parseTimestampMs(b.item.publishedAt) - parseTimestampMs(a.item.publishedAt);
+        const tierDiff = (b.internationalPriorityTier ?? 0) - (a.internationalPriorityTier ?? 0);
+        if (tierDiff !== 0) {
+          return tierDiff;
+        }
+        const exclA = a.isExclusiveAgeMatch ? 1 : 0;
+        const exclB = b.isExclusiveAgeMatch ? 1 : 0;
+        if (exclB !== exclA) {
+          return exclB - exclA;
+        }
+        const pubDiff =
+          parseTimestampMs(b.item.publishedAt) - parseTimestampMs(a.item.publishedAt);
         if (pubDiff !== 0) {
           return pubDiff;
         }
-        const createdDiff = parseTimestampMs(b.item.createdAt) - parseTimestampMs(a.item.createdAt);
+        const createdDiff =
+          parseTimestampMs(b.item.createdAt) - parseTimestampMs(a.item.createdAt);
         if (createdDiff !== 0) {
           return createdDiff;
         }
@@ -759,6 +1008,8 @@ export interface ContentCatalogServiceOptions {
   cacheTtlMs?: number;
   searchEngine?: ICatalogSearchEngine;
   clock?: IClock;
+  searchSynonymRepository?: ISearchSynonymRepository;
+  contentSubtitleRepository?: IContentSubtitleRepository;
 }
 
 export interface CatalogPerformanceStats {
@@ -775,6 +1026,8 @@ export class ContentCatalogService {
   private readonly contentRepository: IContentRepository;
   private readonly taxonomyRepository: ITaxonomyRepository;
   private readonly adminRepository: IAdminRepository;
+  private readonly searchSynonymRepository?: ISearchSynonymRepository;
+  private readonly contentSubtitleRepository?: IContentSubtitleRepository;
   private readonly searchNormalizer: ISearchNormalizer;
   private readonly searchEngine: ICatalogSearchEngine;
   private readonly cacheTtlMs: number;
@@ -799,6 +1052,8 @@ export class ContentCatalogService {
     this.contentRepository = contentRepository;
     this.taxonomyRepository = taxonomyRepository;
     this.adminRepository = adminRepository;
+    this.searchSynonymRepository = options?.searchSynonymRepository;
+    this.contentSubtitleRepository = options?.contentSubtitleRepository;
     this.searchNormalizer = searchNormalizer;
     this.clock = options?.clock;
     this.cacheTtlMs =
@@ -813,6 +1068,13 @@ export class ContentCatalogService {
     };
     subscribeCatalogInvalidation(this.contentRepository, handleRepoMutated);
     subscribeCatalogInvalidation(this.taxonomyRepository, handleRepoMutated);
+    subscribeCatalogInvalidation(this.adminRepository, handleRepoMutated);
+    if (this.searchSynonymRepository) {
+      subscribeCatalogInvalidation(this.searchSynonymRepository, handleRepoMutated);
+    }
+    if (this.contentSubtitleRepository) {
+      subscribeCatalogInvalidation(this.contentSubtitleRepository, handleRepoMutated);
+    }
   }
 
   private nowMs(): number {
@@ -884,6 +1146,9 @@ export class ContentCatalogService {
       contentTags,
       contentPersons,
       contentAgeGroups,
+      files,
+      synonymGroups,
+      subtitles,
     ] = await Promise.all([
       this.contentRepository.getAllContentItems(),
       this.taxonomyRepository.getAllTopics(),
@@ -895,6 +1160,13 @@ export class ContentCatalogService {
       this.contentRepository.getAllContentTags(),
       this.contentRepository.getAllContentPersons(),
       this.contentRepository.getAllContentAgeGroups(),
+      this.contentRepository.getAllFiles(),
+      this.searchSynonymRepository
+        ? this.searchSynonymRepository.getAllSynonymGroupsAsync()
+        : Promise.resolve<SearchSynonymGroup[]>([]),
+      this.contentSubtitleRepository
+        ? this.contentSubtitleRepository.getAllSubtitlesAsync()
+        : Promise.resolve<ContentSubtitle[]>([]),
     ]);
 
     const sortedTopics = [...topics].sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
@@ -906,6 +1178,7 @@ export class ContentCatalogService {
     );
     const sortedTags = [...tags].sort((a, b) => a.name.localeCompare(b.name, 'fa'));
     const sortedPersons = [...persons].sort((a, b) => a.name.localeCompare(b.name, 'fa'));
+    const activeSynonyms = synonymGroups.filter((g) => g.enabled && g.terms.length >= 2);
 
     const bundle = {
       dataset: {
@@ -919,6 +1192,9 @@ export class ContentCatalogService {
         contentTags,
         contentPersons,
         contentAgeGroups,
+        files,
+        subtitles,
+        synonymGroups: activeSynonyms,
       },
       taxonomy: {
         topics: sortedTopics,
@@ -962,9 +1238,23 @@ export class ContentCatalogService {
     const normalizedQuery = query.query
       ? this.searchNormalizer.normalize(query.query)
       : '';
-    const candidateIds = normalizedQuery
-      ? this.searchEngine.searchIds(normalizedQuery)
-      : null;
+    let candidateIds: Set<number> | null = null;
+    if (normalizedQuery) {
+      const activeSynonyms = dataset.synonymGroups ?? [];
+      if (
+        activeSynonyms.length > 0 &&
+        typeof this.searchEngine.searchIdsWithExpandedGroups === 'function'
+      ) {
+        const expandedGroups = expandQueryWithSynonyms(
+          normalizedQuery,
+          activeSynonyms,
+          this.searchNormalizer,
+        );
+        candidateIds = this.searchEngine.searchIdsWithExpandedGroups(expandedGroups);
+      } else {
+        candidateIds = this.searchEngine.searchIds(normalizedQuery);
+      }
+    }
 
     const result = queryPublicCatalog(
       dataset,

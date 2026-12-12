@@ -7,6 +7,8 @@ export const SURVIVAL_EXPORT_IDLE_TTL_MS =
   SURVIVAL_EXPORT_IDLE_TTL_DAYS * 24 * 60 * 60 * 1000;
 
 export const EXCEL_SAFE_CELL_MAX_CHARS = 32000;
+/** Stage 44: Strict safe chunk ceiling per Excel cell (< Excel hard 32,767-char limit) */
+export const EXCEL_SUBTITLE_CHUNK_MAX_CHARS = 30000;
 
 export type SurvivalExportFormat = 'excel_xls' | 'csv_flat' | 'smart_template_txt';
 
@@ -18,6 +20,7 @@ export interface SurvivalExportCounts {
   contents: number;
   sources: number;
   files: number;
+  subtitles?: number;
   films: number;
   books: number;
   collections: number;

@@ -1,7 +1,11 @@
 import { UserCheck, Users, UserX } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { AppUser } from '../../core/domain/auth';
-import type { AgeGroup } from '../../core/domain/taxonomy';
+import {
+  getCanonicalDisplayAgeGroups,
+  resolveCanonicalAgeGroup,
+  type AgeGroup,
+} from '../../core/domain/taxonomy';
 import { useAuth } from '../auth/AuthContext';
 import {
   Alert,
@@ -100,9 +104,11 @@ export function AdminUsersPage({ currentRoute }: AdminUsersPageProps) {
     { value: 'inactive', label: t('admin.users.filter.statusInactive') },
   ];
 
+  const canonicalAgeGroups = getCanonicalDisplayAgeGroups(ageGroups);
+
   const ageGroupOptions: SelectOption[] = [
     { value: 'all', label: t('admin.users.filter.ageGroupAll') },
-    ...ageGroups.map((group) => ({
+    ...canonicalAgeGroups.map((group) => ({
       value: String(group.id),
       label: formatAgeGroupWithRange(group),
     })),
@@ -113,7 +119,8 @@ export function AdminUsersPage({ currentRoute }: AdminUsersPageProps) {
       return t('admin.users.noAgeGroup');
     }
     const found = ageGroups.find((g) => g.id === ageGroupId);
-    return found ? formatAgeGroupWithRange(found) : t('admin.users.noAgeGroup');
+    const canonical = resolveCanonicalAgeGroup(found, ageGroups);
+    return canonical ? formatAgeGroupWithRange(canonical) : t('admin.users.noAgeGroup');
   };
 
   const columns: TableColumn<AppUser>[] = [

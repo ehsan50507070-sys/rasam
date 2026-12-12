@@ -7,6 +7,7 @@ import {
   type FeatureFlagKey,
   type SiteSetting,
 } from '../domain/settings';
+import { notifyCatalogDataMutated } from './catalogCacheInvalidation';
 import { normalizeDigits } from './identifierService';
 import { PermissionPolicyService } from './permissionPolicyService';
 
@@ -153,6 +154,7 @@ export class SettingsManagementService {
 
     const flag: FeatureFlag = { key, isEnabled };
     await this.repository.upsertFeatureFlag(flag);
+    notifyCatalogDataMutated(this.repository);
 
     this.logger.info('ADMIN_FEATURE_FLAG_UPDATED', {
       actorId: actor.id,
@@ -276,6 +278,7 @@ export class SettingsManagementService {
     }
 
     await this.repository.upsertSiteSettings(normalizedSettings);
+    notifyCatalogDataMutated(this.repository);
 
     this.logger.info('ADMIN_SITE_SETTINGS_UPDATED', {
       actorId: actor.id,

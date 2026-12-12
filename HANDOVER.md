@@ -1,6 +1,6 @@
 # مستند تحویل فنی و نگهداری پلتفرم بانک محتوای «رسام» (HANDOVER.md)
 
-> **نسخه معماری:** مرحله ۴۲ (Stage 42) — پایگاه داده `IndexedDB v28`  
+> **نسخه معماری:** مرحله ۴۴ (Stage 44) — پایگاه داده `IndexedDB v31`  
 > **زبان مستند:** فارسی (همراه با چکیده انگلیسی در انتها برای توسعه‌دهندگان بین‌المللی)  
 > **هدف:** تحویل شفاف، ضدقفل‌شدگی (Anti-Lock-In) و قابل‌نگهداری برای تیم‌های توسعه، محتوا و زیرساخت آینده.
 
@@ -12,10 +12,10 @@
 
 | لایه | مسیر | مسئولیت و فایل‌های کلیدی |
 | :--- | :--- | :--- |
-| **هسته (Core)** | `src/core/` | مدل‌های دامنه (`domain/content.ts`, `domain/taxonomy.ts`, `domain/survivalExport.ts`)، اینترفیس مخازن (`abstractions/*`) و سرویس‌های خالص منطق کسب‌وکار (`contentIdentityService.ts`, `contentManagementService.ts`, `contentCatalogService.ts`, `smartImportParser.ts`, `survivalExportSerializer.ts`). بدون وابستگی به DOM یا React. |
-| **زیرساخت (Infrastructure)** | `src/infrastructure/` | پیاده‌سازی IndexedDB و مایگریشن‌های غیرمخرب (`data/migrations.ts`, `data/IndexedDbDataStore.ts`, `data/IndexedDbBackupSnapshotProvider.ts`)، تنظیمات محیطی (`config/envConfig.ts`)، زمان‌بند بقای داده (`jobs/SurvivalExportScheduler.ts`) و فایل‌استوریج (`storage/*`). |
-| **رابط کاربری (Web)** | `src/web/` | کامپوننت‌های React + Tailwind با بارگذاری تنبل (Code-Splitting) در سطح صفحات و تب‌های مدیریت (مرحله ۴۱: `admin/pages/contentForm/*`, `admin/pages/layout/*`, `admin/pages/portals/*`, `pages/profile/*`) و ترجمه‌های سه‌بخشی (`resources/fa/public.ts`, `admin.ts`, `healthTests.ts` و `en.ts`). |
-| **آزمون‌ها (Tests)** | `src/tests/` | رجیستری آزمون‌های مراحل ۱ تا ۴۲ (`stageTestRegistry.ts`) با بارگذاری تنبل هر مرحله و قابل‌اجرا در صفحه `#/health` و محیط Node (`tsx`). |
+| **هسته (Core)** | `src/core/` | مدل‌های دامنه (`domain/content.ts`, `domain/subtitles.ts`, `domain/taxonomy.ts`, `domain/searchEnhancements.ts`, `domain/survivalExport.ts`)، اینترفیس مخازن (`abstractions/*`) و سرویس‌های خالص منطق کسب‌وکار (`subtitleToolService.ts`, `contentSubtitleService.ts`, `ageRuleService.ts`, `contentIdentityService.ts`, `contentCatalogService.ts`, `searchSynonymService.ts`, `zeroResultRadarService.ts`, `smartImportParser.ts`, `survivalExportSerializer.ts`). بدون وابستگی به DOM یا React. |
+| **زیرساخت (Infrastructure)** | `src/infrastructure/` | پیاده‌سازی IndexedDB و مایگریشن‌های غیرمخرب تا `v31` (`data/migrations.ts`, `data/IndexedDbDataStore.ts`, `data/IndexedDbContentSubtitleRepository.ts`, `data/IndexedDbSearchSynonymRepository.ts`, `data/IndexedDbZeroResultRadarRepository.ts`, `data/IndexedDbBackupSnapshotProvider.ts`)، تنظیمات محیطی (`config/envConfig.ts`)، زمان‌بند بقای داده (`jobs/SurvivalExportScheduler.ts`) و فایل‌استوریج (`storage/*`). |
+| **رابط کاربری (Web)** | `src/web/` | کامپوننت‌های React + Tailwind با بارگذاری تنبل (Code-Splitting) در سطح صفحات و تب‌های مدیریت (از جمله تب شرطی تنبل `admin/pages/contentForm/AdminContentSubtitlesSection.tsx`، پخش‌کننده ضدتداخل `components/players/VideoPlayerBox.tsx`، و ترجمه‌های سه‌بخشی `resources/fa/public.ts`, `admin.ts`, `healthTests.ts` و `en.ts`). |
+| **آزمون‌ها (Tests)** | `src/tests/` | رجیستری آزمون‌های مراحل ۱ تا ۴۴ (`stageTestRegistry.ts`) با بارگذاری تنبل هر مرحله و قابل‌اجرا در صفحه `#/health` و محیط Node (`tsx`). |
 
 ---
 
@@ -119,7 +119,41 @@
 
 ---
 
-## ۵. قوانین و مرزهای غیرقابل‌تغییر پروژه (Immutable Guardrails)
+## ۵. تکامل مراحل ۴۳ و ۴۳ب (رده‌بندی سنی ۳گروهه، فرهنگ مترادف‌ها و رادار جستجوهای بی‌نتیجه)
+
+1. **یکپارچه‌سازی ۳ گروه سنی استاندارد (`IndexedDB v29`):**
+   - سه گروه سنی رسمی **کودک (۴ تا ۹ سال)**، **نوجوان (۱۰ تا ۱۵ سال)** و **جوان (۱۶+ سال، شامل بزرگسالان)** جایگزین ساختار ۴تایی قبلی شده‌اند و ارجاع‌های میراث `adult` به‌صورت غیرمخرب به `youth` نگاشت می‌شوند.
+   - تغییر نقش/رده از هدر حذف شده و انتخاب موقت رده سنی در بانک محتوا (`sessionStorage` + `?ages=...` / `?ages=all`) بدون تغییر پروفایل کاربر حفظ می‌شود و با بنر واضح و دکمه «بازگشت به رده سنی من» قابل ریست است.
+   - قوانین **اولویت محتوای اختصاصی بر مشترک** و **عدم نشت در کمبود محتوا (Zero-Leak)** از طریق `ageRuleService` در همه صفحات (`ContentBankPage`, `HomePage`, `FilmsPortalPage`, `BooksPortalPage`, `GamesPortalPage`) یکپارچه اعمال می‌شوند؛ در زبان غیرفارسی، اولویت محتوای بین‌المللی/زیرنویس فقط در همان مجموعه مجاز سنی اعمال شده و هرگز باعث نشت سنی نمی‌شود.
+2. **فرهنگ مترادف‌های جستجو (`IndexedDB v30` — جدول `searchSynonyms`):**
+   - بسط هم‌معناها در زمان جستجو (Query-Time Expansion، از جمله عبارت‌های چندکلمه‌ای مثل «هوش مصنوعی» ↔ «AI» و «کارتون» ↔ «انیمیشن») بدون تورم ایندکس معکوس مرحله ۳۹.
+   - مدیریت از تب تنبل **مدیریت ← دسته‌بندی‌ها ← مترادف‌های جستجو** (`taxonomy.manage`) با ابطال خودکار کش جستجو و پوشش خودکار در پشتیبان `.bak`.
+3. **رادار جستجوهای بی‌نتیجه (`IndexedDB v30` — جدول `zeroResultSearches`):**
+   - ثبت تجمیعی جستجوهای بی‌نتیجه (حداقل ۲ کاراکتر) با تفکیک رده سنی (`child | teen | youth | all`)، محافظت ضدتورم شامل debounce ۸۰۰ms یا ثبت صریح، پنجره ضدتکرار ۱۰ دقیقه‌ای و سقف اکید **۵۰۰ رکورد**.
+   - مدیریت از تب تنبل **مدیریت ← داشبورد ← رادار جستجوهای بی‌نتیجه** (`dashboard.view`) همراه با تیک «تأمین / بررسی شد» و خروجی CSV ضدفرمول (UTF-8 BOM).
+
+---
+
+## ۶. سیستم حرفه‌ای مدیریت زیرنویس چندزبانه (مرحله ۴۴ — `IndexedDB v31`)
+
+1. **ذخیره‌سازی ماندگار و غیرمخرب (`contentSubtitles`):**
+   - جدول `contentSubtitles` با ایندکس یکتای `[contentId, languageCode]` متن کامل استاندارد `WebVTT` با کدگذاری UTF-8، عنوان نمایشی (`label`)، جهت خودکار (`rtl` برای `fa/ar/ur/he` و `ltr` برای سایر زبان‌ها)، تعداد خطوط (`cueCount`)، `isDefault` (حداکثر یک پیش‌فرض در هر کلیپ) و `originalFormat` را ذخیره می‌کند.
+   - سازگاری کامل با زیرنویس‌های قدیمی مرحله ۳۳ (`ContentFileKind.Subtitle`) حفظ شده است.
+2. **مهندسی و ایمن‌سازی `.srt` ← `.vtt` (`subtitleToolService.ts`):**
+   - تشخیص خودکار کدگذاری `UTF-8` و بازگشت خودکار به `windows-1256` برای زیرنویس‌های فارسی قدیمی (با سقف حجم ۵ مگابایت).
+   - تبدیل خودکار `H:MM:SS,mmm` / `HH:MM:SS,mmm` / `MM:SS,mmm`، پاک‌سازی BOM و تگ‌های ASS (`{\an8}`) و ضد-XSS سخت‌گیرانه (حفظ صرفاً `<b>`, `<i>`, `<u>`)، اعتبارسنجی ساختار و همپوشانی، شیفت زمان با کف `00:00:00.000` و فاصله حداقلی `100ms` و ایزوله‌سازی BiDi (`RLI/PDI`).
+3. **پخش‌کننده ضدتداخل و ضدنشت حافظه (`VideoPlayerBox.tsx`):**
+   - اولویت هوشمند انتخاب اولیه: **ترجیح ذخیره‌شده کاربر ← تطبیق با زبان رابط کاربری ← زیرنویس پیش‌فرض کلیپ**.
+   - تعویض انحصاری `textTracks` (`mode = 'showing'` فقط برای ترک انتخابی و `'disabled'` برای سایر ترک‌ها)، غیرفعال‌سازی `hls.subtitleTrack = -1` در استریم HLS، آزادسازی کامل `URL.revokeObjectURL`، و تنظیمات اندازه فونت + پوشش پس‌زمینه مات برای پوشاندن زیرنویس چسبیده (Hardsub).
+4. **حضور ۱۰۰٪ در پشتیبان `.bak` و خروجی‌های بقای داده مرحله ۴۰:**
+   - **پشتیبان `.bak`:** جدول `contentSubtitles` جزو استورهای حذف‌شده نیست و به‌طور کامل در بسته `.bak` و بازیابی آزمایشی (`MerajAndisheh_RestoreTestDB`) منتقل می‌شود.
+   - **اکسل بقای داده (شیت `زیرنویس‌ها`):** برای جلوگیری از خطای محدودیت ۳۲٬۷۶۷ کاراکتری سلول در اکسل، هر زیرنویس طولانی‌تر از **۳۰٬۰۰۰ کاراکتر** به‌صورت خودکار با ستون‌های `partIndex` و `totalParts` در ردیف‌های متوالی شکسته می‌شود. برای بازسازی زیرنویس کامل، کافی است ردیف‌های هم‌شناسه را بر اساس `partIndex` مرتب و متن ستون `متن زیرنویس (WebVTT)` را به هم بچسبانید (تابع `reconstructSubtitleFromExcelChunks`).
+   - **آرشیو متنی `[شروع قالب]`:** بلوک‌های استاندارد `[زیرنویس] <lang> | <label> | <dir> | <پیش‌فرض/عادی>` پیش از `[پایان قالب]` درج می‌شوند بدون اینکه به پارس دوربرگشتی `[منابع]` یا `[متن کامل]` آسیب بزنند.
+   - **معافیت از پاک‌سازی ۱۴ روزه:** پاک‌سازی خودکار ۱۴ روزه صرفاً روی آرشیوهای خروجی مصرف‌نشده (`survivalExports`) اعمال می‌شود و جدول `contentSubtitles` و فایل‌های زیرنویس ارجاع‌شده (`SURVIVAL_CLEANUP_EXEMPT_STORES`) هرگز پاک نمی‌شوند.
+
+---
+
+## ۷. قوانین و مرزهای غیرقابل‌تغییر پروژه (Immutable Guardrails)
 
 1. **قفل کلیدهای سیستم:**
    - `FEATURE_FLAG_KEYS` (دقیقاً ۷ کلید) و `ALL_PERMISSION_KEYS` (دقیقاً ۱۰ کلید) نباید بدون به‌روزرسانی کامل قرارداد امنیتی و آزمون‌های مراحل ۶ و ۹ تغییر کنند.
@@ -132,14 +166,14 @@
 5. **سیاست امنیتی CSP و نبود وابستگی‌های سنگین:**
    - متاتگ CSP در `index.html` باید همواره از آزمون `validateCspPolicy` در `securityAuditService.ts` عبور کند؛ افزودن اسکریپت‌های CDN خارجی ممنوع است.
 6. **تضمین سلامت در `#/health`:**
-   - پیش از هر انتشار، اجرای `npx tsc --noEmit`، `npm run build` و تمامی آزمون‌های مراحل ۱ تا ۴۲ در `#/health` الزامی است.
+   - پیش از هر انتشار، اجرای `npx tsc --noEmit`، `npm run build` و تمامی آزمون‌های مراحل ۱ تا ۴۴ در `#/health` الزامی است.
 
 ---
 
 ## English Executive Summary
 
-- **Architecture:** Clean 4-layer SPA (`src/core`, `src/infrastructure`, `src/web`, `src/tests`), zero new external npm dependencies, strict CSP compliance, and Stage 41 lazy-loaded admin/profile tab modules.
-- **Stage 42 Schema (`IndexedDB v28`):** Non-destructive upgrade adding 9 optional content identity fields (`targetGender`, `publishedDate`, `durationSeconds`, `isInternational`, `audienceLevel`, `productionYear`, `reviewDueDate`, `speakerName`, `impactTier`) with automatic 2-tier impact (`nab` / `normal`) synchronization against legacy `impactLevelId`.
-- **Smart Import & Anti-Lock-In Survival Exports:** All 9 fields are supported in `[شروع قالب]` Smart Import templates and synced across Stage 40 RTL Excel (`.xls`), RFC-4180 CSV, Smart-Import `.txt` archives (full round-trip), and `.bak` full snapshots — with zero secrets/PII exported.
-- **Future PostgreSQL Migration:** Swap IndexedDB repository implementations behind `src/core/abstractions/*` in `appContainer.ts` without modifying core business logic or UI components.
-- **Immutable Guardrails:** Keep `FEATURE_FLAG_KEYS` (7), `ALL_PERMISSION_KEYS` (10), 3-state `ContentStatus`, `health.card.logs.title` omitted in `en.ts`, zero overlap across `fa/{public,admin,healthTests}.ts`, and 100% pass rate across Stages 1–42 tests.
+- **Architecture:** Clean 4-layer SPA (`src/core`, `src/infrastructure`, `src/web`, `src/tests`), zero new external npm dependencies, strict CSP compliance, and lazy-loaded admin/profile tab modules.
+- **Stage 42–44 Schema (`IndexedDB v31`):** Non-destructive upgrades adding 9 optional content identity fields (`v28`), 3 canonical age groups (`child` 4–9, `teen` 10–15, `youth` 16+ unifying legacy `adult`, `v29`), Search Synonyms + Zero-Result Search Radar (`v30`), and Multilingual Subtitles (`contentSubtitles`, `v31`) — all included in `.bak` archives.
+- **Stage 44 Subtitles & Survival Exports:** Conditional lazy Subtitles tab in `AdminContentFormPage`, pure-core `.srt` -> `.vtt` conversion with automatic `UTF-8` / `windows-1256` detection, strict XSS/ASS sanitization, validation, timing shift, clash-free exclusive `textTracks` switching + HLS internal subtitle suppression + Blob URL revocation + hardsub scrim settings in `VideoPlayerBox`, dedicated `زیرنویس‌ها` Excel sheet with safe 30,000-char chunking (`partIndex`/`totalParts`), `[زیرنویس]` blocks in `[شروع قالب]` TXT exports, and strict exemption of active subtitles from 14-day idle survival-export cleanup.
+- **Immutable Guardrails:** Keep `FEATURE_FLAG_KEYS` (7), `ALL_PERMISSION_KEYS` (10), 3-state `ContentStatus`, `health.card.logs.title` omitted in `en.ts`, zero overlap across `fa/{public,admin,healthTests}.ts`, and 100% pass rate across Stages 1–44 tests.
+

@@ -235,6 +235,71 @@ export class LocalInvertedSearchIndex implements ICatalogSearchEngine {
     return result;
   }
 
+  public searchIdsWithExpandedGroups(
+    expandedGroups: readonly (readonly string[])[],
+  ): Set<number> | null {
+    if (!expandedGroups || expandedGroups.length === 0) {
+      return null;
+    }
+
+    const groupMatchSets: Set<number>[] = [];
+
+    for (let g = 0; g < expandedGroups.length; g += 1) {
+      const alternatives = expandedGroups[g];
+      if (!alternatives || alternatives.length === 0) {
+        continue;
+      }
+
+      let hasIndexableAlternative = false;
+      const groupUnion = new Set<number>();
+
+      for (let a = 0; a < alternatives.length; a += 1) {
+        const phraseMatches = this.searchIds(alternatives[a]);
+        if (phraseMatches === null) {
+          continue;
+        }
+        hasIndexableAlternative = true;
+        for (const docId of phraseMatches) {
+          groupUnion.add(docId);
+        }
+      }
+
+      if (!hasIndexableAlternative) {
+        continue;
+      }
+      if (groupUnion.size === 0) {
+        return new Set<number>();
+      }
+      groupMatchSets.push(groupUnion);
+    }
+
+    if (groupMatchSets.length === 0) {
+      return null;
+    }
+    if (groupMatchSets.length === 1) {
+      return groupMatchSets[0];
+    }
+
+    groupMatchSets.sort((a, b) => a.size - b.size);
+    const result = new Set<number>();
+    const smallest = groupMatchSets[0];
+
+    for (const docId of smallest) {
+      let matchesAll = true;
+      for (let i = 1; i < groupMatchSets.length; i += 1) {
+        if (!groupMatchSets[i].has(docId)) {
+          matchesAll = false;
+          break;
+        }
+      }
+      if (matchesAll) {
+        result.add(docId);
+      }
+    }
+
+    return result;
+  }
+
   public getStats(): CatalogSearchEngineStats {
     return {
       documentCount: this.docToTokens.size,

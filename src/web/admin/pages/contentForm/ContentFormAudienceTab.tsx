@@ -1,5 +1,9 @@
 import { Globe } from 'lucide-react';
 import type { AudienceLevel, TargetGender } from '../../../../core/domain/content';
+import {
+  getCanonicalDisplayAgeGroups,
+  normalizeAgeGroupIdsToCanonical,
+} from '../../../../core/domain/taxonomy';
 import { Alert } from '../../../components/ui';
 import { formatAgeGroupWithRange } from '../../../resources/ageGroupFormatters';
 import type { ResourceKey } from '../../../resources/fa';
@@ -18,34 +22,37 @@ export function ContentFormAudienceTab({
   isInternational,
   onIsInternationalChange,
 }: ContentFormAudienceTabProps) {
+  const canonicalAgeGroups = getCanonicalDisplayAgeGroups(activeAgeGroups);
+  const normalizedSelectedAgeIds = normalizeAgeGroupIdsToCanonical(ageGroupIds, activeAgeGroups);
+
   return (
     <section className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-6">
       <Alert variant="info" message={t('admin.content.audience.infoBanner')} />
 
-      {/* Target Age Groups */}
+      {/* Target Age Groups (Stage 43: 3 canonical groups) */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-bold text-[var(--color-text)]">
             {t('admin.content.audience.title')}
           </h2>
           <span className="text-xs font-medium text-[var(--color-muted)] tabular-nums-strict">
-            {ageGroupIds.length === 0
+            {normalizedSelectedAgeIds.length === 0
               ? t('admin.content.audience.allAgesSelected')
               : t('admin.content.audience.specificCountSelected', {
-                  count: toPersianDigits(ageGroupIds.length),
+                  count: toPersianDigits(normalizedSelectedAgeIds.length),
                 })}
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-          {activeAgeGroups.map((group) => (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+          {canonicalAgeGroups.map((group) => (
             <label
               key={group.id}
               className="flex items-center gap-2.5 p-3 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] text-sm text-[var(--color-text)] cursor-pointer select-none"
             >
               <input
                 type="checkbox"
-                checked={ageGroupIds.includes(group.id)}
+                checked={normalizedSelectedAgeIds.includes(group.id)}
                 onChange={() => onToggleAgeGroupId(group.id)}
                 className="w-4 h-4 accent-[var(--color-primary)] shrink-0"
               />

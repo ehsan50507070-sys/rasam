@@ -2,11 +2,14 @@ import type { IAdminRepository } from '../abstractions/adminRepository';
 import type { IClock } from '../abstractions/IClock';
 import type { IContentRepository } from '../abstractions/contentRepository';
 import type { ILayoutRepository } from '../abstractions/layoutRepository';
+import type { IContentSubtitleRepository } from '../abstractions/subtitleRepository';
 import type { ITaxonomyRepository } from '../abstractions/taxonomyRepository';
 import type { IViewEventRepository } from '../abstractions/viewTracker';
 import type { IPersonalizationService } from '../abstractions/personalizationService';
 import type { AppUser } from '../domain/auth';
+import type { ContentSubtitle } from '../domain/subtitles';
 import {
+  ContentFileKind,
   ContentStatus,
   type ContentAgeGroup,
   type ContentItem,
@@ -21,10 +24,16 @@ import {
 } from '../domain/layout';
 import type { SupportedLanguage } from '../domain/i18n';
 import type { PersonalizationTopicScore } from '../domain/personalization';
-import type { AgeGroup, Topic } from '../domain/taxonomy';
+import {
+  expandAgeGroupIdsWithLegacyAlias,
+  type AgeGroup,
+  type Topic,
+} from '../domain/taxonomy';
 import {
   applyAgeGroupRulesWithMeta,
-  isContentAllowedForAgeGroup,
+  compareCanonicalAgePriority,
+  computeCanonicalAgePriorityGroup,
+  evaluatePortalAgeMatch,
   type AgePriorityGroup,
 } from './ageRuleService';
 import {
@@ -33,8 +42,9 @@ import {
 } from './contentCatalogService';
 import { normalizeDigits } from './identifierService';
 import {
-  filterContentsByLanguageWithFallback,
+  filterContentsForLanguageWithInternationalPriority,
   normalizeSupportedLanguage,
+  type InternationalPriorityTier,
 } from './localizationService';
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -47,6 +57,7 @@ export interface HomePageServiceDependencies {
   viewEventRepository: IViewEventRepository;
   clock: IClock;
   personalizationService?: IPersonalizationService;
+  contentSubtitleRepository?: IContentSubtitleRepository;
 }
 
 export interface HomePageOptions {
@@ -54,6 +65,7 @@ export interface HomePageOptions {
   user?: AppUser | null;
   visitorId?: string | null;
   language?: SupportedLanguage;
+  strictAgeFilter?: boolean;
 }
 
 export interface HomeShelfViewModel {
@@ -78,6 +90,8 @@ interface AllowedPublishedCandidate {
   ageGroupIds: number[];
   primaryTopicName: string | null;
   priorityGroup: AgePriorityGroup;
+  isExclusiveAgeMatch: boolean;
+  internationalPriorityTier: InternationalPriorityTier;
 }
 
 function buildLinkMap<T extends { contentId: number }>(
@@ -105,22 +119,6 @@ function parseTimestampMs(iso: string | null | undefined): number {
   return Number.isNaN(ms) ? 0 : ms;
 }
 
-function computePriorityGroup(
-  itemAgeGroupIds: readonly number[],
-  activeAgeGroup: AgeGroup | null,
-): AgePriorityGroup {
-  if (!activeAgeGroup) {
-    return itemAgeGroupIds.length === 0 ? 2 : 3;
-  }
-  if (itemAgeGroupIds.includes(activeAgeGroup.id)) {
-    return 1;
-  }
-  if (itemAgeGroupIds.length === 0) {
-    return 2;
-  }
-  return 3;
-}
-
 function sortWithAgeRules(
   candidates: readonly AllowedPublishedCandidate[],
   activeAgeGroup: AgeGroup | null,
@@ -139,15 +137,45 @@ function sortWithAgeRules(
     })),
     activeAgeGroup,
   );
-  return prioritized.slice(0, limit).map((entry) => ({
-    item: entry.item.item,
-    topicIds: entry.item.topicIds,
-    tagIds: entry.item.tagIds,
-    personIds: entry.item.personIds,
-    ageGroupIds: entry.item.ageGroupIds,
-    primaryTopicName: entry.item.primaryTopicName,
-    priorityGroup: entry.priorityGroup,
-  }));
+  return prioritized
+    .map((entry) => ({
+      item: entry.item.item,
+      topicIds: entry.item.topicIds,
+      tagIds: entry.item.tagIds,
+      personIds: entry.item.personIds,
+      ageGroupIds: entry.item.ageGroupIds,
+      primaryTopicName: entry.item.primaryTopicName,
+      priorityGroup: entry.item.priorityGroup,
+      isExclusiveAgeMatch: entry.item.isExclusiveAgeMatch,
+      internationalPriorityTier: entry.item.internationalPriorityTier,
+    }))
+    .sort((a, b) => {
+      // Stage 43b: Age priority group ALWAYS precedes international tier so non-matching
+      // age items can never outrank matching age items in non-Persian UI modes.
+      if (a.priorityGroup !== b.priorityGroup) {
+        return a.priorityGroup - b.priorityGroup;
+      }
+      const tierDiff = (b.internationalPriorityTier ?? 0) - (a.internationalPriorityTier ?? 0);
+      if (tierDiff !== 0) {
+        return tierDiff;
+      }
+      const ageDiff = compareCanonicalAgePriority(a, b);
+      if (ageDiff !== 0) {
+        return ageDiff;
+      }
+      const pubDiff =
+        parseTimestampMs(b.item.publishedAt) - parseTimestampMs(a.item.publishedAt);
+      if (pubDiff !== 0) {
+        return pubDiff;
+      }
+      const createdDiff =
+        parseTimestampMs(b.item.createdAt) - parseTimestampMs(a.item.createdAt);
+      if (createdDiff !== 0) {
+        return createdDiff;
+      }
+      return b.item.id - a.item.id;
+    })
+    .slice(0, limit);
 }
 
 function resolveShelfViewAllHref(shelf: HomeShelf): string {
@@ -175,6 +203,7 @@ export class HomePageService {
   private readonly viewEventRepository: IViewEventRepository;
   private readonly clock: IClock;
   private readonly personalizationService?: IPersonalizationService;
+  private readonly contentSubtitleRepository?: IContentSubtitleRepository;
 
   constructor(deps: HomePageServiceDependencies) {
     this.layoutRepository = deps.layoutRepository;
@@ -184,6 +213,7 @@ export class HomePageService {
     this.viewEventRepository = deps.viewEventRepository;
     this.clock = deps.clock;
     this.personalizationService = deps.personalizationService;
+    this.contentSubtitleRepository = deps.contentSubtitleRepository;
   }
 
   public async getItemsPerShelfAsync(): Promise<number> {
@@ -212,23 +242,35 @@ export class HomePageService {
       itemsPerShelf,
       allItems,
       topics,
+      allAgeGroups,
       contentTopics,
       contentTags,
       contentPersons,
       contentAgeGroups,
+      allFiles,
       allViewEvents,
+      allSubtitles,
     ] = await Promise.all([
       this.layoutRepository.getAllHeroSlides(),
       this.layoutRepository.getAllHomeShelves(),
       this.getItemsPerShelfAsync(),
       this.contentRepository.getAllContentItems(),
       this.taxonomyRepository.getAllTopics(),
+      this.taxonomyRepository.getAllAgeGroups(),
       this.contentRepository.getAllContentTopics(),
       this.contentRepository.getAllContentTags(),
       this.contentRepository.getAllContentPersons(),
       this.contentRepository.getAllContentAgeGroups(),
+      this.contentRepository.getAllFiles(),
       this.viewEventRepository.getAllViewEvents(),
+      this.contentSubtitleRepository
+        ? this.contentSubtitleRepository.getAllSubtitlesAsync()
+        : Promise.resolve<ContentSubtitle[]>([]),
     ]);
+
+    const expandedActiveAgeIds = activeAgeGroup
+      ? expandAgeGroupIdsWithLegacyAlias([activeAgeGroup.id], allAgeGroups)
+      : [];
 
     const slides = allSlides
       .filter((slide) => {
@@ -238,7 +280,7 @@ export class HomePageService {
         if (slide.ageGroupId === null) {
           return true;
         }
-        return activeAgeGroup !== null && slide.ageGroupId === activeAgeGroup.id;
+        return activeAgeGroup !== null && expandedActiveAgeIds.includes(slide.ageGroupId);
       })
       .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
 
@@ -252,13 +294,41 @@ export class HomePageService {
     const ageGroupsByContent = buildLinkMap(contentAgeGroups, (l: ContentAgeGroup) => l.ageGroupId);
     const topicNameById = new Map<number, string>(topics.map((topic) => [topic.id, topic.name]));
 
+    const subtitleLangsByContent = new Map<number, Set<string>>();
+    const addSubtitleLang = (contentId: number, rawLang: string | null | undefined) => {
+      if (!rawLang) return;
+      const normLang = rawLang.trim().toLowerCase();
+      if (!normLang) return;
+      const primary = normLang.split(/[-_]/)[0] ?? normLang;
+      let set = subtitleLangsByContent.get(contentId);
+      if (!set) {
+        set = new Set<string>();
+        subtitleLangsByContent.set(contentId, set);
+      }
+      set.add(normLang);
+      if (primary) {
+        set.add(primary);
+      }
+    };
+    for (const file of allFiles) {
+      if (file.kind === ContentFileKind.Subtitle) {
+        addSubtitleLang(file.contentId, file.subtitleLang);
+      }
+    }
+    for (const sub of allSubtitles) {
+      addSubtitleLang(sub.contentId, sub.languageCode);
+    }
+
     const rawAllowedCandidates: AllowedPublishedCandidate[] = [];
     for (const item of allItems) {
       if (item.status !== ContentStatus.Published) {
         continue;
       }
       const ageGroupIds = ageGroupsByContent.get(item.id) ?? [];
-      if (!isContentAllowedForAgeGroup(ageGroupIds, activeAgeGroup)) {
+      const ageMatch = evaluatePortalAgeMatch(ageGroupIds, activeAgeGroup, allAgeGroups, {
+        strictAgeFilter: options?.strictAgeFilter,
+      });
+      if (!ageMatch.allowed) {
         continue;
       }
       const topicIds = topicsByContent.get(item.id) ?? [];
@@ -269,19 +339,26 @@ export class HomePageService {
         personIds: personsByContent.get(item.id) ?? [],
         ageGroupIds,
         primaryTopicName: topicIds.length > 0 ? (topicNameById.get(topicIds[0]) ?? null) : null,
-        priorityGroup: computePriorityGroup(ageGroupIds, activeAgeGroup),
+        priorityGroup: ageMatch.priorityGroup,
+        isExclusiveAgeMatch: ageMatch.isExclusiveTarget,
+        internationalPriorityTier: 0,
       });
     }
 
     const activeLanguage = normalizeSupportedLanguage(options?.language);
-    const allowedLanguageItems = filterContentsByLanguageWithFallback(
-      rawAllowedCandidates.map((c) => c.item),
-      activeLanguage,
-    );
+    const { items: allowedLanguageItems, tierByContentId } =
+      filterContentsForLanguageWithInternationalPriority(
+        rawAllowedCandidates.map((c) => c.item),
+        activeLanguage,
+        subtitleLangsByContent,
+      );
     const allowedLanguageIdSet = new Set<number>(allowedLanguageItems.map((i) => i.id));
-    const allowedCandidates = rawAllowedCandidates.filter((c) =>
-      allowedLanguageIdSet.has(c.item.id),
-    );
+    const allowedCandidates = rawAllowedCandidates
+      .filter((c) => allowedLanguageIdSet.has(c.item.id))
+      .map((c) => ({
+        ...c,
+        internationalPriorityTier: tierByContentId.get(c.item.id) ?? 0,
+      }));
 
     const nowMs = this.clock.now().getTime();
     const cutoffMs = nowMs - SEVEN_DAYS_MS;
@@ -323,7 +400,11 @@ export class HomePageService {
               personIds: entry.personIds,
               ageGroupIds: entry.ageGroupIds,
               primaryTopicName: entry.primaryTopicName,
-              priorityGroup: computePriorityGroup(entry.ageGroupIds, activeAgeGroup),
+              priorityGroup: computeCanonicalAgePriorityGroup(
+                entry.ageGroupIds,
+                activeAgeGroup,
+                allAgeGroups,
+              ),
             }),
           );
           const topTopicId = personalizedResult.topTopics[0]?.rootTopicId;
@@ -400,8 +481,9 @@ export class HomePageService {
             if (b.views7d !== a.views7d) {
               return b.views7d - a.views7d;
             }
-            if (a.candidate.priorityGroup !== b.candidate.priorityGroup) {
-              return a.candidate.priorityGroup - b.candidate.priorityGroup;
+            const ageDiff = compareCanonicalAgePriority(a.candidate, b.candidate);
+            if (ageDiff !== 0) {
+              return ageDiff;
             }
             const pubDiff =
               parseTimestampMs(b.candidate.item.publishedAt) -

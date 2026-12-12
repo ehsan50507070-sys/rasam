@@ -19,12 +19,22 @@ import type { AnnouncementItem, HeroSlide, HomeShelf, StaticPage } from '../doma
 import type { BookInfo, FilmInfo } from '../domain/portals';
 import { ContentRequestStatus, type ContentRequestItem } from '../domain/requests';
 import type { FeatureFlag, SiteSetting } from '../domain/settings';
+import type { ContentSubtitle } from '../domain/subtitles';
 import {
   EXCEL_SAFE_CELL_MAX_CHARS,
+  EXCEL_SUBTITLE_CHUNK_MAX_CHARS,
   type SurvivalExportCounts,
   type SurvivalExportTrigger,
 } from '../domain/survivalExport';
-import type { AgeGroup, ImpactLevel, Person, Tag, Topic } from '../domain/taxonomy';
+import {
+  normalizeToCanonicalAgeKey,
+  type AgeGroup,
+  type CanonicalAgeGroupKey,
+  type ImpactLevel,
+  type Person,
+  type Tag,
+  type Topic,
+} from '../domain/taxonomy';
 import { UTF8_BOM, escapeCsvCell } from './analyticsCsvService';
 import {
   formatDurationSeconds,
@@ -69,6 +79,8 @@ export interface PortableSurvivalDataset {
   publicSiteSettings: SiteSetting[];
   featureFlags: FeatureFlag[];
   publicUsers: SafePublicUserRef[];
+  /** Stage 44: Full UTF-8 WebVTT multilingual subtitles */
+  subtitles?: ContentSubtitle[];
 }
 
 export interface PortableSurvivalExportMeta {
@@ -153,6 +165,33 @@ const REQUEST_STATUS_LABELS: Readonly<Record<ContentRequestStatus, string>> = {
   [ContentRequestStatus.Rejected]: 'ردشده',
 };
 
+const CANONICAL_EXPORT_AGE_LABELS: Readonly<Record<CanonicalAgeGroupKey, string>> = {
+  child: 'کودک ۴ تا ۹',
+  teen: 'نوجوان ۱۰ تا ۱۵',
+  youth: 'جوان ۱۶+',
+};
+
+/**
+ * Stage 43b: Projects any array of AgeGroup records (including legacy 'adult')
+ * into clean, deduplicated 3-group Persian labels ('کودک ۴ تا ۹', 'نوجوان ۱۰ تا ۱۵', 'جوان ۱۶+').
+ */
+export function formatCanonicalAgeLabelsForExport(ages: readonly AgeGroup[]): string {
+  if (ages.length === 0) {
+    return '';
+  }
+  const seen = new Set<string>();
+  const labels: string[] = [];
+  for (const age of ages) {
+    const canonical = normalizeToCanonicalAgeKey(age.key);
+    const label = canonical ? CANONICAL_EXPORT_AGE_LABELS[canonical] : age.name;
+    if (label && !seen.has(label)) {
+      seen.add(label);
+      labels.push(label);
+    }
+  }
+  return labels.join('، ');
+}
+
 export function stripIllegalXmlChars(text: string): string {
   if (!text) {
     return '';
@@ -216,6 +255,7 @@ export function computeSurvivalCounts(dataset: PortableSurvivalDataset): Surviva
     contents: dataset.contents.length,
     sources: dataset.sources.length,
     files: dataset.files.length,
+    subtitles: (dataset.subtitles ?? []).length,
     films: dataset.filmInfos.length,
     books: dataset.bookInfos.length,
     collections: dataset.collections.length,
@@ -227,6 +267,87 @@ export function computeSurvivalCounts(dataset: PortableSurvivalDataset): Surviva
     comments: dataset.comments.length,
     requests: dataset.contentRequests.length,
   };
+}
+
+export interface SubtitleExcelChunkRecord {
+  subtitleId: number;
+  contentId: number;
+  contentTitle: string;
+  languageCode: string;
+  label: string;
+  direction: 'rtl' | 'ltr';
+  isDefault: boolean;
+  cueCount: number;
+  originalFormat: string;
+  partIndex: number;
+  totalParts: number;
+  vttChunk: string;
+  updatedAt: string;
+}
+
+/**
+ * Stage 44: Splits long WebVTT subtitles into deterministic chunks strictly <= maxChunkChars
+ * (default 30,000 chars, safely below Excel's 32,767-char hard cell limit) with partIndex / totalParts.
+ */
+export function buildSubtitleExcelChunks(
+  subtitles: readonly ContentSubtitle[],
+  contentById: ReadonlyMap<number, ContentItem>,
+  maxChunkChars: number = EXCEL_SUBTITLE_CHUNK_MAX_CHARS,
+): SubtitleExcelChunkRecord[] {
+  const safeLimit = Math.max(1000, Math.min(maxChunkChars, EXCEL_SUBTITLE_CHUNK_MAX_CHARS));
+  const sorted = [...subtitles].sort(
+    (a, b) =>
+      a.contentId - b.contentId ||
+      (a.isDefault === b.isDefault ? 0 : a.isDefault ? -1 : 1) ||
+      a.languageCode.localeCompare(b.languageCode) ||
+      a.id - b.id,
+  );
+
+  const rows: SubtitleExcelChunkRecord[] = [];
+  for (const sub of sorted) {
+    const cleanVtt = stripIllegalXmlChars(sub.vttContent ?? '');
+    const chunks: string[] = [];
+    if (cleanVtt.length === 0) {
+      chunks.push('');
+    } else {
+      for (let offset = 0; offset < cleanVtt.length; offset += safeLimit) {
+        chunks.push(cleanVtt.slice(offset, offset + safeLimit));
+      }
+    }
+    const totalParts = chunks.length;
+    const contentTitle = contentById.get(sub.contentId)?.title ?? '';
+
+    for (let i = 0; i < totalParts; i += 1) {
+      rows.push({
+        subtitleId: sub.id,
+        contentId: sub.contentId,
+        contentTitle,
+        languageCode: sub.languageCode,
+        label: sub.label,
+        direction: sub.direction,
+        isDefault: Boolean(sub.isDefault),
+        cueCount: sub.cueCount,
+        originalFormat: sub.originalFormat,
+        partIndex: i + 1,
+        totalParts,
+        vttChunk: chunks[i],
+        updatedAt: sub.updatedAt,
+      });
+    }
+  }
+  return rows;
+}
+
+/**
+ * Stage 44: Deterministically reconstructs a full WebVTT subtitle from Excel chunk rows.
+ */
+export function reconstructSubtitleFromExcelChunks(
+  chunks: readonly Pick<SubtitleExcelChunkRecord, 'partIndex' | 'vttChunk'>[],
+): string {
+  return [...chunks]
+    .sort((a, b) => a.partIndex - b.partIndex)
+    .map((chunk) => chunk.vttChunk)
+    .join('');
 }
 
 function formatTopicPath(topicId: number, topicById: ReadonlyMap<number, Topic>): string {
@@ -326,6 +447,21 @@ function buildLookupMaps(dataset: PortableSurvivalDataset) {
     agesByGameId.set(link.gameId, arr);
   }
 
+  const subtitlesByContentId = new Map<number, ContentSubtitle[]>();
+  for (const sub of dataset.subtitles ?? []) {
+    const arr = subtitlesByContentId.get(sub.contentId) ?? [];
+    arr.push(sub);
+    subtitlesByContentId.set(sub.contentId, arr);
+  }
+  for (const arr of subtitlesByContentId.values()) {
+    arr.sort(
+      (a, b) =>
+        (a.isDefault === b.isDefault ? 0 : a.isDefault ? -1 : 1) ||
+        a.languageCode.localeCompare(b.languageCode) ||
+        a.id - b.id,
+    );
+  }
+
   return {
     topicById,
     tagById,
@@ -340,6 +476,7 @@ function buildLookupMaps(dataset: PortableSurvivalDataset) {
     agesByContentId,
     sourcesByContentId,
     agesByGameId,
+    subtitlesByContentId,
   };
 }
 
@@ -458,6 +595,11 @@ export function buildSurvivalExcelXml(
       ['تعداد کل محتواها', meta.counts.contents, 'مقاله، ویدیو، صوت، تصویر، PDF، ارائه، کتاب، فیلم'],
       ['تعداد منابع معتبر', meta.counts.sources, 'منابع و ارجاعات علمی'],
       ['تعداد فایل‌ها و زیرنویس‌ها', meta.counts.files, 'فایل اصلی، پیوست، زیرنویس و مانیفست استریم'],
+      [
+        'تعداد زیرنویس‌های چندزبانه',
+        meta.counts.subtitles ?? (dataset.subtitles ?? []).length,
+        'زیرنویس‌های کامل UTF-8 WebVTT (شیت زیرنویس‌ها با قطعه‌بندی امن ۳۰٬۰۰۰ کاراکتری)',
+      ],
       ['تعداد شناسنامه فیلم', meta.counts.films, 'اطلاعات تخصصی تالار فیلم'],
       ['تعداد شناسنامه کتاب', meta.counts.books, 'اطلاعات تخصصی تالار کتاب'],
       ['تعداد مجموعه‌ها و پرونده‌ها', meta.counts.collections, 'پرونده‌ها، دوره‌ها و سلسله‌مطالب'],
@@ -537,9 +679,9 @@ export function buildSurvivalExcelXml(
       const personsText = (maps.personsByContentId.get(item.id) ?? [])
         .map((person) => person.name)
         .join(' ; ');
-      const agesText = (maps.agesByContentId.get(item.id) ?? [])
-        .map((age) => age.name)
-        .join('، ');
+      const agesText = formatCanonicalAgeLabelsForExport(
+        maps.agesByContentId.get(item.id) ?? [],
+      );
       const impactName =
         item.impactLevelId !== null ? (maps.impactById.get(item.impactLevelId)?.name ?? '') : '';
       const impactTierLabel = formatImpactTierPersian(item);
@@ -881,7 +1023,7 @@ export function buildSurvivalExcelXml(
   // Sheet 8: بازی‌ها_نظرات_درخواست‌ها
   const communityRows: CellValue[][] = [];
   for (const game of [...dataset.games].sort((a, b) => a.id - b.id)) {
-    const ageNames = (maps.agesByGameId.get(game.id) ?? []).map((a) => a.name).join('، ');
+    const ageNames = formatCanonicalAgeLabelsForExport(maps.agesByGameId.get(game.id) ?? []);
     communityRows.push([
       'بازی آموزشی',
       game.id,
@@ -1013,11 +1155,52 @@ export function buildSurvivalExcelXml(
     rows: communityRows,
   };
 
+  // Stage 44 dedicated RTL worksheet: زیرنویس‌ها (with 30,000-char safe chunking)
+  const subtitleChunkRows = buildSubtitleExcelChunks(
+    dataset.subtitles ?? [],
+    maps.contentById,
+    EXCEL_SUBTITLE_CHUNK_MAX_CHARS,
+  );
+  const subtitlesSheet: WorksheetDefinition = {
+    name: 'زیرنویس‌ها',
+    columns: [
+      { header: 'شناسه زیرنویس', width: 75 },
+      { header: 'شناسه محتوا', width: 80 },
+      { header: 'عنوان محتوا', width: 200 },
+      { header: 'کد زبان', width: 70 },
+      { header: 'عنوان نمایشی', width: 140 },
+      { header: 'جهت', width: 65 },
+      { header: 'پیش‌فرض', width: 65 },
+      { header: 'تعداد خطوط', width: 75 },
+      { header: 'فرمت اولیه', width: 80 },
+      { header: 'شماره بخش (partIndex)', width: 95 },
+      { header: 'کل بخش‌ها (totalParts)', width: 95 },
+      { header: 'متن زیرنویس (WebVTT)', width: 420 },
+      { header: 'آخرین ویرایش', width: 150 },
+    ],
+    rows: subtitleChunkRows.map((row) => [
+      row.subtitleId,
+      row.contentId,
+      row.contentTitle,
+      row.languageCode,
+      row.label,
+      row.direction,
+      row.isDefault,
+      row.cueCount,
+      row.originalFormat,
+      row.partIndex,
+      row.totalParts,
+      row.vttChunk,
+      row.updatedAt,
+    ]),
+  };
+
   const sheets: WorksheetDefinition[] = [
     summarySheet,
     contentsSheet,
     sourcesSheet,
     filesSheet,
+    subtitlesSheet,
     filmBookSheet,
     collectionsSheet,
     taxonomySheet,
@@ -1154,9 +1337,9 @@ export function buildSurvivalContentsCsv(dataset: PortableSurvivalDataset): stri
     const personsText = (maps.personsByContentId.get(item.id) ?? [])
       .map((person) => person.name)
       .join(' ; ');
-    const agesText = (maps.agesByContentId.get(item.id) ?? [])
-      .map((age) => age.name)
-      .join('، ');
+    const agesText = formatCanonicalAgeLabelsForExport(
+      maps.agesByContentId.get(item.id) ?? [],
+    );
     const impactName =
       item.impactLevelId !== null ? (maps.impactById.get(item.impactLevelId)?.name ?? '') : '';
     const impactTierLabel =
@@ -1270,9 +1453,9 @@ export function buildSurvivalSmartTemplateTxt(
     const personsText = (maps.personsByContentId.get(item.id) ?? [])
       .map((person) => person.name)
       .join(' ; ');
-    const agesText = (maps.agesByContentId.get(item.id) ?? [])
-      .map((age) => age.name)
-      .join('، ');
+    const agesText = formatCanonicalAgeLabelsForExport(
+      maps.agesByContentId.get(item.id) ?? [],
+    );
     const impactName =
       item.impactLevelId !== null ? (maps.impactById.get(item.impactLevelId)?.name ?? '') : '';
     const sources = maps.sourcesByContentId.get(item.id) ?? [];
@@ -1361,6 +1544,19 @@ export function buildSurvivalSmartTemplateTxt(
     if (bodyText) {
       lines.push(bodyText);
     }
+
+    // Stage 44: Append clean [زیرنویس] blocks per language right before [پایان قالب]
+    const contentSubtitles = maps.subtitlesByContentId.get(item.id) ?? [];
+    for (const sub of contentSubtitles) {
+      const safeLabel = sanitizeSourceFieldForPipeDelimiter(sub.label);
+      const defaultTag = sub.isDefault ? 'پیش‌فرض' : 'عادی';
+      lines.push(`[زیرنویس] ${sub.languageCode} | ${safeLabel} | ${sub.direction} | ${defaultTag}`);
+      const safeVtt = sanitizeTemplateBodyForRoundTrip(sub.vttContent ?? '');
+      if (safeVtt) {
+        lines.push(safeVtt);
+      }
+    }
+
     lines.push('[پایان قالب]');
 
     blocks.push(lines.join('\n'));

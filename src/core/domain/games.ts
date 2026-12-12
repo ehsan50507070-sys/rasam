@@ -163,6 +163,7 @@ export interface GamePortalItemSummary {
   topicName: string | null;
   ageGroupIds: number[];
   priorityGroup: AgePriorityGroup;
+  isExclusiveAgeMatch?: boolean;
   playersCount: number;
   topScore: number | null;
 }

@@ -42,6 +42,7 @@ export interface FilmPortalItem {
   ageGroupIds: number[];
   primaryTopicName: string | null;
   priorityGroup: AgePriorityGroup;
+  isExclusiveAgeMatch?: boolean;
 }
 
 export interface FilmPortalShelf {
@@ -132,6 +133,7 @@ export interface BookPortalItem {
   ageGroupIds: number[];
   primaryTopicName: string | null;
   priorityGroup: AgePriorityGroup;
+  isExclusiveAgeMatch?: boolean;
 }
 
 export interface BookPortalShelf {

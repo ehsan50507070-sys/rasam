@@ -35,8 +35,9 @@ import {
 } from '../domain/portals';
 import type { AgeGroup, Person, Tag, Topic } from '../domain/taxonomy';
 import {
+  compareCanonicalAgePriority,
+  evaluatePortalAgeMatch,
   isContentAllowedForAgeGroup,
-  type AgePriorityGroup,
 } from './ageRuleService';
 import { buildPrimaryTopicBreadcrumbChain } from './contentDetailService';
 import { validateExternalUrl } from './externalLinkService';
@@ -83,6 +84,7 @@ export interface UpsertBookInfoOptions {
 export interface PublicBookPortalQuery {
   topicId?: number | null;
   query?: string;
+  strictAgeFilter?: boolean;
 }
 
 function parseTimestampMs(iso: string | null | undefined): number {
@@ -91,22 +93,6 @@ function parseTimestampMs(iso: string | null | undefined): number {
   }
   const ms = Date.parse(iso);
   return Number.isNaN(ms) ? 0 : ms;
-}
-
-function computePriorityGroup(
-  itemAgeGroupIds: readonly number[],
-  activeAgeGroup: AgeGroup | null,
-): AgePriorityGroup {
-  if (!activeAgeGroup) {
-    return itemAgeGroupIds.length === 0 ? 2 : 3;
-  }
-  if (itemAgeGroupIds.includes(activeAgeGroup.id)) {
-    return 1;
-  }
-  if (itemAgeGroupIds.length === 0) {
-    return 2;
-  }
-  return 3;
 }
 
 function buildLinkMap<T extends { contentId: number }>(
@@ -198,8 +184,9 @@ function parseOptionalIntRange(
 
 function sortBookPortalItems(items: BookPortalItem[]): BookPortalItem[] {
   return [...items].sort((a, b) => {
-    if (a.priorityGroup !== b.priorityGroup) {
-      return a.priorityGroup - b.priorityGroup;
+    const ageDiff = compareCanonicalAgePriority(a, b);
+    if (ageDiff !== 0) {
+      return ageDiff;
     }
     const pubDiff = parseTimestampMs(b.item.publishedAt) - parseTimestampMs(a.item.publishedAt);
     if (pubDiff !== 0) {
@@ -551,6 +538,7 @@ export class BookPortalService {
       allItems,
       allBookInfos,
       allTopics,
+      allAgeGroups,
       contentTopics,
       contentTags,
       contentPersons,
@@ -559,6 +547,7 @@ export class BookPortalService {
       this.contentRepository.getAllContentItems(),
       this.bookRepository.getAllBookInfosAsync(),
       this.taxonomyRepository.getAllTopics(),
+      this.taxonomyRepository.getAllAgeGroups(),
       this.contentRepository.getAllContentTopics(),
       this.contentRepository.getAllContentTags(),
       this.contentRepository.getAllContentPersons(),
@@ -589,7 +578,10 @@ export class BookPortalService {
         continue;
       }
       const ageGroupIds = ageGroupsByContent.get(item.id) ?? [];
-      if (!isContentAllowedForAgeGroup(ageGroupIds, activeAgeGroup)) {
+      const ageMatch = evaluatePortalAgeMatch(ageGroupIds, activeAgeGroup, allAgeGroups, {
+        strictAgeFilter: filter?.strictAgeFilter,
+      });
+      if (!ageMatch.allowed) {
         continue;
       }
 
@@ -610,7 +602,8 @@ export class BookPortalService {
         personIds: personsByContent.get(item.id) ?? [],
         ageGroupIds,
         primaryTopicName: tIds.length > 0 ? (topicNameById.get(tIds[0]) ?? null) : null,
-        priorityGroup: computePriorityGroup(ageGroupIds, activeAgeGroup),
+        priorityGroup: ageMatch.priorityGroup,
+        isExclusiveAgeMatch: ageMatch.isExclusiveTarget,
       });
     }
 
@@ -821,7 +814,8 @@ export class BookPortalService {
         continue;
       }
       const candAges = agesByContent.get(candidate.id) ?? [];
-      if (!isContentAllowedForAgeGroup(candAges, activeAgeGroup)) {
+      const candAgeMatch = evaluatePortalAgeMatch(candAges, activeAgeGroup, allAgeGroups);
+      if (!candAgeMatch.allowed) {
         continue;
       }
       const candTopics = topicsByContent.get(candidate.id) ?? [];
@@ -858,7 +852,8 @@ export class BookPortalService {
           primaryTopicName:
             firstSharedTopicName ??
             (candTopics.length > 0 ? (topicNameById.get(candTopics[0]) ?? null) : null),
-          priorityGroup: computePriorityGroup(candAges, activeAgeGroup),
+          priorityGroup: candAgeMatch.priorityGroup,
+          isExclusiveAgeMatch: candAgeMatch.isExclusiveTarget,
         },
         sharedTopics,
         sameAuthor,
@@ -872,8 +867,9 @@ export class BookPortalService {
       if (a.sameAuthor !== b.sameAuthor) {
         return a.sameAuthor ? -1 : 1;
       }
-      if (a.portalItem.priorityGroup !== b.portalItem.priorityGroup) {
-        return a.portalItem.priorityGroup - b.portalItem.priorityGroup;
+      const ageDiff = compareCanonicalAgePriority(a.portalItem, b.portalItem);
+      if (ageDiff !== 0) {
+        return ageDiff;
       }
       const pubDiff =
         parseTimestampMs(b.portalItem.item.publishedAt) -

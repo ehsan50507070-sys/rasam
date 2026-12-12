@@ -1,6 +1,19 @@
-import { BookmarkPlus, Captions, ExternalLink, Film, SlidersHorizontal } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BookmarkPlus,
+  Captions,
+  ExternalLink,
+  Film,
+  Settings2,
+  SlidersHorizontal,
+} from 'lucide-react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AdaptiveStreamProtocol } from '../../../core/domain/content';
+import {
+  DEFAULT_SUBTITLE_APPEARANCE_PREFS,
+  type SubtitleAppearancePrefs,
+  type SubtitleBackgroundMode,
+  type SubtitleFontSizeOption,
+} from '../../../core/domain/subtitles';
 import {
   detectStreamProtocol,
   parseQualityHeight,
@@ -9,6 +22,13 @@ import {
   type NetworkConnectionHint,
 } from '../../../core/services/adaptiveStreamService';
 import { formatStudyTimestamp } from '../../../core/services/studyToolsService';
+import {
+  applyBidiToVttText,
+  getSubtitleDirection,
+  normalizeBidiCueText,
+  parseVttCues,
+  type ParsedSubtitleCue,
+} from '../../../core/services/subtitleToolService';
 import { formatFileSizeParts, toPersianDigits } from '../../resources/formatters';
 import { getActiveLanguage, t } from '../../resources/i18n';
 import {
@@ -18,6 +38,7 @@ import {
 } from './adaptiveStreamLoader';
 
 export const SUBTITLE_PREF_STORAGE_KEY = 'rassam_subtitle_pref_v1';
+export const SUBTITLE_APPEARANCE_STORAGE_KEY = 'rassam_subtitle_appearance_v1';
 export const VIDEO_QUALITY_PREF_STORAGE_KEY = 'rassam_video_quality_pref_v1';
 
 export interface VideoSubtitleTrack {
@@ -26,6 +47,8 @@ export interface VideoSubtitleTrack {
   label: string;
   src: string;
   isDefault?: boolean;
+  direction?: 'rtl' | 'ltr';
+  vttContent?: string;
 }
 
 export interface VideoQualityRendition {
@@ -111,11 +134,50 @@ function writeSavedPref(key: string, value: string): void {
   }
 }
 
-function resolveInitialSubtitleTrackId(tracks: readonly VideoSubtitleTrack[]): string {
+function readSubtitleAppearancePrefs(): SubtitleAppearancePrefs {
+  const raw = readSavedPref(SUBTITLE_APPEARANCE_STORAGE_KEY);
+  if (!raw) {
+    return { ...DEFAULT_SUBTITLE_APPEARANCE_PREFS };
+  }
+  try {
+    const parsed = JSON.parse(raw) as Partial<SubtitleAppearancePrefs>;
+    const fontSize: SubtitleFontSizeOption =
+      parsed.fontSize === 'sm' || parsed.fontSize === 'md' || parsed.fontSize === 'lg'
+        ? parsed.fontSize
+        : DEFAULT_SUBTITLE_APPEARANCE_PREFS.fontSize;
+    const backgroundMode: SubtitleBackgroundMode =
+      parsed.backgroundMode === 'hardsub' || parsed.backgroundMode === 'transparent'
+        ? parsed.backgroundMode
+        : DEFAULT_SUBTITLE_APPEARANCE_PREFS.backgroundMode;
+    return { fontSize, backgroundMode };
+  } catch {
+    return { ...DEFAULT_SUBTITLE_APPEARANCE_PREFS };
+  }
+}
+
+function writeSubtitleAppearancePrefs(prefs: SubtitleAppearancePrefs): void {
+  writeSavedPref(SUBTITLE_APPEARANCE_STORAGE_KEY, JSON.stringify(prefs));
+}
+
+/**
+ * Stage 44 deterministic initial subtitle priority:
+ * 1. Saved user preference (localStorage) — including explicit 'off'
+ * 2. Active UI language (fa / en)
+ * 3. Clip default track (isDefault)
+ * 4. Otherwise 'off'
+ */
+export function resolveInitialSubtitleTrackId(
+  tracks: readonly VideoSubtitleTrack[],
+  uiLanguageOverride?: string,
+  savedPrefOverride?: string | null,
+): string {
   if (tracks.length === 0) {
     return 'off';
   }
-  const savedPref = readSavedPref(SUBTITLE_PREF_STORAGE_KEY);
+  const savedPref =
+    savedPrefOverride !== undefined
+      ? savedPrefOverride
+      : readSavedPref(SUBTITLE_PREF_STORAGE_KEY);
   if (savedPref === 'off') {
     return 'off';
   }
@@ -127,18 +189,100 @@ function resolveInitialSubtitleTrackId(tracks: readonly VideoSubtitleTrack[]): s
       return String(prefMatch.id);
     }
   }
+  const uiLang = (uiLanguageOverride ?? getActiveLanguage()).trim().toLowerCase();
+  if (uiLang) {
+    const uiMatch = tracks.find((track) => track.lang.toLowerCase() === uiLang);
+    if (uiMatch) {
+      return String(uiMatch.id);
+    }
+  }
   const defaultTrack = tracks.find((track) => Boolean(track.isDefault));
   if (defaultTrack) {
     return String(defaultTrack.id);
   }
-  const uiLang = getActiveLanguage();
-  const uiMatch = tracks.find(
-    (track) => track.lang.toLowerCase() === uiLang.toLowerCase(),
-  );
-  if (uiMatch) {
-    return String(uiMatch.id);
-  }
   return 'off';
+}
+
+export interface TextTrackLike {
+  mode: string;
+}
+
+/**
+ * Stage 44 clash-free switching: explicitly disables every non-selected TextTrack
+ * and enables ONLY the selected track index (or disables all when targetIndex < 0).
+ */
+export function syncExclusiveTextTracks(
+  textTracks: ArrayLike<TextTrackLike | undefined> | null | undefined,
+  targetIndex: number,
+): void {
+  if (!textTracks) {
+    return;
+  }
+  for (let i = 0; i < textTracks.length; i += 1) {
+    const textTrack = textTracks[i];
+    if (!textTrack) {
+      continue;
+    }
+    textTrack.mode = i === targetIndex ? 'showing' : 'disabled';
+  }
+}
+
+function renderSafeSubtitleLine(line: string, lineIndex: number) {
+  // Only render safe bare <b>, <i>, <u> tags as React nodes — zero raw HTML injection
+  const tokenRegex = /(<\/?(?:b|i|u)>)/gi;
+  const tokens = line.split(tokenRegex);
+  let bold = false;
+  let italic = false;
+  let underline = false;
+
+  return (
+    <span key={`line-${lineIndex}`} className="block">
+      {tokens.map((token, idx) => {
+        const lower = token.toLowerCase();
+        if (lower === '<b>') {
+          bold = true;
+          return null;
+        }
+        if (lower === '</b>') {
+          bold = false;
+          return null;
+        }
+        if (lower === '<i>') {
+          italic = true;
+          return null;
+        }
+        if (lower === '</i>') {
+          italic = false;
+          return null;
+        }
+        if (lower === '<u>') {
+          underline = true;
+          return null;
+        }
+        if (lower === '</u>') {
+          underline = false;
+          return null;
+        }
+        if (!token) {
+          return null;
+        }
+        const cls = [
+          bold ? 'font-bold' : '',
+          italic ? 'italic' : '',
+          underline ? 'underline' : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+        return cls ? (
+          <span key={`t-${idx}`} className={cls}>
+            {token}
+          </span>
+        ) : (
+          <Fragment key={`t-${idx}`}>{token}</Fragment>
+        );
+      })}
+    </span>
+  );
 }
 
 export function VideoPlayerBox({
@@ -171,6 +315,13 @@ export function VideoPlayerBox({
   const [activeSubtitleId, setActiveSubtitleId] = useState<string>(() =>
     resolveInitialSubtitleTrackId(subtitleTracks),
   );
+  const [subtitleAppearance, setSubtitleAppearance] = useState<SubtitleAppearancePrefs>(() =>
+    readSubtitleAppearancePrefs(),
+  );
+  const [showSubtitleSettings, setShowSubtitleSettings] = useState<boolean>(false);
+  const [currentTimeSec, setCurrentTimeSec] = useState<number>(0);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [generatedTrackBlobUrls, setGeneratedTrackBlobUrls] = useState<Record<string, string>>({});
   const [qualityPref, setQualityPref] = useState<string>(
     () => readSavedPref(VIDEO_QUALITY_PREF_STORAGE_KEY) || 'auto',
   );
@@ -245,14 +396,76 @@ export function VideoPlayerBox({
   const trackSignature = useMemo(
     () =>
       subtitleTracks
-        .map((track) => `${track.id}:${track.lang}:${track.isDefault ? '1' : '0'}:${track.src}`)
+        .map(
+          (track) =>
+            `${track.id}:${track.lang}:${track.isDefault ? '1' : '0'}:${track.src}:${track.vttContent ? track.vttContent.length : 0}`,
+        )
         .join('|'),
     [subtitleTracks],
   );
 
+  // Stage 44 memory-leak protection: synthesize & revoke Blob URLs for any inline vttContent tracks lacking src
+  useEffect(() => {
+    const created: string[] = [];
+    const urlMap: Record<string, string> = {};
+    for (const track of subtitleTracks) {
+      if (!track.src && track.vttContent) {
+        const bidiVtt = applyBidiToVttText(track.vttContent, track.lang);
+        const blob = new Blob([bidiVtt], { type: 'text/vtt;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        created.push(url);
+        urlMap[String(track.id)] = url;
+      }
+    }
+    setGeneratedTrackBlobUrls(urlMap);
+    return () => {
+      for (const url of created) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [trackSignature]);
+
   useEffect(() => {
     setActiveSubtitleId(resolveInitialSubtitleTrackId(subtitleTracks));
   }, [trackSignature]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') {
+      return;
+    }
+    const handleFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', handleFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFsChange);
+    };
+  }, []);
+
+  const activeSubtitleTrack = useMemo<VideoSubtitleTrack | null>(() => {
+    if (activeSubtitleId === 'off') {
+      return null;
+    }
+    return subtitleTracks.find((track) => String(track.id) === activeSubtitleId) ?? null;
+  }, [activeSubtitleId, subtitleTracks]);
+
+  const parsedActiveCues = useMemo<ParsedSubtitleCue[]>(() => {
+    if (!activeSubtitleTrack?.vttContent) {
+      return [];
+    }
+    return parseVttCues(activeSubtitleTrack.vttContent);
+  }, [activeSubtitleTrack?.vttContent]);
+
+  const activeOverlayCues = useMemo<ParsedSubtitleCue[]>(() => {
+    if (parsedActiveCues.length === 0) {
+      return [];
+    }
+    const tSec = currentTimeSec;
+    return parsedActiveCues.filter((cue) => tSec >= cue.startSeconds && tSec <= cue.endSeconds);
+  }, [parsedActiveCues, currentTimeSec]);
+
+  const useControlledOverlay =
+    Boolean(activeSubtitleTrack?.vttContent) && !isFullscreen;
 
   useEffect(() => {
     if (videoRef.current) {
@@ -310,12 +523,12 @@ export function VideoPlayerBox({
         ? -1
         : subtitleTracks.findIndex((track) => String(track.id) === activeSubtitleId);
 
-    for (let i = 0; i < videoEl.textTracks.length; i += 1) {
-      const textTrack = videoEl.textTracks[i];
-      if (!textTrack) {
-        continue;
-      }
-      textTrack.mode = i === targetIndex ? 'showing' : 'disabled';
+    // Explicitly disable all non-selected tracks and enable only the selected track
+    syncExclusiveTextTracks(videoEl.textTracks, targetIndex);
+
+    // Suppress internal HLS subtitle tracks whenever Rassam managed subtitles are active
+    if (activeSubtitleId !== 'off' || subtitleTracks.length > 0) {
+      adaptiveControllerRef.current?.setSubtitleTrack(-1);
     }
   }, [activeSubtitleId, subtitleTracks]);
 
@@ -347,6 +560,7 @@ export function VideoPlayerBox({
         streamUrl,
         protocol: resolvedProtocol,
         preferredQuality: qualityPref,
+        disableInternalSubtitles: subtitleTracks.length > 0,
         onLevelsReady: (levels) => {
           if (cancelled) return;
           setHlsLevels(levels);
@@ -437,6 +651,15 @@ export function VideoPlayerBox({
   const handleSelectSubtitleTrack = (track: VideoSubtitleTrack) => {
     setActiveSubtitleId(String(track.id));
     writeSavedPref(SUBTITLE_PREF_STORAGE_KEY, track.lang);
+    adaptiveControllerRef.current?.setSubtitleTrack(-1);
+  };
+
+  const handleUpdateSubtitleAppearance = (patch: Partial<SubtitleAppearancePrefs>) => {
+    setSubtitleAppearance((prev) => {
+      const next: SubtitleAppearancePrefs = { ...prev, ...patch };
+      writeSubtitleAppearancePrefs(next);
+      return next;
+    });
   };
 
   const handleSelectAdaptiveQuality = (label: string, hlsLevelIndex: number) => {
@@ -498,9 +721,27 @@ export function VideoPlayerBox({
         ? t('contentDetail.player.modeMultiQuality')
         : null;
 
+    const activeSubDir = activeSubtitleTrack
+      ? activeSubtitleTrack.direction ?? getSubtitleDirection(activeSubtitleTrack.lang)
+      : 'rtl';
+    const overlaySizeClass =
+      subtitleAppearance.fontSize === 'sm'
+        ? 'text-xs sm:text-sm leading-relaxed'
+        : subtitleAppearance.fontSize === 'lg'
+          ? 'text-base sm:text-xl leading-relaxed'
+          : 'text-sm sm:text-base leading-relaxed';
+    const videoCueClasses = [
+      'w-full h-full object-contain',
+      `rassam-video-sub-size-${subtitleAppearance.fontSize}`,
+      `rassam-video-sub-bg-${subtitleAppearance.backgroundMode}`,
+      useControlledOverlay ? 'rassam-video-hide-native-cue' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
     return (
       <div className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] overflow-hidden shadow-[var(--shadow-card)]">
-        <div className="aspect-video w-full bg-black">
+        <div className="relative aspect-video w-full bg-black">
           <video
             ref={videoRef}
             src={isAdaptiveActive ? undefined : effectiveProgressiveSrc ?? undefined}
@@ -509,25 +750,137 @@ export function VideoPlayerBox({
             preload="metadata"
             playsInline
             onLoadedMetadata={handleLoadedMetadata}
+            onSeeked={() => {
+              if (videoRef.current) {
+                setCurrentTimeSec(videoRef.current.currentTime || 0);
+              }
+            }}
             onTimeUpdate={() => {
-              if (videoRef.current && onTimeChange) {
-                onTimeChange(Math.floor(videoRef.current.currentTime || 0));
+              if (videoRef.current) {
+                const exact = videoRef.current.currentTime || 0;
+                setCurrentTimeSec(exact);
+                if (onTimeChange) {
+                  onTimeChange(Math.floor(exact));
+                }
               }
             }}
             aria-label={title}
-            className="w-full h-full object-contain"
+            className={videoCueClasses}
           >
-            {subtitleTracks.map((track) => (
-              <track
-                key={track.id}
-                kind="subtitles"
-                src={track.src}
-                srcLang={track.lang}
-                label={track.label}
-                default={Boolean(track.isDefault)}
-              />
-            ))}
+            {subtitleTracks.map((track) => {
+              const resolvedSrc = track.src || generatedTrackBlobUrls[String(track.id)] || '';
+              if (!resolvedSrc) {
+                return null;
+              }
+              return (
+                <track
+                  key={track.id}
+                  kind="subtitles"
+                  src={resolvedSrc}
+                  srcLang={track.lang}
+                  label={track.label}
+                  default={Boolean(track.isDefault)}
+                />
+              );
+            })}
           </video>
+
+          {useControlledOverlay && activeOverlayCues.length > 0 && (
+            <div
+              aria-live="off"
+              className="pointer-events-none absolute inset-x-3 bottom-12 sm:bottom-14 z-10 flex flex-col items-center justify-end gap-1 text-center"
+            >
+              <div
+                dir={activeSubDir}
+                className={
+                  subtitleAppearance.backgroundMode === 'hardsub'
+                    ? `bg-black text-white px-5 py-2.5 rounded-md min-w-[68%] max-w-[94%] shadow-lg border border-white/10 ${overlaySizeClass}`
+                    : `bg-slate-950/75 text-white px-3.5 py-1.5 rounded-md max-w-[90%] shadow-md ${overlaySizeClass}`
+                }
+              >
+                {activeOverlayCues.map((cue) => (
+                  <div key={`cue-${cue.index}`} className="space-y-0.5">
+                    {cue.text.split('\n').map((line, lIdx) =>
+                      renderSafeSubtitleLine(
+                        normalizeBidiCueText(line, activeSubtitleTrack?.lang ?? 'fa'),
+                        lIdx,
+                      ),
+                    )}
+                  </div>
+
+        {subtitleTracks.length > 0 && showSubtitleSettings && (
+          <div className="px-4 py-2.5 bg-[var(--color-surface)] border-t border-[var(--color-border)] flex flex-wrap items-center justify-between gap-3">
+            <div
+              className="flex flex-wrap items-center gap-1.5"
+              role="group"
+              aria-label={t('contentDetail.player.subtitleFontSizeLabel')}
+            >
+              <span className="text-xs text-[var(--color-muted)] whitespace-nowrap shrink-0">
+                {t('contentDetail.player.subtitleFontSizeLabel')}:
+              </span>
+              {(['sm', 'md', 'lg'] as const).map((size) => {
+                const active = subtitleAppearance.fontSize === size;
+                const key =
+                  size === 'sm'
+                    ? 'contentDetail.player.subtitleSizeSm'
+                    : size === 'lg'
+                      ? 'contentDetail.player.subtitleSizeLg'
+                      : 'contentDetail.player.subtitleSizeMd';
+                return (
+                  <button
+                    key={size}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleUpdateSubtitleAppearance({ fontSize: size })}
+                    className={`min-h-[32px] px-2.5 py-1 text-xs font-medium rounded-[var(--radius-control)] border transition-colors whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
+                        : 'bg-[var(--color-surface-alt)] text-[var(--color-text)] border-[var(--color-border)] hover:border-[var(--color-border-strong)]'
+                    }`}
+                  >
+                    {t(key)}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div
+              className="flex flex-wrap items-center gap-1.5"
+              role="group"
+              aria-label={t('contentDetail.player.subtitleBgLabel')}
+            >
+              <span className="text-xs text-[var(--color-muted)] whitespace-nowrap shrink-0">
+                {t('contentDetail.player.subtitleBgLabel')}:
+              </span>
+              {(['transparent', 'hardsub'] as const).map((mode) => {
+                const active = subtitleAppearance.backgroundMode === mode;
+                const key =
+                  mode === 'hardsub'
+                    ? 'contentDetail.player.subtitleBgHardsub'
+                    : 'contentDetail.player.subtitleBgTransparent';
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleUpdateSubtitleAppearance({ backgroundMode: mode })}
+                    className={`min-h-[32px] px-2.5 py-1 text-xs font-medium rounded-[var(--radius-control)] border transition-colors whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
+                        : 'bg-[var(--color-surface-alt)] text-[var(--color-text)] border-[var(--color-border)] hover:border-[var(--color-border-strong)]'
+                    }`}
+                  >
+                    {t(key)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {streamNoticeKey && (
@@ -695,6 +1048,20 @@ export function VideoPlayerBox({
                     </button>
                   );
                 })}
+                <button
+                  type="button"
+                  aria-expanded={showSubtitleSettings}
+                  onClick={() => setShowSubtitleSettings((prev) => !prev)}
+                  title={t('contentDetail.player.subtitleSettingsTitle')}
+                  className={`inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 text-xs font-medium rounded-[var(--radius-control)] border transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)] ${
+                    showSubtitleSettings
+                      ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
+                      : 'bg-[var(--color-surface)] text-[var(--color-text)] border-[var(--color-border)] hover:border-[var(--color-border-strong)]'
+                  }`}
+                >
+                  <Settings2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{t('contentDetail.player.subtitleSettingsToggle')}</span>
+                </button>
               </div>
             )}
 
@@ -736,6 +1103,76 @@ export function VideoPlayerBox({
             )}
           </div>
         </div>
+
+        {subtitleTracks.length > 0 && showSubtitleSettings && (
+          <div className="px-4 py-2.5 bg-[var(--color-surface)] border-t border-[var(--color-border)] flex flex-wrap items-center justify-between gap-3">
+            <div
+              className="flex flex-wrap items-center gap-1.5"
+              role="group"
+              aria-label={t('contentDetail.player.subtitleFontSizeLabel')}
+            >
+              <span className="text-xs text-[var(--color-muted)] whitespace-nowrap shrink-0">
+                {t('contentDetail.player.subtitleFontSizeLabel')}:
+              </span>
+              {(['sm', 'md', 'lg'] as const).map((size) => {
+                const active = subtitleAppearance.fontSize === size;
+                const key =
+                  size === 'sm'
+                    ? 'contentDetail.player.subtitleSizeSm'
+                    : size === 'lg'
+                      ? 'contentDetail.player.subtitleSizeLg'
+                      : 'contentDetail.player.subtitleSizeMd';
+                return (
+                  <button
+                    key={size}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleUpdateSubtitleAppearance({ fontSize: size })}
+                    className={`min-h-[32px] px-2.5 py-1 text-xs font-medium rounded-[var(--radius-control)] border transition-colors whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
+                        : 'bg-[var(--color-surface-alt)] text-[var(--color-text)] border-[var(--color-border)] hover:border-[var(--color-border-strong)]'
+                    }`}
+                  >
+                    {t(key)}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div
+              className="flex flex-wrap items-center gap-1.5"
+              role="group"
+              aria-label={t('contentDetail.player.subtitleBgLabel')}
+            >
+              <span className="text-xs text-[var(--color-muted)] whitespace-nowrap shrink-0">
+                {t('contentDetail.player.subtitleBgLabel')}:
+              </span>
+              {(['transparent', 'hardsub'] as const).map((mode) => {
+                const active = subtitleAppearance.backgroundMode === mode;
+                const key =
+                  mode === 'hardsub'
+                    ? 'contentDetail.player.subtitleBgHardsub'
+                    : 'contentDetail.player.subtitleBgTransparent';
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleUpdateSubtitleAppearance({ backgroundMode: mode })}
+                    className={`min-h-[32px] px-2.5 py-1 text-xs font-medium rounded-[var(--radius-control)] border transition-colors whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
+                        : 'bg-[var(--color-surface-alt)] text-[var(--color-text)] border-[var(--color-border)] hover:border-[var(--color-border-strong)]'
+                    }`}
+                  >
+                    {t(key)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {timestampMarkers.length > 0 && (
           <div className="px-4 py-2 bg-[var(--color-surface)] border-t border-[var(--color-border)] flex flex-wrap items-center gap-1.5">

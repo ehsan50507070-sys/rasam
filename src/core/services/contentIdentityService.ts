@@ -301,7 +301,7 @@ export function resolveImpactLevelIdForTier(
  */
 export function formatDurationSeconds(
   seconds: number | null | undefined,
-  options?: { persianDigits?: boolean },
+  options?: boolean | { persianDigits?: boolean },
 ): string {
   if (
     seconds === null ||
@@ -323,7 +323,10 @@ export function formatDurationSeconds(
       ? `${pad2(hours)}:${pad2(minutes)}:${pad2(secs)}`
       : `${pad2(minutes)}:${pad2(secs)}`;
 
-  return options?.persianDigits ? toPersianDigitsInline(formatted) : formatted;
+  const usePersianDigits =
+    typeof options === 'boolean' ? options : Boolean(options?.persianDigits);
+
+  return usePersianDigits ? toPersianDigitsInline(formatted) : formatted;
 }
 
 export interface ParsedDurationResult {

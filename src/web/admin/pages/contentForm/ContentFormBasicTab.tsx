@@ -103,9 +103,13 @@ export function ContentFormBasicTab({
   onInsertHtmlSnippet,
   onOpenLinkModal,
 }: ContentFormBasicTabProps) {
-  const parsedDurationSec = durationInput.trim()
+  const parsedDurationResult = durationInput.trim()
     ? parseDurationToSeconds(durationInput)
     : null;
+  const parsedDurationSec =
+    parsedDurationResult && parsedDurationResult.valid && parsedDurationResult.seconds !== null
+      ? parsedDurationResult.seconds
+      : null;
 
   return (
     <>

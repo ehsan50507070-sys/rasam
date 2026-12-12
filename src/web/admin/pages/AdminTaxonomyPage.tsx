@@ -1,4 +1,5 @@
 import {
+  BookOpenText,
   ChevronDown,
   ChevronLeft,
   Edit3,
@@ -14,6 +15,8 @@ import {
   Users,
 } from 'lucide-react';
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -58,7 +61,17 @@ interface AdminTaxonomyPageProps {
   currentRoute: string;
 }
 
-type TaxonomyTabKey = 'topics' | 'tags' | 'persons' | 'impactLevels' | 'ageGroups';
+type TaxonomyTabKey =
+  | 'topics'
+  | 'tags'
+  | 'persons'
+  | 'impactLevels'
+  | 'ageGroups'
+  | 'synonyms';
+
+const AdminTaxonomySynonymsTab = lazy(
+  () => import('./taxonomy/AdminTaxonomySynonymsTab'),
+);
 
 function getThemeNameKey(themeKey: ThemeKey): ResourceKey {
   switch (themeKey) {
@@ -85,6 +98,7 @@ export function AdminTaxonomyPage({ currentRoute }: AdminTaxonomyPageProps) {
   const [persons, setPersons] = useState<Person[]>([]);
   const [impactLevels, setImpactLevels] = useState<ImpactLevel[]>([]);
   const [ageGroups, setAgeGroups] = useState<AgeGroup[]>([]);
+  const [synonymsCount, setSynonymsCount] = useState<number | null>(null);
 
   // Person photo object URL cache
   const [personPhotoUrls, setPersonPhotoUrls] = useState<Record<number, string>>({});
@@ -1080,6 +1094,14 @@ export function AdminTaxonomyPage({ currentRoute }: AdminTaxonomyPageProps) {
       label: t('admin.taxonomy.tab.ageGroups', { count: toPersianDigits(ageGroups.length) }),
       icon: UserCheck,
     },
+    {
+      key: 'synonyms',
+      label:
+        synonymsCount !== null
+          ? t('admin.taxonomy.tab.synonymsCount', { count: toPersianDigits(synonymsCount) })
+          : t('admin.taxonomy.tab.synonyms'),
+      icon: BookOpenText,
+    },
   ];
 
   const themeOptions: SelectOption[] = THEME_KEYS.map((key) => ({
@@ -1390,6 +1412,19 @@ export function AdminTaxonomyPage({ currentRoute }: AdminTaxonomyPageProps) {
               emptyText={t('ui.table.emptyText')}
             />
           </section>
+        )}
+
+        {/* Tab 6 (Lazy Stage 43b): Search Synonyms */}
+        {activeTab === 'synonyms' && (
+          <Suspense
+            fallback={
+              <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-8 text-center text-sm text-[var(--color-muted)]">
+                {t('admin.taxonomy.synonyms.loading')}
+              </div>
+            }
+          >
+            <AdminTaxonomySynonymsTab onCountChange={setSynonymsCount} />
+          </Suspense>
         )}
       </div>
 

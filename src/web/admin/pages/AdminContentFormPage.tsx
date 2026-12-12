@@ -27,6 +27,9 @@ const LazyContentFormBasicTab = lazy(
 const LazyContentFormFilesTab = lazy(
   () => import('./contentForm/ContentFormFilesTab'),
 );
+const LazyAdminContentSubtitlesSection = lazy(
+  () => import('./contentForm/AdminContentSubtitlesSection'),
+);
 const LazyContentFormSourcesTab = lazy(
   () => import('./contentForm/ContentFormSourcesTab'),
 );
@@ -45,6 +48,7 @@ export interface AdminContentFormPageProps {
 const TABS: ReadonlyArray<{ id: FormTabKey; labelKey: ResourceKey }> = [
   { id: 'basic', labelKey: 'admin.content.form.tab.basic' },
   { id: 'files', labelKey: 'admin.content.form.tab.files' },
+  { id: 'subtitles', labelKey: 'admin.content.form.tab.subtitles' },
   { id: 'sources', labelKey: 'admin.content.form.tab.sources' },
   { id: 'taxonomy', labelKey: 'admin.content.form.tab.taxonomy' },
   { id: 'audience', labelKey: 'admin.content.form.tab.audience' },
@@ -257,13 +261,13 @@ export function AdminContentFormPage({
           </div>
         ) : (
           <div className="space-y-6">
-            {/* 5 Tabs Navigation */}
+            {/* Tabs Navigation (Subtitles tab shown conditionally for video/film clips) */}
             <div
               role="tablist"
               aria-label={t('admin.content.form.tabsAriaLabel')}
               className="flex flex-wrap gap-2 border-b border-[var(--color-border)] pb-3"
             >
-              {TABS.map((tab) => {
+              {TABS.filter((tab) => tab.id !== 'subtitles' || form.showSubtitlesTab).map((tab) => {
                 const isActive = form.activeTab === tab.id;
                 const hasError = form.errorTabsSet.has(tab.id);
                 return (
@@ -279,7 +283,11 @@ export function AdminContentFormPage({
                         : 'bg-[var(--color-surface)] text-[var(--color-text)] border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]'
                     }`}
                   >
-                    <span>{t(tab.labelKey)}</span>
+                    <span>
+                      {tab.id === 'subtitles' && form.subtitleCount > 0
+                        ? `${t(tab.labelKey)} (${toPersianDigits(form.subtitleCount)})`
+                        : t(tab.labelKey)}
+                    </span>
                     {hasError && (
                       <span className="px-1.5 py-0.5 text-[10px] rounded bg-[var(--color-error-bg)] text-[var(--color-error-text)] border border-[var(--color-error-border)]">
                         {t('admin.content.form.tabHasErrorBadge')}
@@ -296,6 +304,9 @@ export function AdminContentFormPage({
               )}
               {form.activeTab === 'files' && (
                 <LazyContentFormFilesTab {...form.filesTabProps} />
+              )}
+              {form.activeTab === 'subtitles' && form.showSubtitlesTab && (
+                <LazyAdminContentSubtitlesSection {...form.subtitlesTabProps} />
               )}
               {form.activeTab === 'sources' && (
                 <LazyContentFormSourcesTab {...form.sourcesTabProps} />

@@ -17,7 +17,14 @@ import {
   type ContentItem,
   type ContentSource,
 } from '../../core/domain/content';
-import type { AgeGroup, ImpactLevel, Person, Tag, Topic } from '../../core/domain/taxonomy';
+import {
+  getCanonicalDisplayAgeGroups,
+  type AgeGroup,
+  type ImpactLevel,
+  type Person,
+  type Tag,
+  type Topic,
+} from '../../core/domain/taxonomy';
 import {
   formatDurationSeconds,
   normalizeAudienceLevel,
@@ -73,9 +80,10 @@ export function ContentIdentityCard({
       ? item.publishedDate.trim()
       : formatDate(item.publishedAt ?? item.createdAt);
 
+  const canonicalTargetAgeGroups = getCanonicalDisplayAgeGroups(targetAgeGroups);
   const ageTargetsDisplay =
-    targetAgeGroups.length > 0
-      ? targetAgeGroups.map((ag) => ag.name).join(t('homePreview.targetListSeparator'))
+    canonicalTargetAgeGroups.length > 0
+      ? canonicalTargetAgeGroups.map((ag) => ag.name).join(t('homePreview.targetListSeparator'))
       : t('contentDetail.meta.allAges');
 
   const genderLabel =
@@ -90,8 +98,9 @@ export function ContentIdentityCard({
       ? t('content.audienceLevel.elite')
       : t('content.audienceLevel.public');
 
-  const languageCode = item.language ?? 'fa';
-  const languageLabel = CONTENT_LANGUAGE_LABELS[languageCode] ?? languageCode;
+  const languageCode = item.languageCode ?? 'fa';
+  const languageLabel =
+    (CONTENT_LANGUAGE_LABELS as Record<string, string>)[languageCode] ?? languageCode;
 
   const speakerDisplay =
     item.speakerName && item.speakerName.trim().length > 0

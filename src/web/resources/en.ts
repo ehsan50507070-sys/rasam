@@ -742,7 +742,9 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
   'common.loadingRoute': 'Loading page...',
   'health.card.tests.loadingChunks': 'Loading test suite modules...',
   'health.card.tests.stageSelectorLabel': 'Select test stage',
-  'health.card.tests.allStagesOption': 'All stages (1–41)',
+  'health.card.tests.allStagesOption': 'All stages (1–44)',
+  'health.card.tests.stage43bOption': 'Stage 43b',
+  'health.card.tests.stage44Option': 'Stage 44',
   'health.card.tests.stageOption': 'Stage {stage}',
   'health.card.tests.runSelectedStage': 'Run selected stage',
   'tests.stage38.configAndTestRegistry.name':
@@ -915,7 +917,340 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
     'Tab key contracts, Profile route tab extraction, validation-to-tab mapping & helper purity',
   'tests.stage41.tabContractsAndHelpers.desc':
     'Verifies all tab key tuples across the 4 pages, extractProfileTabFromRoute across all 7 profile routes, mapValidationFieldToTab, layout topic tree helpers, and portal status/film helpers.',
+
+  // Stage 42: Complete Content Identity, 2-Tier Impact (Nab/Normal), Smart Import & Survival Export Sync
+  'ui.contentCard.nabBadge': 'Featured',
+  'ui.contentCard.eliteBadge': 'Specialist',
+  'ui.contentCard.internationalBadge': 'International',
+  'content.gender.all': 'All',
+  'content.gender.male': 'Boys / Men',
+  'content.gender.female': 'Girls / Women',
+  'content.audienceLevel.public': 'General',
+  'content.audienceLevel.elite': 'Specialist',
+  'content.impactTier.nab': 'Featured (Nab)',
+  'content.impactTier.normal': 'Standard',
+  'content.identity.title': 'Complete Content Identity',
+  'content.identity.subtitle': 'Extended metadata, target audience, and taxonomy classification',
+  'content.identity.impactLabel': 'Impact',
+  'content.identity.ageGroups': 'Target Age Groups',
+  'content.identity.targetGender': 'Target Gender',
+  'content.identity.audienceLevel': 'Audience Level',
+  'content.identity.international': 'International Audience',
+  'content.identity.internationalYes': 'Yes (International)',
+  'content.identity.internationalNo': 'No (Local)',
+  'content.identity.internationalBadge': 'International',
+  'content.identity.publishedDate': 'Publication Date',
+  'content.identity.duration': 'Duration',
+  'content.identity.minutesUnit': 'min',
+  'content.identity.productionYear': 'Production Year',
+  'content.identity.speaker': 'Speaker / Presenter',
+  'content.identity.speakerName': 'Speaker / Presenter',
+  'content.identity.language': 'Content Language',
+  'content.identity.reviewDueDate': 'Periodic Review Date',
+  'content.identity.categoryTree': 'Category Path',
+  'content.identity.sourcesCount': 'Sources Count',
+  'content.identity.sourcesCountValue': '{count} documented source(s)',
+  'catalog.filters.section.identity': 'Impact & Identity',
+  'catalog.filters.onlyNab': 'Featured (Nab) only',
+  'catalog.filters.onlyInternational': 'Suitable for international audience',
+  'catalog.filters.gender': 'Target Gender',
+  'catalog.filters.audienceLevel': 'Audience Level',
+  'catalog.filters.allOption': 'All',
+  'catalog.chip.onlyNab': 'Impact: Featured (Nab)',
+  'catalog.chip.international': 'International',
+  'catalog.chip.gender': 'Gender: {value}',
+  'catalog.chip.audienceLevel': 'Audience Level: {value}',
+  'admin.content.identity.sectionTitle': 'Extended Content Identity',
+  'admin.content.identity.sectionSubtitle':
+    'Publication date, exact duration (MM:SS), production year, speaker name, and periodic review date displayed in the public identity card.',
+  'admin.content.field.publishedDate': 'Publication Date (Optional)',
+  'admin.content.field.publishedDatePlaceholder': 'e.g. 1405/04/15',
+  'admin.content.field.durationSeconds': 'Exact Duration (MM:SS or HH:MM:SS)',
+  'admin.content.field.durationSecondsPlaceholder': 'e.g. 04:30 or 01:15:00',
+  'admin.content.field.durationPreview': 'Preview: {formatted}',
+  'admin.content.field.productionYear': 'Production Year (Optional)',
+  'admin.content.field.productionYearPlaceholder': 'e.g. 1404 or 2025',
+  'admin.content.field.speakerName': 'Speaker / Presenter (Optional)',
+  'admin.content.field.speakerNamePlaceholder': 'Primary speaker or presenter name...',
+  'admin.content.field.reviewDueDate': 'Periodic Review Date (Optional)',
+  'admin.content.field.reviewDueDatePlaceholder': 'e.g. 1406/04/15',
+  'admin.content.field.targetGender': 'Target Gender',
+  'admin.content.field.audienceLevel': 'Audience Level',
+  'admin.content.field.isInternational': 'Suitable for international audience',
+  'admin.content.field.isInternationalHint':
+    'When enabled, this item appears in the international filter and displays the International badge.',
+  'admin.content.taxonomy.impactTierHint':
+    'Choose the simplified 2-tier impact level between Standard and Featured (Nab).',
+  'admin.content.taxonomy.impactTierNormalDesc': 'Standard content item in the content bank',
+  'admin.content.taxonomy.impactTierNabDesc': 'High-impact curated item with prominent Featured (Nab) badge',
+  'admin.content.error.invalidDuration':
+    'Invalid duration format; use MM:SS (e.g. 04:30), HH:MM:SS, or a positive minute count.',
+  'admin.content.error.invalidProductionYear':
+    'Production year must be a valid 4-digit Jalali (1200–1500) or Gregorian (1800–2150) year.',
+  'admin.smartImport.warning.invalidInternational':
+    'The [بین‌المللی] value could not be recognized and defaulted to No.',
+  'tests.stage42.migrationV28AndPersistence.name':
+    'Non-destructive IDB v28 migration, 9-field Content Identity persistence & .bak backup preservation',
+  'tests.stage42.migrationV28AndPersistence.desc':
+    'Verifies v28 content indexes, saving and reading all 9 Stage 42 identity fields, invalid duration/year rejection, and full preservation in .bak snapshots.',
+  'tests.stage42.impactTierAndCatalogFilters.name':
+    '2-tier Impact mapping (Nab/Normal), legacy compatibility & new public catalog filters',
+  'tests.stage42.impactTierAndCatalogFilters.desc':
+    'Verifies normalizeImpactTier with legacy (low/medium/high) and new (nab/normal) labels plus catalog filtering by onlyNab, isInternationalOnly, targetGender, and audienceLevel.',
+  'tests.stage42.smartImportAllTagsAndLegacyCompat.name':
+    'Smart Import parsing of all 9 Stage 42 tags (MM:SS, speaker auto-link) & legacy template compatibility',
+  'tests.stage42.smartImportAllTagsAndLegacyCompat.desc':
+    'Verifies extracting all 9 new tags, MM:SS/HH:MM:SS duration parsing, auto-linking existing speaker Person without auto-creation, and 100% compatibility with legacy templates.',
+  'tests.stage42.survivalExportAndBackupSync.name':
+    'Stage 40 survival export sync (RTL Excel, CSV & Smart-Import .txt) with Stage 42 identity fields',
+  'tests.stage42.survivalExportAndBackupSync.desc':
+    'Verifies all Stage 42 fields appear in RTL Excel XML, flat CSV, and Smart-Import .txt with zero secret leakage and lossless round-trip via parseSmartImportText.',
+  'tests.stage42.guardrailsAndI18nIntegrity.name':
+    'CSP compliance, locked flags/permissions, 3-state ContentStatus & Stage 42 i18n integrity',
+  'tests.stage42.guardrailsAndI18nIntegrity.desc':
+    'Verifies stageNumber/totalStages >= 42, databaseVersion >= 28, FEATURE_FLAG_KEYS length 7, ALL_PERMISSION_KEYS length 10, 3-state ContentStatus, valid CSP, omitted health.card.logs.title in en.ts, and zero Persian namespace overlap.',
+  'home.page.filterAgesInBankLink': 'Filter age groups in Content Bank',
+  'catalog.filters.ageCheckboxHint':
+    'Your age group is checked by default. Uncheck it to browse all public content, or check another age group without changing your account.',
+  'catalog.filters.showAllAges': 'Show all age groups',
+  'catalog.filters.ownAgeBadge': '(Your age)',
+  'catalog.filters.ageRangeBetween': '{min}–{max} yrs',
+  'catalog.filters.ageRangePlus': '{min}+ yrs',
+  'catalog.internationalPriorityNotice':
+    'In non-Persian mode, language-matched, subtitled, and International-tagged content is prioritized first while keeping age filters strict.',
+  'catalog.empty.zeroLeakDesc':
+    'No published content matches the selected age group and filters yet. To keep age targeting accurate, items from other age groups are not mixed in.',
+  'tests.stage43.canonicalAgeGroupsAndV29Migration.name':
+    'Unified 3 canonical age groups (4–9, 10–15, 16+) & non-destructive IDB v29 migration',
+  'tests.stage43.canonicalAgeGroupsAndV29Migration.desc':
+    'Verifies canonical 3-group projection, legacy adult->youth normalization without data loss, and non-destructive IndexedDB v29 migration.',
+  'tests.stage43.exclusiveOverSharedPriority.name':
+    'Exclusive-over-shared age prioritization & seamless legacy adult->youth unification',
+  'tests.stage43.exclusiveOverSharedPriority.desc':
+    'Verifies content exclusively targeting 1 canonical age group ranks strictly ahead of newer multi-age shared content, including legacy adult links mapped to youth.',
+  'tests.stage43.zeroLeakOnScarceOrEmptyAge.name':
+    'Strict zero-leak rule on empty/scarce age groups & full catalog access via ages=all',
+  'tests.stage43.zeroLeakOnScarceOrEmptyAge.desc':
+    'Verifies empty or scarce age filters never backfill items from other age groups and clearing the age checkbox (ages=all) opens all public content.',
+  'tests.stage43.smartInternationalPriorityWithZeroLeak.name':
+    'Smart foreign-language international & subtitle prioritization with zero age leakage',
+  'tests.stage43.smartInternationalPriorityWithZeroLeak.desc':
+    'Verifies non-Persian mode ranks language/subtitle matches (tier 2) and international items (tier 1) ahead of Persian-only items while strictly preserving zero-leak age filtering.',
+  'tests.stage43.hashParamsAndGuardrails.name':
+    'ages=all hash state, Stage 43 guardrails (v29, CSP, flags, permissions) & i18n integrity',
+  'tests.stage43.hashParamsAndGuardrails.desc':
+    'Verifies ages=all hash parsing/serialization, stageNumber/totalStages >= 43, databaseVersion >= 29, locked flags/permissions, CSP validity, omitted health.card.logs.title, and stages 1–43 registry.',
+  'catalog.tempAgeBanner.allAges':
+    'Temporary filter active: viewing content for all age groups (your profile age group has not changed).',
+  'catalog.tempAgeBanner.customAges':
+    'Temporary age filter active: {ages} (your profile age group has not changed).',
+  'catalog.tempAgeBanner.resetToMyAge': 'Back to my age group ({age})',
+  'catalog.tempAgeBanner.resetDefault': 'Reset to default',
+  'admin.taxonomy.tab.synonyms': 'Search Synonyms',
+  'admin.taxonomy.tab.synonymsCount': 'Search Synonyms ({count})',
+  'admin.taxonomy.synonyms.title': 'Search Synonyms Dictionary',
+  'admin.taxonomy.synonyms.subtitle':
+    'Define equivalent term groups (including multi-word phrases like "AI" and "Artificial Intelligence") for query-time search expansion.',
+  'admin.taxonomy.synonyms.termsLabel': 'Equivalent terms & phrases',
+  'admin.taxonomy.synonyms.termsPlaceholder': 'e.g. cartoon, animation, animated',
+  'admin.taxonomy.synonyms.termsHint':
+    'Separate terms with commas (,) or slashes (/) — minimum 2 distinct terms.',
+  'admin.taxonomy.synonyms.addButton': 'Add Synonym Group',
+  'admin.taxonomy.synonyms.listHeading': 'Registered Synonym Groups ({count})',
+  'admin.taxonomy.synonyms.loading': 'Loading search synonyms dictionary...',
+  'admin.taxonomy.synonyms.empty': 'No synonym groups registered yet.',
+  'admin.taxonomy.synonyms.termsCountBadge': '{count} synonyms',
+  'admin.taxonomy.synonyms.editTitle': 'Edit Synonym Group',
+  'admin.taxonomy.synonyms.enabledLabel': 'Enable this synonym group in search',
+  'admin.taxonomy.synonyms.deleteTitle': 'Delete Synonym Group',
+  'admin.taxonomy.synonyms.deleteConfirm':
+    'Are you sure you want to delete the synonym group "{terms}"?',
+  'admin.taxonomy.synonyms.feedback.created':
+    'New synonym group saved and search cache updated.',
+  'admin.taxonomy.synonyms.feedback.updated':
+    'Synonym group updated and search cache refreshed.',
+  'admin.taxonomy.synonyms.feedback.toggled':
+    'Synonym group status toggled successfully.',
+  'admin.taxonomy.synonyms.feedback.deleted': 'Synonym group deleted successfully.',
+  'admin.taxonomy.synonyms.error.minTwoTerms':
+    'Each synonym group must contain at least 2 distinct terms (minimum 2 characters each).',
+  'admin.taxonomy.synonyms.error.notFound': 'Requested synonym group was not found.',
+  'admin.dashboard.tabs.ariaLabel': 'Analytics dashboard sections',
+  'admin.dashboard.tabs.analytics': 'Analytics & Stats',
+  'admin.dashboard.tabs.zeroResultRadar': 'Zero-Result Search Radar',
+  'admin.radar.title': 'Zero-Result Search Radar (Content Gap Discovery)',
+  'admin.radar.subtitle':
+    'Aggregates user searches that returned zero results grouped by age scope (strict {cap}-record cap to prevent storage bloat).',
+  'admin.radar.exportCsvButton': 'Export Excel (CSV)',
+  'admin.radar.clearAddressedButton': 'Clear Addressed',
+  'admin.radar.clearAllButton': 'Clear All Radar',
+  'admin.radar.kpi.uniqueQueries': 'Unique Queries',
+  'admin.radar.kpi.totalMisses': 'Total Zero-Result Hits',
+  'admin.radar.kpi.unaddressed': 'Needs Content',
+  'admin.radar.kpi.addressed': 'Addressed / Reviewed',
+  'admin.radar.filter.searchLabel': 'Filter queries',
+  'admin.radar.filter.searchPlaceholder': 'Part of search query...',
+  'admin.radar.filter.ageScopeLabel': 'Age Scope',
+  'admin.radar.filter.statusLabel': 'Status',
+  'admin.radar.scope.any': 'All recorded scopes',
+  'admin.radar.scope.child': 'Child (4–9)',
+  'admin.radar.scope.teen': 'Teen (10–15)',
+  'admin.radar.scope.youth': 'Youth (16+)',
+  'admin.radar.scope.all': 'All Ages / General',
+  'admin.radar.status.all': 'All statuses',
+  'admin.radar.status.unaddressed': 'Needs content',
+  'admin.radar.status.addressed': 'Addressed / Reviewed',
+  'admin.radar.loading': 'Loading Zero-Result Search Radar...',
+  'admin.radar.emptyTitle': 'No zero-result searches recorded for this filter',
+  'admin.radar.emptyBody':
+    'Whenever users search for a term (min 2 chars) that yields zero results, it will be aggregated here.',
+  'admin.radar.table.colQuery': 'Search Query',
+  'admin.radar.table.colAgeScope': 'Age Scope',
+  'admin.radar.table.colCount': 'Miss Count',
+  'admin.radar.table.colLastSearched': 'Last Searched',
+  'admin.radar.table.colStatus': 'Status',
+  'admin.radar.table.colAction': 'Action',
+  'admin.radar.action.markAddressed': 'Mark Addressed',
+  'admin.radar.action.markUnaddressed': 'Reopen',
+  'admin.radar.clearConfirmTitle': 'Clear Radar Records',
+  'admin.radar.clearConfirmButton': 'Confirm Clear',
+  'admin.radar.clearAddressedConfirmBody':
+    'Remove all zero-result search records marked as addressed/reviewed?',
+  'admin.radar.clearAllConfirmBody':
+    'Clear all recorded zero-result searches? This action cannot be undone.',
+  'admin.radar.feedback.markedAddressed': 'Marked "{query}" as addressed/reviewed.',
+  'admin.radar.feedback.markedUnaddressed': 'Reopened "{query}" as needing content.',
+  'admin.radar.feedback.cleared': 'Cleared {count} records from Zero-Result Search Radar.',
+  'admin.radar.feedback.csvExported':
+    'Exported Zero-Result Search Radar CSV (UTF-8 BOM, Excel-safe).',
+  'admin.radar.error.notFound': 'Zero-result radar record was not found.',
+  'tests.stage43b.portalAgeHardeningAndZeroLeak.name':
+    'Unified Stage 43 age rules across all portals, hard EN age boundary & ageContextService exports',
+  'tests.stage43b.portalAgeHardeningAndZeroLeak.desc':
+    'Verifies exclusive-over-shared priority and zero-leak rules via ageRuleService across Home, Films, Books, and Games portals, strict non-Persian age boundaries, and preserved ageContextService exports.',
+  'tests.stage43b.smartImportAndSurvivalExportCanonicalAges.name':
+    'Zero-warning adult->youth mapping in Smart Import & canonical 3-group labels in Stage 40 exports',
+  'tests.stage43b.smartImportAndSurvivalExportCanonicalAges.desc':
+    'Verifies parseSmartImportText maps adult/بزرگسال cleanly to canonical youth with zero warnings and Stage 40 Excel/CSV/Smart-Template exports emit clean 3-group labels with lossless round-trip.',
+  'tests.stage43b.searchSynonymsAndCacheInvalidation.name':
+    'Search Synonyms (single & multi-word), IDB v30 migration, .bak support & automatic cache invalidation',
+  'tests.stage43b.searchSynonymsAndCacheInvalidation.desc':
+    'Verifies query-time synonym expansion ("کارتون"<->"انیمیشن", "هوش مصنوعی"<->"AI"), disabled group exclusion, automatic Stage 39 catalog cache invalidation on synonym/settings updates, and non-destructive v30 migration.',
+  'tests.stage43b.zeroResultRadarAggregationAndCap.name':
+    'Zero-Result Search Radar: age-scope aggregation, dedup window, strict 500-cap & formula-safe CSV',
+  'tests.stage43b.zeroResultRadarAggregationAndCap.desc':
+    'Verifies <2-char rejection, normalizedQuery+ageScope aggregation, short-window deduplication, strict 500-record cap pruning (addressed/lowest-count first), addressed toggle, and UTF-8 BOM formula-safe CSV.',
+  'tests.stage43b.guardrailsAndRegistry.name':
+    'CSP, locked flags/permissions, 3-state ContentStatus, i18n integrity & Stage 43b registry',
+  'tests.stage43b.guardrailsAndRegistry.desc':
+    'Verifies databaseVersion >= 30, FEATURE_FLAG_KEYS (7), ALL_PERMISSION_KEYS (10), 3-state ContentStatus, valid CSP, omitted health.card.logs.title in en.ts, zero Persian namespace overlap, and Stage 43b in STAGE_TEST_LOADERS.',
+  'contentDetail.player.subtitleSettingsToggle': 'Caption style',
+  'contentDetail.player.subtitleSettingsTitle': 'Subtitle font size and background settings',
+  'contentDetail.player.subtitleFontSizeLabel': 'Font size',
+  'contentDetail.player.subtitleSizeSm': 'Small',
+  'contentDetail.player.subtitleSizeMd': 'Medium',
+  'contentDetail.player.subtitleSizeLg': 'Large',
+  'contentDetail.player.subtitleBgLabel': 'Caption background',
+  'contentDetail.player.subtitleBgTransparent': 'Standard translucent',
+  'contentDetail.player.subtitleBgHardsub': 'Hardsub cover (opaque dark)',
+  'admin.content.form.tab.subtitles': 'Subtitles',
+  'admin.subtitles44.title': 'Multilingual Subtitles Manager',
+  'admin.subtitles44.subtitle':
+    'Upload or paste .srt/.vtt subtitles with automatic UTF-8 / Windows-1256 detection, validation, timing shift, and full backup & survival export persistence.',
+  'admin.subtitles44.trackCountSummary': '{count} languages',
+  'admin.subtitles44.composerTitle': 'Add or Replace Subtitle',
+  'admin.subtitles44.langLabel': 'Subtitle language',
+  'admin.subtitles44.langCustomOption': 'Custom language (2-3 letter code)',
+  'admin.subtitles44.customLangLabel': 'Custom language code',
+  'admin.subtitles44.customLangPlaceholder': 'e.g. it or id',
+  'admin.subtitles44.displayLabel': 'Player display label',
+  'admin.subtitles44.displayLabelPlaceholder': 'e.g. Persian or English',
+  'admin.subtitles44.defaultCheckbox': 'Default subtitle for this clip',
+  'admin.subtitles44.inputModeAria': 'Subtitle input mode',
+  'admin.subtitles44.modeUpload': 'Upload file (.srt / .vtt)',
+  'admin.subtitles44.modePaste': 'Paste text directly',
+  'admin.subtitles44.uploadFileButton': 'Select subtitle file (.srt / .vtt)',
+  'admin.subtitles44.uploadHint':
+    'Max 5 MB — .srt files (UTF-8 and Windows-1256) are automatically converted to sanitized WebVTT.',
+  'admin.subtitles44.pasteLabel': 'Subtitle text (SRT or WebVTT)',
+  'admin.subtitles44.pastePlaceholder': 'Paste WEBVTT or SRT cue lines here...',
+  'admin.subtitles44.convertAndValidateButton': 'Convert, Sanitize & Validate',
+  'admin.subtitles44.statusValid': 'Valid and ready',
+  'admin.subtitles44.statusInvalid': 'Contains structural errors',
+  'admin.subtitles44.cueCountMeta': '{count} cues',
+  'admin.subtitles44.warningCountMeta': '{count} warnings',
+  'admin.subtitles44.shiftLabel': 'Timing sync shift',
+  'admin.subtitles44.customShiftPlaceholder': 'e.g. +1.5 or -0.25',
+  'admin.subtitles44.applyShiftButton': 'Apply shift',
+  'admin.subtitles44.resetTimingButton': 'Reset original timing',
+  'admin.subtitles44.previewHeading': 'First 5 cues preview (WebVTT)',
+  'admin.subtitles44.warning.duplicateLanguage':
+    'A subtitle for "{lang}" already exists. You can confirm replacement when adding.',
+  'admin.subtitles44.warning.duplicateLanguageConfirm':
+    'A subtitle for "{lang}" already exists. Replace the existing track with this new version?',
+  'admin.subtitles44.action.replaceExisting': 'Replace existing subtitle',
+  'admin.subtitles44.addTrackButton': 'Add to subtitles list',
+  'admin.subtitles44.saveReminder':
+    'Changes are persisted when you save draft or publish the content.',
+  'admin.subtitles44.listTitle': 'Registered Subtitles for This Clip',
+  'admin.subtitles44.emptyList':
+    'No subtitles registered yet. Upload or paste an .srt/.vtt subtitle above.',
+  'admin.subtitles44.defaultBadge': 'Default',
+  'admin.subtitles44.setDefaultButton': 'Set as default',
+  'admin.subtitles44.editTextButton': 'Edit VTT text',
+  'admin.subtitles44.downloadVttButton': 'Download .vtt',
+  'admin.subtitles44.deleteButton': 'Delete',
+  'admin.subtitles44.saveEditedTextButton': 'Apply text edits',
+  'admin.subtitles44.filesTabBridgeTitle': 'Professional Multilingual Subtitles',
+  'admin.subtitles44.filesTabBridgeDesc':
+    'Use the dedicated Subtitles tab for automatic .srt to .vtt conversion, validation, timing shift, and multi-language management.',
+  'admin.subtitles44.filesTabBridgeCta': 'Open Subtitles tab ({count})',
+  'admin.subtitles44.feedback.fileReady':
+    'Loaded "{fileName}" and converted to clean WebVTT ({cues} cues).',
+  'admin.subtitles44.feedback.pasteReady':
+    'Subtitle converted and validated ({cues} cues).',
+  'admin.subtitles44.feedback.convertedWithErrors':
+    'Converted, but structural timing errors were found; please fix before adding.',
+  'admin.subtitles44.feedback.added': 'Added "{label}" subtitle to the list.',
+  'admin.subtitles44.feedback.replaced': 'Replaced "{label}" subtitle with the new version.',
+  'admin.subtitles44.feedback.editedSaved': 'Subtitle text edits applied.',
+  'admin.subtitles44.error.fileTooLarge': 'Subtitle file exceeds the 5 MB size limit.',
+  'admin.subtitles44.error.readFailed': 'Failed to read the selected subtitle file.',
+  'admin.subtitles44.error.emptyPaste': 'Please paste subtitle text first.',
+  'admin.subtitles44.error.customLangRequired':
+    'Please enter a valid 2-3 letter language code (e.g. it or id).',
+  'admin.subtitles44.error.noSubtitleLoaded':
+    'Please upload a .srt/.vtt file or convert pasted text first.',
+  'admin.subtitles44.error.invalidVttCannotAdd':
+    'Subtitle has structural errors and cannot be added until fixed.',
+  'admin.subtitles44.validation.missingHeader': 'Missing standard WEBVTT header.',
+  'admin.subtitles44.validation.invalidTimestamp': 'Invalid timestamp format on one or more cues.',
+  'admin.subtitles44.validation.startAfterEnd': 'Cue start time is greater than or equal to end time.',
+  'admin.subtitles44.validation.noValidCues': 'No valid timing cues were found.',
+  'admin.subtitles44.validation.overlappingCues': 'Overlapping timestamps detected between adjacent cues.',
+  'admin.subtitles44.validation.emptyCueText': 'One or more cue time ranges have empty text.',
+  'tests.stage44.srtConversionEncodingAndBidi.name':
+    'SRT->WebVTT conversion, UTF-8/Windows-1256 detection, 5MB cap, XSS sanitization & BiDi',
+  'tests.stage44.srtConversionEncodingAndBidi.desc':
+    'Verifies BOM/comma/hourless timestamps, ASS/XSS stripping keeping only <b>/<i>/<u>, automatic Windows-1256 Persian decoding, 5MB limit, and RTL/LTR BiDi isolation.',
+  'tests.stage44.validationAndTimingShift.name':
+    'Subtitle validation (errors & overlap warnings) and timing shift (zero floor & 100ms gap)',
+  'tests.stage44.validationAndTimingShift.desc':
+    'Verifies missing header, invalid timestamp, start>=end, zero-cue errors, overlap/empty warnings, and positive/negative timing shift clamping to 00:00:00.000 with >= 100ms cue duration.',
+  'tests.stage44.serviceUniquenessPlayerPriorityAndV31.name':
+    'Subtitle service (409 duplicate, exclusive default, cache & intl boost), player priority & IDB v31',
+  'tests.stage44.serviceUniquenessPlayerPriorityAndV31.desc':
+    'Verifies (contentId, languageCode) uniqueness (409 + replaceExisting), single default track, Stage 39 cache invalidation & Stage 43 international boost, player priority (saved -> UI lang -> default), exclusive textTracks switching, and non-destructive IDB v31 upgrade.',
+  'tests.stage44.backupExcelChunkingTxtAndCleanupExemption.name':
+    '100% .bak inclusion, 30,000-char chunked Excel Subtitles sheet, TXT [زیرنویس] & 14-day cleanup exemption',
+  'tests.stage44.backupExcelChunkingTxtAndCleanupExemption.desc':
+    'Verifies contentSubtitles is backed up in .bak, >45,000-char VTT splits into <=30,000-char Excel chunks with lossless reconstruction, [زیرنویس] TXT blocks preserve Smart-Import round-trip, and active subtitles are exempt from 14-day cleanup.',
+  'tests.stage44.guardrailsAndRegistry.name':
+    'Stage 44 guardrails (IDB v31, CSP, flags, permissions, 3-state status, i18n & #/health registry)',
+  'tests.stage44.guardrailsAndRegistry.desc':
+    'Verifies stageNumber/totalStages >= 44, databaseVersion >= 31, FEATURE_FLAG_KEYS (7), ALL_PERMISSION_KEYS (10), 3-state ContentStatus, valid CSP, omitted health.card.logs.title in en.ts, zero Persian namespace overlap, and Stage 44 in STAGE_TEST_LOADERS.',
 };
+
 
 
 

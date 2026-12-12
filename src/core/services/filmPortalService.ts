@@ -34,8 +34,9 @@ import {
 } from '../domain/portals';
 import type { AgeGroup, Person, Tag, Topic } from '../domain/taxonomy';
 import {
+  compareCanonicalAgePriority,
+  evaluatePortalAgeMatch,
   isContentAllowedForAgeGroup,
-  type AgePriorityGroup,
 } from './ageRuleService';
 import { buildPrimaryTopicBreadcrumbChain } from './contentDetailService';
 import { resolveAparatEmbedUrl, validateExternalUrl } from './externalLinkService';
@@ -81,6 +82,7 @@ export interface UpsertFilmInfoOptions {
 export interface PublicFilmPortalQuery {
   kind?: 'all' | FilmKind;
   query?: string;
+  strictAgeFilter?: boolean;
 }
 
 function parseTimestampMs(iso: string | null | undefined): number {
@@ -89,22 +91,6 @@ function parseTimestampMs(iso: string | null | undefined): number {
   }
   const ms = Date.parse(iso);
   return Number.isNaN(ms) ? 0 : ms;
-}
-
-function computePriorityGroup(
-  itemAgeGroupIds: readonly number[],
-  activeAgeGroup: AgeGroup | null,
-): AgePriorityGroup {
-  if (!activeAgeGroup) {
-    return itemAgeGroupIds.length === 0 ? 2 : 3;
-  }
-  if (itemAgeGroupIds.includes(activeAgeGroup.id)) {
-    return 1;
-  }
-  if (itemAgeGroupIds.length === 0) {
-    return 2;
-  }
-  return 3;
 }
 
 function buildLinkMap<T extends { contentId: number }>(
@@ -178,8 +164,9 @@ function parseOptionalIntRange(
 
 function sortFilmPortalItems(items: FilmPortalItem[]): FilmPortalItem[] {
   return [...items].sort((a, b) => {
-    if (a.priorityGroup !== b.priorityGroup) {
-      return a.priorityGroup - b.priorityGroup;
+    const ageDiff = compareCanonicalAgePriority(a, b);
+    if (ageDiff !== 0) {
+      return ageDiff;
     }
     const pubDiff = parseTimestampMs(b.item.publishedAt) - parseTimestampMs(a.item.publishedAt);
     if (pubDiff !== 0) {
@@ -545,6 +532,7 @@ export class FilmPortalService {
       allItems,
       allFilmInfos,
       allTopics,
+      allAgeGroups,
       contentTopics,
       contentTags,
       contentPersons,
@@ -553,6 +541,7 @@ export class FilmPortalService {
       this.contentRepository.getAllContentItems(),
       this.filmRepository.getAllFilmInfosAsync(),
       this.taxonomyRepository.getAllTopics(),
+      this.taxonomyRepository.getAllAgeGroups(),
       this.contentRepository.getAllContentTopics(),
       this.contentRepository.getAllContentTags(),
       this.contentRepository.getAllContentPersons(),
@@ -588,7 +577,10 @@ export class FilmPortalService {
         continue;
       }
       const ageGroupIds = ageGroupsByContent.get(item.id) ?? [];
-      if (!isContentAllowedForAgeGroup(ageGroupIds, activeAgeGroup)) {
+      const ageMatch = evaluatePortalAgeMatch(ageGroupIds, activeAgeGroup, allAgeGroups, {
+        strictAgeFilter: filter?.strictAgeFilter,
+      });
+      if (!ageMatch.allowed) {
         continue;
       }
 
@@ -604,7 +596,8 @@ export class FilmPortalService {
         personIds: personsByContent.get(item.id) ?? [],
         ageGroupIds,
         primaryTopicName: tIds.length > 0 ? (topicNameById.get(tIds[0]) ?? null) : null,
-        priorityGroup: computePriorityGroup(ageGroupIds, activeAgeGroup),
+        priorityGroup: ageMatch.priorityGroup,
+        isExclusiveAgeMatch: ageMatch.isExclusiveTarget,
       });
     }
 
@@ -824,7 +817,8 @@ export class FilmPortalService {
         continue;
       }
       const candAges = agesByContent.get(candidate.id) ?? [];
-      if (!isContentAllowedForAgeGroup(candAges, activeAgeGroup)) {
+      const candAgeMatch = evaluatePortalAgeMatch(candAges, activeAgeGroup, allAgeGroups);
+      if (!candAgeMatch.allowed) {
         continue;
       }
       const candTopics = topicsByContent.get(candidate.id) ?? [];
@@ -858,7 +852,8 @@ export class FilmPortalService {
           primaryTopicName:
             firstSharedTopicName ??
             (candTopics.length > 0 ? (topicNameById.get(candTopics[0]) ?? null) : null),
-          priorityGroup: computePriorityGroup(candAges, activeAgeGroup),
+          priorityGroup: candAgeMatch.priorityGroup,
+          isExclusiveAgeMatch: candAgeMatch.isExclusiveTarget,
         },
         sharedTopics,
         sameKind,
@@ -872,8 +867,9 @@ export class FilmPortalService {
       if (a.sameKind !== b.sameKind) {
         return a.sameKind ? -1 : 1;
       }
-      if (a.portalItem.priorityGroup !== b.portalItem.priorityGroup) {
-        return a.portalItem.priorityGroup - b.portalItem.priorityGroup;
+      const ageDiff = compareCanonicalAgePriority(a.portalItem, b.portalItem);
+      if (ageDiff !== 0) {
+        return ageDiff;
       }
       const pubDiff =
         parseTimestampMs(b.portalItem.item.publishedAt) -

@@ -1,11 +1,20 @@
-import { BookOpen, Search, SlidersHorizontal, X } from 'lucide-react';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { BookOpen, Filter, Globe, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type {
   AudienceLevel,
   ContentFormat,
   TargetGender,
 } from '../../core/domain/content';
-import type { Topic } from '../../core/domain/taxonomy';
+import {
+  ZERO_RESULT_DEBOUNCE_MS,
+  ZERO_RESULT_MIN_QUERY_LENGTH,
+} from '../../core/domain/searchEnhancements';
+import {
+  getCanonicalDisplayAgeGroups,
+  normalizeAgeGroupIdsToCanonical,
+  resolveCanonicalAgeGroup,
+  type Topic,
+} from '../../core/domain/taxonomy';
 import {
   DEFAULT_CATALOG_PAGE_SIZE,
   type CatalogSortOption,
@@ -16,6 +25,7 @@ import {
   normalizeAudienceLevel,
   normalizeImpactTier,
 } from '../../core/services/contentIdentityService';
+import { resolveZeroResultAgeScope } from '../../core/services/zeroResultRadarService';
 import { useAge } from '../context/AgeContext';
 import { useLocale } from '../context/LocaleContext';
 import {
@@ -34,9 +44,14 @@ import { appContainer } from '../services/appContainer';
 import { CatalogFilterSidebar } from './CatalogFilterSidebar';
 import {
   buildCatalogHash,
+  clearTemporaryAgeFilter,
   EMPTY_CATALOG_FILTER_STATE,
+  hasExplicitAgesParam,
+  loadTemporaryAgeFilter,
   parseCatalogHashState,
+  saveTemporaryAgeFilter,
   type CatalogFilterState,
+  type TemporaryCatalogAgeFilter,
 } from './catalogHashParams';
 
 export interface CatalogExplorerViewProps {
@@ -112,17 +127,121 @@ function buildTopicAncestorsChain(topicId: number, topics: readonly Topic[]): To
 }
 
 export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewProps) {
-  const { effectiveAgeGroup } = useAge();
+  const { activeAgeGroups, effectiveAgeGroup } = useAge();
   const { language } = useLocale();
   const basePath: '/content' | '/search' = mode === 'search' ? '/search' : '/content';
 
   const filterState = useMemo(() => parseCatalogHashState(currentRoute), [currentRoute]);
+  const urlHasExplicitAges = useMemo(() => hasExplicitAgesParam(currentRoute), [currentRoute]);
+  const [savedTempAgeFilter, setSavedTempAgeFilter] = useState<TemporaryCatalogAgeFilter | null>(
+    () => loadTemporaryAgeFilter(),
+  );
   const [searchInputText, setSearchInputText] = useState<string>(filterState.query);
   const [result, setResult] = useState<PublicCatalogResult>(EMPTY_RESULT);
   const [taxonomy, setTaxonomy] = useState<CatalogTaxonomyLists>(EMPTY_TAXONOMY);
   const [thumbnailUrls, setThumbnailUrls] = useState<Record<number, string>>({});
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState<boolean>(false);
+  const [explicitSubmitNonce, setExplicitSubmitNonce] = useState<number>(0);
+  const pendingExplicitSubmitRef = useRef<boolean>(false);
+
+  const allKnownAgeGroups = useMemo(
+    () => (taxonomy.ageGroups.length > 0 ? taxonomy.ageGroups : activeAgeGroups),
+    [taxonomy.ageGroups, activeAgeGroups],
+  );
+  const canonicalAgeGroups = useMemo(
+    () => getCanonicalDisplayAgeGroups(allKnownAgeGroups),
+    [allKnownAgeGroups],
+  );
+  const effectiveCanonicalAge = useMemo(
+    () => resolveCanonicalAgeGroup(effectiveAgeGroup, allKnownAgeGroups),
+    [effectiveAgeGroup, allKnownAgeGroups],
+  );
+
+  // Sync URL explicit ages param into sessionStorage so navigating to a content detail page & returning preserves selection
+  useEffect(() => {
+    if (urlHasExplicitAges) {
+      const nextSaved: TemporaryCatalogAgeFilter = {
+        filterAgeGroupIds: filterState.ageFilterCleared ? [] : filterState.filterAgeGroupIds,
+        ageFilterCleared: filterState.ageFilterCleared,
+      };
+      saveTemporaryAgeFilter(nextSaved);
+      setSavedTempAgeFilter(nextSaved);
+    } else {
+      setSavedTempAgeFilter(loadTemporaryAgeFilter());
+    }
+  }, [urlHasExplicitAges, filterState.filterAgeGroupIds, filterState.ageFilterCleared]);
+
+  const effectiveAgeFilterCleared = useMemo<boolean>(() => {
+    if (urlHasExplicitAges) {
+      return filterState.ageFilterCleared;
+    }
+    return savedTempAgeFilter?.ageFilterCleared ?? false;
+  }, [urlHasExplicitAges, filterState.ageFilterCleared, savedTempAgeFilter]);
+
+  // Stage 43 + 43b: Respect explicit URL ages or restored sessionStorage temp filter; otherwise auto-check user's canonical age group
+  const effectiveFilterAgeGroupIds = useMemo<number[]>(() => {
+    if (urlHasExplicitAges) {
+      if (filterState.ageFilterCleared) {
+        return [];
+      }
+      if (filterState.filterAgeGroupIds.length > 0) {
+        return normalizeAgeGroupIdsToCanonical(filterState.filterAgeGroupIds, allKnownAgeGroups);
+      }
+    } else if (savedTempAgeFilter) {
+      if (savedTempAgeFilter.ageFilterCleared) {
+        return [];
+      }
+      if (savedTempAgeFilter.filterAgeGroupIds.length > 0) {
+        return normalizeAgeGroupIdsToCanonical(
+          savedTempAgeFilter.filterAgeGroupIds,
+          allKnownAgeGroups,
+        );
+      }
+    }
+
+    if (effectiveCanonicalAge) {
+      return [effectiveCanonicalAge.id];
+    }
+    return [];
+  }, [
+    urlHasExplicitAges,
+    filterState.filterAgeGroupIds,
+    filterState.ageFilterCleared,
+    savedTempAgeFilter,
+    effectiveCanonicalAge,
+    allKnownAgeGroups,
+  ]);
+
+  // Stage 43b: Detect whether active catalog age filter differs from the user's default profile age
+  const isTemporaryAgeFilterActive = useMemo<boolean>(() => {
+    if (effectiveCanonicalAge) {
+      if (effectiveAgeFilterCleared) {
+        return true;
+      }
+      return (
+        effectiveFilterAgeGroupIds.length !== 1 ||
+        effectiveFilterAgeGroupIds[0] !== effectiveCanonicalAge.id
+      );
+    }
+    return effectiveFilterAgeGroupIds.length > 0;
+  }, [effectiveCanonicalAge, effectiveAgeFilterCleared, effectiveFilterAgeGroupIds]);
+
+  const selectedCanonicalAgeNames = useMemo<string[]>(() => {
+    const byId = new Map(canonicalAgeGroups.map((g) => [g.id, g.name]));
+    return effectiveFilterAgeGroupIds
+      .map((id) => byId.get(id))
+      .filter((name): name is string => Boolean(name));
+  }, [canonicalAgeGroups, effectiveFilterAgeGroupIds]);
+
+  const sidebarFilterState = useMemo<CatalogFilterState>(
+    () => ({
+      ...filterState,
+      filterAgeGroupIds: effectiveFilterAgeGroupIds,
+      ageFilterCleared: effectiveAgeFilterCleared,
+    }),
+    [filterState, effectiveFilterAgeGroupIds, effectiveAgeFilterCleared],
+  );
 
   useEffect(() => {
     setSearchInputText(filterState.query);
@@ -136,6 +255,14 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
       setIsLoading(true);
       try {
         await appContainer.ensureInitializedAtStartup();
+        const isAgeExplicitlyCleared =
+          effectiveAgeFilterCleared && effectiveFilterAgeGroupIds.length === 0;
+        const isViewingDifferentAge =
+          effectiveFilterAgeGroupIds.length > 0 &&
+          effectiveCanonicalAge !== null &&
+          !effectiveFilterAgeGroupIds.includes(effectiveCanonicalAge.id);
+        const bypassChildHardFilter = isAgeExplicitlyCleared || isViewingDifferentAge;
+
         const { result: queriedResult, taxonomy: loadedTaxonomy } =
           await appContainer.contentCatalogService.queryCatalogAsync({
             query: filterState.query,
@@ -144,14 +271,15 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
             personIds: filterState.personIds,
             formats: filterState.formats,
             impactLevelIds: filterState.impactLevelIds,
-            filterAgeGroupIds: filterState.filterAgeGroupIds,
+            filterAgeGroupIds: effectiveFilterAgeGroupIds,
             targetGender: filterState.targetGender,
             audienceLevel: filterState.audienceLevel,
             isInternationalOnly: filterState.isInternationalOnly,
             onlyNab: filterState.onlyNab,
             sort: filterState.sort,
             page: filterState.page,
-            activeAgeGroup: effectiveAgeGroup,
+            activeAgeGroup: bypassChildHardFilter ? null : effectiveCanonicalAge,
+            bypassChildHardFilter,
             language,
           });
 
@@ -200,7 +328,61 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
         URL.revokeObjectURL(url);
       }
     };
-  }, [filterState, effectiveAgeGroup, language]);
+  }, [
+    filterState,
+    effectiveFilterAgeGroupIds,
+    effectiveAgeFilterCleared,
+    effectiveCanonicalAge,
+    language,
+  ]);
+
+  // Stage 43b: Zero-Result Search Radar (800ms debounce or immediate on explicit submit)
+  useEffect(() => {
+    const trimmedQuery = filterState.query.trim();
+    if (
+      isLoading ||
+      result.totalCount > 0 ||
+      trimmedQuery.length < ZERO_RESULT_MIN_QUERY_LENGTH
+    ) {
+      return;
+    }
+
+    const ageScope = resolveZeroResultAgeScope({
+      filterAgeGroupIds: effectiveFilterAgeGroupIds,
+      allAgeGroups: allKnownAgeGroups,
+      ageFilterCleared: effectiveAgeFilterCleared,
+      activeAgeGroup: effectiveCanonicalAge,
+    });
+
+    if (pendingExplicitSubmitRef.current) {
+      pendingExplicitSubmitRef.current = false;
+      void appContainer.zeroResultRadarService.recordZeroResultSearchAsync({
+        rawQuery: trimmedQuery,
+        ageScope,
+      });
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      void appContainer.zeroResultRadarService.recordZeroResultSearchAsync({
+        rawQuery: trimmedQuery,
+        ageScope,
+      });
+    }, ZERO_RESULT_DEBOUNCE_MS);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [
+    isLoading,
+    result.totalCount,
+    filterState.query,
+    effectiveFilterAgeGroupIds,
+    effectiveAgeFilterCleared,
+    allKnownAgeGroups,
+    effectiveCanonicalAge,
+    explicitSubmitNonce,
+  ]);
 
   const navigateWithState = (nextState: CatalogFilterState) => {
     const hash = buildCatalogHash(basePath, nextState);
@@ -209,7 +391,7 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
 
   const handleToggleTopic = (topicId: number) => {
     navigateWithState({
-      ...filterState,
+      ...sidebarFilterState,
       topicIds: toggleArrayItem(filterState.topicIds, topicId),
       page: 1,
     });
@@ -217,7 +399,7 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
 
   const handleToggleFormat = (format: ContentFormat) => {
     navigateWithState({
-      ...filterState,
+      ...sidebarFilterState,
       formats: toggleArrayItem(filterState.formats, format),
       page: 1,
     });
@@ -225,7 +407,7 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
 
   const handleToggleTag = (tagId: number) => {
     navigateWithState({
-      ...filterState,
+      ...sidebarFilterState,
       tagIds: toggleArrayItem(filterState.tagIds, tagId),
       page: 1,
     });
@@ -233,7 +415,7 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
 
   const handleTogglePerson = (personId: number) => {
     navigateWithState({
-      ...filterState,
+      ...sidebarFilterState,
       personIds: toggleArrayItem(filterState.personIds, personId),
       page: 1,
     });
@@ -241,23 +423,70 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
 
   const handleToggleImpact = (impactId: number) => {
     navigateWithState({
-      ...filterState,
+      ...sidebarFilterState,
       impactLevelIds: toggleArrayItem(filterState.impactLevelIds, impactId),
       page: 1,
     });
   };
 
   const handleToggleAgeGroup = (ageGroupId: number) => {
+    const nextAgeIds = toggleArrayItem(effectiveFilterAgeGroupIds, ageGroupId);
+    const nextCleared = nextAgeIds.length === 0;
+    const isBackToDefault =
+      effectiveCanonicalAge !== null &&
+      !nextCleared &&
+      nextAgeIds.length === 1 &&
+      nextAgeIds[0] === effectiveCanonicalAge.id;
+
+    if (isBackToDefault) {
+      clearTemporaryAgeFilter();
+      setSavedTempAgeFilter(null);
+    } else {
+      const nextSaved: TemporaryCatalogAgeFilter = {
+        filterAgeGroupIds: nextAgeIds,
+        ageFilterCleared: nextCleared,
+      };
+      saveTemporaryAgeFilter(nextSaved);
+      setSavedTempAgeFilter(nextSaved);
+    }
+
+    navigateWithState({
+      ...sidebarFilterState,
+      filterAgeGroupIds: isBackToDefault ? [] : nextAgeIds,
+      ageFilterCleared: isBackToDefault ? false : nextCleared,
+      page: 1,
+    });
+  };
+
+  const handleShowAllAges = () => {
+    const nextSaved: TemporaryCatalogAgeFilter = {
+      filterAgeGroupIds: [],
+      ageFilterCleared: true,
+    };
+    saveTemporaryAgeFilter(nextSaved);
+    setSavedTempAgeFilter(nextSaved);
+    navigateWithState({
+      ...sidebarFilterState,
+      filterAgeGroupIds: [],
+      ageFilterCleared: true,
+      page: 1,
+    });
+  };
+
+  const handleResetToMyAge = () => {
+    clearTemporaryAgeFilter();
+    setSavedTempAgeFilter(null);
     navigateWithState({
       ...filterState,
-      filterAgeGroupIds: toggleArrayItem(filterState.filterAgeGroupIds, ageGroupId),
+      filterAgeGroupIds: [],
+      ageFilterCleared: false,
       page: 1,
     });
   };
 
   const handleToggleOnlyNab = () => {
     navigateWithState({
-      ...filterState,
+      ...sidebarFilterState,
       onlyNab: !filterState.onlyNab,
       page: 1,
     });
@@ -265,7 +494,7 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
 
   const handleChangeTargetGender = (targetGender: TargetGender) => {
     navigateWithState({
-      ...filterState,
+      ...sidebarFilterState,
       targetGender,
       page: 1,
     });
@@ -273,7 +502,7 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
 
   const handleChangeAudienceLevel = (audienceLevel: AudienceLevel | 'all') => {
     navigateWithState({
-      ...filterState,
+      ...sidebarFilterState,
       audienceLevel,
       page: 1,
     });
@@ -281,7 +510,7 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
 
   const handleToggleInternationalOnly = () => {
     navigateWithState({
-      ...filterState,
+      ...sidebarFilterState,
       isInternationalOnly: !filterState.isInternationalOnly,
       page: 1,
     });
@@ -289,7 +518,7 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
 
   const handleSortChange = (sort: CatalogSortOption) => {
     navigateWithState({
-      ...filterState,
+      ...sidebarFilterState,
       sort,
       page: 1,
     });
@@ -297,7 +526,7 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
 
   const handlePageChange = (page: number) => {
     navigateWithState({
-      ...filterState,
+      ...sidebarFilterState,
       page,
     });
     if (typeof window !== 'undefined') {
@@ -306,21 +535,39 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
   };
 
   const handleClearAll = () => {
+    const nextSaved: TemporaryCatalogAgeFilter = {
+      filterAgeGroupIds: [],
+      ageFilterCleared: true,
+    };
+    saveTemporaryAgeFilter(nextSaved);
+    setSavedTempAgeFilter(nextSaved);
     navigateWithState({
       ...EMPTY_CATALOG_FILTER_STATE,
+      ageFilterCleared: true,
       query: mode === 'search' ? filterState.query : '',
     });
   };
 
   const handleClearEverythingIncludingQuery = () => {
     setSearchInputText('');
-    navigateWithState({ ...EMPTY_CATALOG_FILTER_STATE });
+    const nextSaved: TemporaryCatalogAgeFilter = {
+      filterAgeGroupIds: [],
+      ageFilterCleared: true,
+    };
+    saveTemporaryAgeFilter(nextSaved);
+    setSavedTempAgeFilter(nextSaved);
+    navigateWithState({
+      ...EMPTY_CATALOG_FILTER_STATE,
+      ageFilterCleared: true,
+    });
   };
 
   const handleSearchPageSubmit = (event: FormEvent) => {
     event.preventDefault();
+    pendingExplicitSubmitRef.current = true;
+    setExplicitSubmitNonce((n) => n + 1);
     navigateWithState({
-      ...filterState,
+      ...sidebarFilterState,
       query: searchInputText.trim(),
       page: 1,
     });
@@ -362,7 +609,7 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
     const tagById = new Map(taxonomy.tags.map((x) => [x.id, x.name]));
     const personById = new Map(taxonomy.persons.map((x) => [x.id, x.name]));
     const impactById = new Map(taxonomy.impactLevels.map((x) => [x.id, x.name]));
-    const ageById = new Map(taxonomy.ageGroups.map((x) => [x.id, x.name]));
+    const ageById = new Map(canonicalAgeGroups.map((x) => [x.id, x.name]));
 
     const chips: Array<{ key: string; label: string; onRemove: () => void }> = [];
 
@@ -420,7 +667,7 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
       });
     }
 
-    for (const id of filterState.filterAgeGroupIds) {
+    for (const id of effectiveFilterAgeGroupIds) {
       const name = ageById.get(id) ?? formatNumber(id);
       chips.push({
         key: `age-${id}`,
@@ -470,7 +717,7 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
     }
 
     return chips;
-  }, [filterState, taxonomy]);
+  }, [filterState, taxonomy, canonicalAgeGroups, effectiveFilterAgeGroupIds]);
 
   const activeFiltersCount =
     filterState.topicIds.length +
@@ -478,7 +725,7 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
     filterState.tagIds.length +
     filterState.personIds.length +
     filterState.impactLevelIds.length +
-    filterState.filterAgeGroupIds.length +
+    effectiveFilterAgeGroupIds.length +
     (filterState.onlyNab ? 1 : 0) +
     (filterState.isInternationalOnly ? 1 : 0) +
     (filterState.targetGender !== 'all' ? 1 : 0) +
@@ -536,16 +783,18 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
           {/* Desktop 25% Filter Sidebar */}
           <aside className="hidden lg:block w-full lg:w-1/4 lg:min-w-[260px] shrink-0">
             <CatalogFilterSidebar
-              state={filterState}
+              state={sidebarFilterState}
               taxonomy={taxonomy}
               facetsCounts={result.facetsCounts}
-              activeAgeGroup={effectiveAgeGroup}
+              activeAgeGroup={effectiveCanonicalAge}
+              effectiveAgeGroupIds={effectiveFilterAgeGroupIds}
               onToggleTopic={handleToggleTopic}
               onToggleFormat={handleToggleFormat}
               onToggleTag={handleToggleTag}
               onTogglePerson={handleTogglePerson}
               onToggleImpact={handleToggleImpact}
               onToggleAgeGroup={handleToggleAgeGroup}
+              onShowAllAges={handleShowAllAges}
               onToggleOnlyNab={handleToggleOnlyNab}
               onChangeTargetGender={handleChangeTargetGender}
               onChangeAudienceLevel={handleChangeAudienceLevel}
@@ -635,6 +884,50 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
               </div>
             )}
 
+            {/* Stage 43b Temporary Age Filter Indicator Banner */}
+            {isTemporaryAgeFilterActive && (
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-[var(--radius-control)] bg-[var(--color-surface)] border border-[var(--color-primary)]/40 text-xs text-[var(--color-text)]"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <Filter
+                    className="w-4 h-4 text-[var(--color-primary)] shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span className="leading-relaxed">
+                    {effectiveAgeFilterCleared || selectedCanonicalAgeNames.length === 0
+                      ? t('catalog.tempAgeBanner.allAges')
+                      : t('catalog.tempAgeBanner.customAges', {
+                          ages: selectedCanonicalAgeNames.join('، '),
+                        })}
+                  </span>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  startIcon={<RotateCcw className="w-3.5 h-3.5" />}
+                  onClick={handleResetToMyAge}
+                  className="whitespace-nowrap shrink-0"
+                >
+                  {effectiveCanonicalAge
+                    ? t('catalog.tempAgeBanner.resetToMyAge', {
+                        age: effectiveCanonicalAge.name,
+                      })
+                    : t('catalog.tempAgeBanner.resetDefault')}
+                </Button>
+              </div>
+            )}
+
+            {/* Stage 43 Smart International Priority Notice in non-Persian UI mode */}
+            {language !== 'fa' && (
+              <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-[var(--radius-control)] bg-[var(--color-info-bg)] border border-[var(--color-info-border)] text-xs text-[var(--color-info-text)]">
+                <Globe className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{t('catalog.internationalPriorityNotice')}</span>
+              </div>
+            )}
+
             {/* Results Grid */}
             {isLoading ? (
               <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-10 text-center text-sm text-[var(--color-muted)]">
@@ -647,15 +940,22 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
                   {t('catalog.empty.title')}
                 </h2>
                 <p className="text-xs sm:text-sm text-[var(--color-muted)] max-w-md mx-auto leading-relaxed">
-                  {t('catalog.empty.desc')}
+                  {effectiveFilterAgeGroupIds.length > 0
+                    ? t('catalog.empty.zeroLeakDesc')
+                    : t('catalog.empty.desc')}
                 </p>
-                {activeChips.length > 0 && (
-                  <div className="pt-2">
+                <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
+                  {effectiveFilterAgeGroupIds.length > 0 && (
+                    <Button variant="primary" size="sm" onClick={handleShowAllAges}>
+                      {t('catalog.filters.showAllAges')}
+                    </Button>
+                  )}
+                  {activeChips.length > 0 && (
                     <Button variant="outline" size="sm" onClick={handleClearEverythingIncludingQuery}>
                       {t('catalog.empty.resetButton')}
                     </Button>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             ) : (
               <>
@@ -725,16 +1025,18 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
 
           <div className="flex-1 overflow-y-auto p-3">
             <CatalogFilterSidebar
-              state={filterState}
+              state={sidebarFilterState}
               taxonomy={taxonomy}
               facetsCounts={result.facetsCounts}
-              activeAgeGroup={effectiveAgeGroup}
+              activeAgeGroup={effectiveCanonicalAge}
+              effectiveAgeGroupIds={effectiveFilterAgeGroupIds}
               onToggleTopic={handleToggleTopic}
               onToggleFormat={handleToggleFormat}
               onToggleTag={handleToggleTag}
               onTogglePerson={handleTogglePerson}
               onToggleImpact={handleToggleImpact}
               onToggleAgeGroup={handleToggleAgeGroup}
+              onShowAllAges={handleShowAllAges}
               onToggleOnlyNab={handleToggleOnlyNab}
               onChangeTargetGender={handleChangeTargetGender}
               onChangeAudienceLevel={handleChangeAudienceLevel}

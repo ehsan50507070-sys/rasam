@@ -23,6 +23,7 @@ import type { AnnouncementItem, HeroSlide, HomeShelf, StaticPage } from '../doma
 import type { BookInfo, FilmInfo } from '../domain/portals';
 import type { ContentRequestItem } from '../domain/requests';
 import type { FeatureFlag, SiteSetting } from '../domain/settings';
+import type { ContentSubtitle } from '../domain/subtitles';
 import {
   SURVIVAL_EXPORT_IDLE_TTL_MS,
   type SurvivalExportFormat,
@@ -44,6 +45,7 @@ const SAFE_READ_STORES = {
   CONTENT_ITEMS: 'contentItems',
   CONTENT_SOURCES: 'contentSources',
   CONTENT_FILES: 'contentFiles',
+  CONTENT_SUBTITLES: 'contentSubtitles',
   CONTENT_TOPICS: 'contentTopics',
   CONTENT_TAGS: 'contentTags',
   CONTENT_PERSONS: 'contentPersons',
@@ -70,6 +72,30 @@ const SAFE_READ_STORES = {
   FEATURE_FLAGS: 'featureFlags',
   USERS: 'users',
 } as const;
+
+/**
+ * Stage 44: Editorial asset stores strictly exempt from the 14-day idle survival-export cleanup.
+ * Active subtitles (whether stored in `contentSubtitles` or referenced `ContentFileKind.Subtitle` blobs)
+ * are permanent editorial assets and MUST NEVER be purged by survival-export TTL cleanup.
+ */
+export const SURVIVAL_CLEANUP_EXEMPT_STORES = [
+  'contentSubtitles',
+  'contentFiles',
+  'contentItems',
+] as const;
+
+export function isAssetExemptFromSurvivalCleanup(
+  storeOrStorageKey: string,
+  referencedSubtitleKeys?: ReadonlySet<string>,
+): boolean {
+  if ((SURVIVAL_CLEANUP_EXEMPT_STORES as readonly string[]).includes(storeOrStorageKey)) {
+    return true;
+  }
+  if (referencedSubtitleKeys && referencedSubtitleKeys.has(storeOrStorageKey)) {
+    return true;
+  }
+  return false;
+}
 
 const SECRET_SETTING_KEY_PATTERN =
   /secret|password|token|accesskey|apikey|signing|s3\.|credential|private|otp|salt/i;
@@ -335,6 +361,7 @@ export class SurvivalExportService {
       contents,
       sources,
       files,
+      subtitles,
       contentTopics,
       contentTags,
       contentPersons,
@@ -364,6 +391,7 @@ export class SurvivalExportService {
       this.safeReadStoreAsync<ContentItem>(SAFE_READ_STORES.CONTENT_ITEMS),
       this.safeReadStoreAsync<ContentSource>(SAFE_READ_STORES.CONTENT_SOURCES),
       this.safeReadStoreAsync<ContentFile>(SAFE_READ_STORES.CONTENT_FILES),
+      this.safeReadStoreAsync<ContentSubtitle>(SAFE_READ_STORES.CONTENT_SUBTITLES),
       this.safeReadStoreAsync<ContentTopic>(SAFE_READ_STORES.CONTENT_TOPICS),
       this.safeReadStoreAsync<ContentTag>(SAFE_READ_STORES.CONTENT_TAGS),
       this.safeReadStoreAsync<ContentPerson>(SAFE_READ_STORES.CONTENT_PERSONS),
@@ -413,6 +441,7 @@ export class SurvivalExportService {
       contents,
       sources,
       files,
+      subtitles,
       contentTopics,
       contentTags,
       contentPersons,
@@ -441,6 +470,29 @@ export class SurvivalExportService {
     };
   }
 
+  /**
+   * Stage 44: Lists all active subtitle storage keys & managed subtitle IDs currently referenced
+   * by existing contents so cleanup tasks treat them as strictly protected/exempt assets.
+   */
+  public async collectProtectedSubtitleAssetsAsync(): Promise<{
+    managedSubtitleIds: number[];
+    legacySubtitleStorageKeys: string[];
+  }> {
+    const [contents, managedSubtitles, files] = await Promise.all([
+      this.safeReadStoreAsync<ContentItem>(SAFE_READ_STORES.CONTENT_ITEMS),
+      this.safeReadStoreAsync<ContentSubtitle>(SAFE_READ_STORES.CONTENT_SUBTITLES),
+      this.safeReadStoreAsync<ContentFile>(SAFE_READ_STORES.CONTENT_FILES),
+    ]);
+    const existingContentIds = new Set(contents.map((c) => c.id));
+    const managedSubtitleIds = managedSubtitles
+      .filter((sub) => existingContentIds.has(sub.contentId))
+      .map((sub) => sub.id);
+    const legacySubtitleStorageKeys = files
+      .filter((f) => f.kind === 4 && existingContentIds.has(f.contentId) && Boolean(f.storageKey))
+      .map((f) => f.storageKey as string);
+    return { managedSubtitleIds, legacySubtitleStorageKeys };
+  }
+
   public async purgeExpiredUnusedExportsAsync(): Promise<SurvivalPurgeReport> {
     const nowDate = this.clock.now();
     const nowMs = nowDate.getTime();
@@ -450,8 +502,17 @@ export class SurvivalExportService {
     const purgedIds: number[] = [];
     let freedBytes = 0;
 
+    const protectedAssets = await this.collectProtectedSubtitleAssetsAsync();
+    const protectedKeySet = new Set(protectedAssets.legacySubtitleStorageKeys);
+
     for (const record of allRecords) {
       if (record.isPinned) {
+        continue;
+      }
+      if (
+        record.hostStorageKey &&
+        isAssetExemptFromSurvivalCleanup(record.hostStorageKey, protectedKeySet)
+      ) {
         continue;
       }
       const expiresMs = Date.parse(record.expiresAt);

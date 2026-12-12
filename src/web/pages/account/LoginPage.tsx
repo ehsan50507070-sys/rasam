@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import type { AgeGroup } from '../../../core/domain/taxonomy';
+import {
+  getCanonicalDisplayAgeGroups,
+  type AgeGroup,
+} from '../../../core/domain/taxonomy';
 import { detectLoginIdentifier } from '../../../core/services/identifierService';
 import { resolvePostLoginRedirect } from '../../../core/services/navigationGuardService';
 import { envConfig } from '../../../infrastructure/config/envConfig';
@@ -55,7 +58,9 @@ export function LoginPage({ currentRoute }: LoginPageProps) {
     let active = true;
     void (async () => {
       await appContainer.ensureInitializedAtStartup();
-      const groups = await appContainer.authRepository.getActiveAgeGroups();
+      const groups = getCanonicalDisplayAgeGroups(
+        await appContainer.authRepository.getActiveAgeGroups(),
+      );
       if (active && groups.length > 0) {
         setAgeGroups(groups);
         setAgeGroupId(String(groups[0].id));

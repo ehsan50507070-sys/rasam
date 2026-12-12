@@ -44,6 +44,10 @@ import {
   normalizeContentLanguageCode,
   prepareSubtitleVttBlob,
 } from '../../core/services/subtitleService';
+import {
+  applyBidiToVttText,
+  getSubtitleDirection,
+} from '../../core/services/subtitleToolService';
 import { useAuth } from '../auth/AuthContext';
 import { ContentCommentsSection } from '../components/ContentCommentsSection';
 import { ContentIdentityCard } from '../components/ContentIdentityCard';
@@ -480,7 +484,7 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
 
   // Load local/S3 subtitle blobs, convert SRT->VTT safely, and revoke object URLs on unmount
   useEffect(() => {
-    if (!detailItemId || subtitleFiles.length === 0) {
+    if (!detailItemId) {
       setSubtitleTracks([]);
       return;
     }
@@ -490,20 +494,58 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
 
     const loadSubtitles = async () => {
       const resolvedTracks: VideoSubtitleTrack[] = [];
+      const seenLanguages = new Set<string>();
+
+      // Stage 44: Load managed multilingual subtitles first (full UTF-8 VTT from IndexedDB)
+      try {
+        const managedSubtitles =
+          await appContainer.contentSubtitleService.getSubtitlesForContentAsync(detailItemId);
+        if (!active) {
+          return;
+        }
+        for (const sub of managedSubtitles) {
+          const lang = sub.languageCode.trim().toLowerCase();
+          const bidiVtt = applyBidiToVttText(sub.vttContent, lang);
+          const blob = new Blob([bidiVtt], {
+            type: 'text/vtt;charset=utf-8',
+          });
+          const url = URL.createObjectURL(blob);
+          createdUrls.push(url);
+          seenLanguages.add(lang);
+          resolvedTracks.push({
+            id: `sub44-${sub.id}`,
+            lang,
+            label: sub.label,
+            src: url,
+            isDefault: Boolean(sub.isDefault),
+            direction: sub.direction ?? getSubtitleDirection(lang),
+            vttContent: sub.vttContent,
+          });
+        }
+      } catch {
+        // Fallback gracefully to legacy Stage 33 subtitle files
+      }
+
+      // Backward compatibility: include legacy Stage 33 ContentFileKind.Subtitle entries
       for (const subFile of subtitleFiles) {
         const lang = normalizeContentLanguageCode(subFile.subtitleLang);
+        if (seenLanguages.has(lang.toLowerCase())) {
+          continue;
+        }
         const label =
           (subFile.subtitleLabel ?? '').trim() || CONTENT_LANGUAGE_LABELS[lang];
 
         if (subFile.storageType === FileStorageType.External && subFile.externalUrl) {
           const check = validateExternalUrl(subFile.externalUrl);
           if (check.isValid && check.normalizedUrl) {
+            seenLanguages.add(lang.toLowerCase());
             resolvedTracks.push({
               id: subFile.id,
               lang,
               label,
               src: check.normalizedUrl,
               isDefault: Boolean(subFile.isDefaultTrack),
+              direction: getSubtitleDirection(lang),
             });
           }
           continue;
@@ -523,17 +565,21 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
             subFile.originalFileName,
             opened.mimeType,
           );
-          const blob = new Blob([prepared.vttText], {
+          const bidiVtt = applyBidiToVttText(prepared.vttText, lang);
+          const blob = new Blob([bidiVtt], {
             type: 'text/vtt;charset=utf-8',
           });
           const url = URL.createObjectURL(blob);
           createdUrls.push(url);
+          seenLanguages.add(lang.toLowerCase());
           resolvedTracks.push({
             id: subFile.id,
             lang,
             label,
             src: url,
             isDefault: Boolean(subFile.isDefaultTrack),
+            direction: getSubtitleDirection(lang),
+            vttContent: prepared.vttText,
           });
         }
       }

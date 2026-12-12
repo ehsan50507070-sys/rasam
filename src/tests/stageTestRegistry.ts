@@ -3,6 +3,7 @@ import type { UnitTestCase } from './testRunner';
 
 export interface StageTestLoaderEntry {
   readonly stage: number;
+  readonly labelKey?: string;
   readonly load: () => Promise<readonly UnitTestCase[]>;
 }
 
@@ -48,6 +49,18 @@ export const STAGE_TEST_LOADERS: readonly StageTestLoaderEntry[] = [
   { stage: 39, load: () => import('./stage39.tests').then((m) => m.stage39Tests) },
   { stage: 40, load: () => import('./stage40.tests').then((m) => m.stage40Tests) },
   { stage: 41, load: () => import('./stage41.tests').then((m) => m.stage41Tests) },
+  { stage: 42, load: () => import('./stage42.tests').then((m) => m.stage42Tests) },
+  { stage: 43, load: () => import('./stage43.tests').then((m) => m.stage43Tests) },
+  {
+    stage: 44,
+    labelKey: 'health.card.tests.stage43bOption',
+    load: () => import('./stage43b.tests').then((m) => m.stage43bTests),
+  },
+  {
+    stage: 45,
+    labelKey: 'health.card.tests.stage44Option',
+    load: () => import('./stage44.tests').then((m) => m.stage44Tests),
+  },
 ];
 
 async function ensureAllTestI18nNamespacesAsync(): Promise<void> {

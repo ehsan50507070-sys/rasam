@@ -12,7 +12,10 @@ import type {
   GamePortalData,
   GamePortalItemSummary,
 } from '../../core/domain/games';
-import type { AgeGroup } from '../../core/domain/taxonomy';
+import {
+  getCanonicalDisplayAgeGroups,
+  type AgeGroup,
+} from '../../core/domain/taxonomy';
 import { useAuth } from '../auth/AuthContext';
 import { Button } from '../components/ui';
 import { useAge } from '../context/AgeContext';
@@ -182,10 +185,11 @@ export function GamesPortalPage({ currentRoute }: GamesPortalPageProps) {
   }, [activeAgeGroups]);
 
   const selectableAgeGroups: AgeGroup[] = useMemo(() => {
+    const canonical = getCanonicalDisplayAgeGroups(activeAgeGroups);
     if (isChildActive && effectiveAgeGroup) {
-      return [effectiveAgeGroup];
+      return canonical.filter((g) => g.key === 'child');
     }
-    return activeAgeGroups;
+    return canonical;
   }, [activeAgeGroups, effectiveAgeGroup, isChildActive]);
 
   useEffect(() => {
@@ -210,6 +214,7 @@ export function GamesPortalPage({ currentRoute }: GamesPortalPageProps) {
             topicId: selectedTopicId,
             ageGroupId: selectedAgeFilterId,
             query: appliedQuery,
+            strictAgeFilter: Boolean(effectiveAgeGroup),
           },
         );
         if (!active) return;

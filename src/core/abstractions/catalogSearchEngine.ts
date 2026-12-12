@@ -30,6 +30,14 @@ export interface ICatalogSearchEngine {
    * otherwise returns the set of matching `contentId`s using prefix & multi-token AND semantics.
    */
   searchIds(normalizedQuery: string): Set<number> | null;
+  /**
+   * Stage 43b: Query-time synonym expansion search.
+   * Each outer element is a group (AND across groups); each inner string is an alternative
+   * normalized term or multi-word phrase (OR within group).
+   */
+  searchIdsWithExpandedGroups?(
+    expandedGroups: readonly (readonly string[])[],
+  ): Set<number> | null;
   getStats(): CatalogSearchEngineStats;
 }
 

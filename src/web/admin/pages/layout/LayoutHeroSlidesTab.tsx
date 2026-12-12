@@ -22,7 +22,10 @@ import {
   MAX_HERO_SLIDE_TITLE,
   type HeroSlide,
 } from '../../../../core/domain/layout';
-import type { AgeGroup } from '../../../../core/domain/taxonomy';
+import {
+  getCanonicalDisplayAgeGroups,
+  type AgeGroup,
+} from '../../../../core/domain/taxonomy';
 import { useAuth } from '../../../auth/AuthContext';
 import { Button, FormField, Modal, Tag } from '../../../components/ui';
 import type { ResourceKey } from '../../../resources/fa';
@@ -135,9 +138,7 @@ export function LayoutHeroSlidesTab({ onFeedback }: LayoutTabSharedProps) {
       }
 
       setAgeGroups(
-        loadedAges
-          .filter((g) => g.isActive)
-          .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id),
+        getCanonicalDisplayAgeGroups(loadedAges.filter((g) => g.isActive)),
       );
     } finally {
       if (isMountedRef.current) {
