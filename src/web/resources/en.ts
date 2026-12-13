@@ -1249,6 +1249,7 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
     'Stage 44 guardrails (IDB v31, CSP, flags, permissions, 3-state status, i18n & #/health registry)',
   'tests.stage44.guardrailsAndRegistry.desc':
     'Verifies stageNumber/totalStages >= 44, databaseVersion >= 31, FEATURE_FLAG_KEYS (7), ALL_PERMISSION_KEYS (10), 3-state ContentStatus, valid CSP, omitted health.card.logs.title in en.ts, zero Persian namespace overlap, and Stage 44 in STAGE_TEST_LOADERS.',
+  'common.cancel': 'Cancel',
 };
 
 

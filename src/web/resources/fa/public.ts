@@ -1172,5 +1172,6 @@ export const faPublicResources = {
   "contentDetail.player.subtitleBgLabel": "پس‌زمینه زیرنویس",
   "contentDetail.player.subtitleBgTransparent": "شفاف استاندارد",
   "contentDetail.player.subtitleBgHardsub": "پوشش زیرنویس چسبیده (تیره مات)",
+  "common.cancel": "انصراف",
 } as const;
 

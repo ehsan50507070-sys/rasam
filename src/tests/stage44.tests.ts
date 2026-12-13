@@ -429,14 +429,23 @@ export const stage44Tests: readonly UnitTestCase[] = [
       const adminActor: AppUser = {
         id: 1,
         email: 'admin@rassam.local',
+        normalizedEmail: 'admin@rassam.local',
+        emailConfirmed: true,
+        phoneNumber: null,
+        normalizedPhoneNumber: null,
+        phoneNumberConfirmed: false,
         displayName: 'مدیر رسام',
         role: 'SuperAdmin',
         isActive: true,
         passwordHash: '',
         passwordSalt: '',
+        ageGroupId: null,
+        personalizationEnabled: true,
+        mustChangePassword: false,
+        failedLoginCount: 0,
+        lockoutEnd: null,
         createdAt: '2026-01-01T00:00:00.000Z',
         lastLoginAt: null,
-        selectedAgeGroupId: null,
       };
       const service = new ContentSubtitleService({
         repository: repo,
@@ -514,9 +523,9 @@ export const stage44Tests: readonly UnitTestCase[] = [
           'Exactly one subtitle must be default per contentId',
         );
 
-        // Stage 43 international priority boost when UI language = 'en' via contentSubtitles
+        // Stage 43+44 international priority boost when UI language = 'en' via contentSubtitles (Tier 2 > Tier 1)
         const clipA = makeSampleContent(101, 'کلیپ با زیرنویس انگلیسی', 'fa', false);
-        const clipB = makeSampleContent(102, 'کلیپ فارسی معمولی', 'fa', false);
+        const clipB = makeSampleContent(102, 'کلیپ بین‌المللی بدون زیرنویس انگلیسی', 'fa', true);
         const clipChildOnly = makeSampleContent(103, 'کلیپ کودک انگلیسی', 'en', true);
 
         const dataset: CatalogDataset = {
@@ -525,9 +534,9 @@ export const stage44Tests: readonly UnitTestCase[] = [
           tags: [],
           persons: [],
           ageGroups: [
-            { id: 1, key: 'child', name: 'کودک (۴ تا ۹ سال)', minAge: 4, maxAge: 9, themeKey: 'child-warm', sortOrder: 1, isActive: true },
-            { id: 2, key: 'teen', name: 'نوجوان (۱۰ تا ۱۵ سال)', minAge: 10, maxAge: 15, themeKey: 'teen-vivid', sortOrder: 2, isActive: true },
-            { id: 3, key: 'youth', name: 'جوان (۱۶+ سال)', minAge: 16, maxAge: null, themeKey: 'youth-clean', sortOrder: 3, isActive: true },
+            { id: 1, key: 'child', name: 'کودک (۴ تا ۹ سال)', minAge: 4, maxAge: 9, themeKey: 'playful', sortOrder: 1, isActive: true },
+            { id: 2, key: 'teen', name: 'نوجوان (۱۰ تا ۱۵ سال)', minAge: 10, maxAge: 15, themeKey: 'modern', sortOrder: 2, isActive: true },
+            { id: 3, key: 'youth', name: 'جوان (۱۶+ سال)', minAge: 16, maxAge: null, themeKey: 'editorial', sortOrder: 3, isActive: true },
           ],
           impactLevels: [],
           contentTopics: [],
@@ -544,8 +553,9 @@ export const stage44Tests: readonly UnitTestCase[] = [
         const enCatalog = queryPublicCatalog(
           dataset,
           {
-            activeAgeGroupId: 3,
-            activeLanguage: 'en',
+            activeAgeGroup: dataset.ageGroups[2],
+            filterAgeGroupIds: [3],
+            language: 'en',
             sort: 'latest',
             page: 1,
             pageSize: 10,
@@ -555,8 +565,11 @@ export const stage44Tests: readonly UnitTestCase[] = [
         assert(
           enCatalog.items.length === 2 &&
             enCatalog.items[0].item.id === 101 &&
+            enCatalog.items[0].internationalPriorityTier === 2 &&
+            enCatalog.items[1].item.id === 102 &&
+            enCatalog.items[1].internationalPriorityTier === 1 &&
             !enCatalog.items.some((i) => i.item.id === 103),
-          'English subtitle must boost clip 101 above plain clip 102 in EN mode without leaking child clip 103',
+          'English subtitle must boost clip 101 (Tier 2) above international clip 102 (Tier 1) in EN mode without leaking child clip 103',
         );
 
         // Player initial priority: savedPref -> UI lang -> clip default -> off
@@ -692,7 +705,7 @@ export const stage44Tests: readonly UnitTestCase[] = [
         tags: [],
         persons: [],
         ageGroups: [
-          { id: 3, key: 'youth', name: 'جوان (۱۶+ سال)', minAge: 16, maxAge: null, themeKey: 'youth-clean', sortOrder: 3, isActive: true },
+          { id: 3, key: 'youth', name: 'جوان (۱۶+ سال)', minAge: 16, maxAge: null, themeKey: 'editorial', sortOrder: 3, isActive: true },
         ],
         impactLevels: [],
         filmInfos: [],

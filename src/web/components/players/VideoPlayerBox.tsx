@@ -802,81 +802,11 @@ export function VideoPlayerBox({
                   <div key={`cue-${cue.index}`} className="space-y-0.5">
                     {cue.text.split('\n').map((line, lIdx) =>
                       renderSafeSubtitleLine(
-                        normalizeBidiCueText(line, activeSubtitleTrack?.lang ?? 'fa'),
+                        normalizeBidiCueText(line, activeSubDir),
                         lIdx,
                       ),
                     )}
                   </div>
-
-        {subtitleTracks.length > 0 && showSubtitleSettings && (
-          <div className="px-4 py-2.5 bg-[var(--color-surface)] border-t border-[var(--color-border)] flex flex-wrap items-center justify-between gap-3">
-            <div
-              className="flex flex-wrap items-center gap-1.5"
-              role="group"
-              aria-label={t('contentDetail.player.subtitleFontSizeLabel')}
-            >
-              <span className="text-xs text-[var(--color-muted)] whitespace-nowrap shrink-0">
-                {t('contentDetail.player.subtitleFontSizeLabel')}:
-              </span>
-              {(['sm', 'md', 'lg'] as const).map((size) => {
-                const active = subtitleAppearance.fontSize === size;
-                const key =
-                  size === 'sm'
-                    ? 'contentDetail.player.subtitleSizeSm'
-                    : size === 'lg'
-                      ? 'contentDetail.player.subtitleSizeLg'
-                      : 'contentDetail.player.subtitleSizeMd';
-                return (
-                  <button
-                    key={size}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => handleUpdateSubtitleAppearance({ fontSize: size })}
-                    className={`min-h-[32px] px-2.5 py-1 text-xs font-medium rounded-[var(--radius-control)] border transition-colors whitespace-nowrap shrink-0 ${
-                      active
-                        ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
-                        : 'bg-[var(--color-surface-alt)] text-[var(--color-text)] border-[var(--color-border)] hover:border-[var(--color-border-strong)]'
-                    }`}
-                  >
-                    {t(key)}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div
-              className="flex flex-wrap items-center gap-1.5"
-              role="group"
-              aria-label={t('contentDetail.player.subtitleBgLabel')}
-            >
-              <span className="text-xs text-[var(--color-muted)] whitespace-nowrap shrink-0">
-                {t('contentDetail.player.subtitleBgLabel')}:
-              </span>
-              {(['transparent', 'hardsub'] as const).map((mode) => {
-                const active = subtitleAppearance.backgroundMode === mode;
-                const key =
-                  mode === 'hardsub'
-                    ? 'contentDetail.player.subtitleBgHardsub'
-                    : 'contentDetail.player.subtitleBgTransparent';
-                return (
-                  <button
-                    key={mode}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => handleUpdateSubtitleAppearance({ backgroundMode: mode })}
-                    className={`min-h-[32px] px-2.5 py-1 text-xs font-medium rounded-[var(--radius-control)] border transition-colors whitespace-nowrap shrink-0 ${
-                      active
-                        ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
-                        : 'bg-[var(--color-surface-alt)] text-[var(--color-text)] border-[var(--color-border)] hover:border-[var(--color-border-strong)]'
-                    }`}
-                  >
-                    {t(key)}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
                 ))}
               </div>
             </div>
