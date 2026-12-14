@@ -14,6 +14,7 @@ import {
   type ContentAgeGroup,
   type ContentItem,
   type ContentPerson,
+  isContentSoftDeleted,
   type ContentTag,
   type ContentTopic,
 } from '../domain/content';
@@ -321,7 +322,7 @@ export class HomePageService {
 
     const rawAllowedCandidates: AllowedPublishedCandidate[] = [];
     for (const item of allItems) {
-      if (item.status !== ContentStatus.Published) {
+      if (item.status !== ContentStatus.Published || isContentSoftDeleted(item)) {
         continue;
       }
       const ageGroupIds = ageGroupsByContent.get(item.id) ?? [];

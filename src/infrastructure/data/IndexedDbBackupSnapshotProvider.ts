@@ -25,6 +25,7 @@ export const EXCLUDED_SNAPSHOT_STORES = new Set<string>([
   STORE_NAMES.LINK_CHECK_REPORTS,
   STORE_NAMES.SURVIVAL_EXPORTS,
   STORE_NAMES.SURVIVAL_EXPORT_BLOBS,
+  STORE_NAMES.OTP_CHALLENGES,
 ]);
 
 function uint8ArrayToBase64(bytes: Uint8Array): string {
@@ -75,6 +76,52 @@ async function deleteIndexedDatabaseAsync(databaseName: string): Promise<void> {
   });
 }
 
+async function blobOrBufferToUint8ArrayAsync(raw: unknown): Promise<Uint8Array> {
+  if (raw instanceof Blob) {
+    const ab = await raw.arrayBuffer();
+    return new Uint8Array(ab);
+  }
+  return normalizeStoredFileBytes(raw);
+}
+
+async function serializeVisualElementForBackupAsync(
+  row: unknown,
+): Promise<Record<string, unknown>> {
+  if (!row || typeof row !== 'object') {
+    return {};
+  }
+  const rec = { ...(row as Record<string, unknown>) };
+  const rawBlob = rec.blob;
+  const bytes = await blobOrBufferToUint8ArrayAsync(rawBlob);
+  delete rec.blob;
+  rec.blobBase64 = uint8ArrayToBase64(bytes);
+  if (typeof rec.sizeBytes !== 'number') {
+    rec.sizeBytes = bytes.byteLength;
+  }
+  return rec;
+}
+
+function deserializeVisualElementFromBackup(row: unknown): Record<string, unknown> {
+  if (!row || typeof row !== 'object') {
+    return {};
+  }
+  const rec = { ...(row as Record<string, unknown>) };
+  const base64 = typeof rec.blobBase64 === 'string' ? rec.blobBase64 : '';
+  const mimeType =
+    typeof rec.mimeType === 'string' && rec.mimeType.trim().length > 0
+      ? rec.mimeType
+      : 'image/png';
+  delete rec.blobBase64;
+  if (!(rec.blob instanceof Blob)) {
+    const bytes = base64 ? base64ToUint8Array(base64) : new Uint8Array(0);
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    rec.blob = new Blob([copy.buffer], { type: mimeType });
+    rec.sizeBytes = copy.byteLength;
+  }
+  return rec;
+}
+
 export class IndexedDbBackupSnapshotProvider implements IBackupSnapshotProvider {
   private readonly dataStore: IndexedDbDataStore;
 
@@ -91,7 +138,16 @@ export class IndexedDbBackupSnapshotProvider implements IBackupSnapshotProvider 
       if (EXCLUDED_SNAPSHOT_STORES.has(storeName)) {
         continue;
       }
-      tables[storeName] = await this.dataStore.getAll<unknown>(storeName);
+      const rows = await this.dataStore.getAll<unknown>(storeName);
+      if (storeName === STORE_NAMES.VISUAL_ELEMENTS) {
+        const serializedRows: unknown[] = [];
+        for (const row of rows) {
+          serializedRows.push(await serializeVisualElementForBackupAsync(row));
+        }
+        tables[storeName] = serializedRows;
+      } else {
+        tables[storeName] = rows;
+      }
     }
 
     const storedFiles: BackupStoredFileEntry[] = [];
@@ -139,6 +195,9 @@ export class IndexedDbBackupSnapshotProvider implements IBackupSnapshotProvider 
     let restoredTablesCount = 0;
     let restoredRecordsCount = 0;
 
+    const metaStoreName = targetStore.getMetadata().metaStoreName;
+    const restoredTableNames = new Set<string>();
+
     for (const storeName of Object.keys(snapshot.tables)) {
       if (EXCLUDED_SNAPSHOT_STORES.has(storeName) || !availableStores.has(storeName)) {
         continue;
@@ -146,10 +205,29 @@ export class IndexedDbBackupSnapshotProvider implements IBackupSnapshotProvider 
       await targetStore.clearStore(storeName);
       const rows = snapshot.tables[storeName] ?? [];
       for (const row of rows) {
-        await targetStore.putRecord(storeName, row);
+        if (storeName === STORE_NAMES.VISUAL_ELEMENTS) {
+          const restoredVisual = deserializeVisualElementFromBackup(row);
+          await targetStore.putRecord(storeName, restoredVisual);
+        } else {
+          await targetStore.putRecord(storeName, row);
+        }
         restoredRecordsCount += 1;
       }
+      restoredTableNames.add(storeName);
       restoredTablesCount += 1;
+    }
+
+    // Backward compatibility (Stage 46–48): if an older .bak archive lacks newer stores
+    // (such as polls / pollResponses / playbackProgress / visualElements), cleanly clear/initialize them empty.
+    for (const storeName of availableStores) {
+      if (
+        storeName === metaStoreName ||
+        EXCLUDED_SNAPSHOT_STORES.has(storeName) ||
+        restoredTableNames.has(storeName)
+      ) {
+        continue;
+      }
+      await targetStore.clearStore(storeName);
     }
 
     let restoredFilesCount = 0;

@@ -11,6 +11,8 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ContentFormat } from '../../../core/domain/content';
 import { formatDurationSeconds } from '../../../core/services/contentIdentityService';
+import { canActorOverrideDuplicate } from '../../../core/services/contentManagementService';
+import type { DuplicateCheckResult } from '../../../core/services/duplicateDetectionService';
 import { isSafeAnchorHref } from '../../../core/services/htmlSanitizer';
 import type {
   MissingNameSuggestion,
@@ -18,6 +20,7 @@ import type {
   SmartImportParseResult,
   SmartImportPromptTemplates,
 } from '../../../core/services/smartImportParser';
+import type { SmartImportBatchBlockEntry } from '../../../core/services/smartImportService';
 import { useAuth } from '../../auth/AuthContext';
 import { Alert, Button, SanitizedHtmlPreview, Tag } from '../../components/ui';
 import { formatAgeGroupWithRange } from '../../resources/ageGroupFormatters';
@@ -29,6 +32,7 @@ import { appContainer } from '../../services/appContainer';
 import { smartImportDraftBridge } from '../../services/smartImportDraftBridge';
 import { AdminLayout } from '../AdminLayout';
 import { canSeeAdminNavItem } from '../adminNavConfig';
+import { DuplicateWarningCard } from '../components/DuplicateWarningCard';
 
 interface AdminSmartImportPageProps {
   currentRoute: string;
@@ -76,11 +80,17 @@ export function AdminSmartImportPage({ currentRoute }: AdminSmartImportPageProps
 
   // Section 3: Results & Manual Suggestion creation state
   const [parseResult, setParseResult] = useState<SmartImportParseResult | null>(null);
+  const [batchBlocks, setBatchBlocks] = useState<SmartImportBatchBlockEntry[]>([]);
+  const [selectedBlockIndex, setSelectedBlockIndex] = useState<number>(0);
+  const [duplicateCheck, setDuplicateCheck] = useState<DuplicateCheckResult | null>(null);
+  const [duplicateOverrideConfirmed, setDuplicateOverrideConfirmed] = useState<boolean>(false);
+  const [duplicateOverrideNote, setDuplicateOverrideNote] = useState<string>('');
   const [actionFeedback, setActionFeedback] = useState<{
     variant: 'success' | 'error' | 'warning';
     message: string;
   } | null>(null);
   const [creatingKey, setCreatingKey] = useState<string | null>(null);
+  const canOverrideDuplicate = canActorOverrideDuplicate(currentUser);
 
   const promptTemplates: SmartImportPromptTemplates = useMemo(
     () => ({
@@ -141,12 +151,29 @@ export function AdminSmartImportPage({ currentRoute }: AdminSmartImportPageProps
   const handleAnalyze = async () => {
     setIsAnalyzing(true);
     setActionFeedback(null);
+    setDuplicateOverrideConfirmed(false);
+    setDuplicateOverrideNote('');
     try {
-      const res = await appContainer.smartImportService.parseInputAsync(currentUser, rawInput);
-      if (res.ok && res.data) {
-        setParseResult(res.data);
-      } else {
+      const res = await appContainer.smartImportService.parseAndCheckBatchAsync(
+        currentUser,
+        rawInput,
+      );
+      if (res.ok && res.data && res.data.blocks.length > 0) {
+        const blocks = res.data.blocks;
+        setBatchBlocks(blocks);
+        setSelectedBlockIndex(0);
+        setParseResult(blocks[0].parsed);
+        setDuplicateCheck(blocks[0].duplicateCheck);
+      } else if (res.ok) {
+        setBatchBlocks([]);
+        setSelectedBlockIndex(0);
         setParseResult(null);
+        setDuplicateCheck(null);
+      } else {
+        setBatchBlocks([]);
+        setSelectedBlockIndex(0);
+        setParseResult(null);
+        setDuplicateCheck(null);
         setActionFeedback({
           variant: 'error',
           message: res.messageKey
@@ -159,6 +186,16 @@ export function AdminSmartImportPage({ currentRoute }: AdminSmartImportPageProps
     }
   };
 
+  const handleSelectBatchBlock = (index: number) => {
+    const entry = batchBlocks[index];
+    if (!entry) return;
+    setSelectedBlockIndex(index);
+    setParseResult(entry.parsed);
+    setDuplicateCheck(entry.duplicateCheck);
+    setDuplicateOverrideConfirmed(false);
+    setDuplicateOverrideNote('');
+  };
+
   const handleInsertSample = () => {
     setRawInput(t('admin.smartImport.sampleText'));
     setActionFeedback(null);
@@ -167,6 +204,11 @@ export function AdminSmartImportPage({ currentRoute }: AdminSmartImportPageProps
   const handleClear = () => {
     setRawInput('');
     setParseResult(null);
+    setBatchBlocks([]);
+    setSelectedBlockIndex(0);
+    setDuplicateCheck(null);
+    setDuplicateOverrideConfirmed(false);
+    setDuplicateOverrideNote('');
     setActionFeedback(null);
   };
 
@@ -345,11 +387,17 @@ export function AdminSmartImportPage({ currentRoute }: AdminSmartImportPageProps
     }
   };
 
+  const isDuplicateTransferBlocked = Boolean(
+    duplicateCheck?.isBlocked && (!canOverrideDuplicate || !duplicateOverrideConfirmed),
+  );
+
   const handleTransferToForm = () => {
-    if (!parseResult || !parseResult.isValid) return;
+    if (!parseResult || !parseResult.isValid || isDuplicateTransferBlocked) return;
     smartImportDraftBridge.setPendingTransfer({
       draft: parseResult.draft,
       suggestions: parseResult.suggestions,
+      duplicateOverrideConfirmed: Boolean(duplicateCheck?.isBlocked && duplicateOverrideConfirmed),
+      duplicateOverrideNote: duplicateOverrideNote.trim() || undefined,
     });
     navigateToHash('/admin/content/new');
   };
@@ -542,13 +590,71 @@ export function AdminSmartImportPage({ currentRoute }: AdminSmartImportPageProps
 
             <Button
               variant="primary"
-              disabled={!parseResult || !parseResult.isValid}
+              disabled={!parseResult || !parseResult.isValid || isDuplicateTransferBlocked}
               onClick={handleTransferToForm}
               startIcon={<CheckCircle2 className="w-4 h-4" />}
             >
               {t('admin.smartImport.result.transferButton')}
             </Button>
           </div>
+
+          {/* Multi-block Batch Selector (when multiple [شروع قالب] blocks are pasted) */}
+          {batchBlocks.length > 1 && (
+            <div className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+                <span className="font-bold text-[var(--color-text)] tabular-nums">
+                  {t('admin.duplicates45.batchSummaryTitle', {
+                    total: toPersianDigits(batchBlocks.length),
+                    blocked: toPersianDigits(
+                      batchBlocks.filter((b) => b.duplicateCheck.isBlocked).length,
+                    ),
+                  })}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {batchBlocks.map((entry) => {
+                  const isSelected = entry.blockIndex === selectedBlockIndex;
+                  const isDup = entry.duplicateCheck.isBlocked;
+                  return (
+                    <button
+                      key={`batch-block-${entry.blockIndex}`}
+                      type="button"
+                      onClick={() => handleSelectBatchBlock(entry.blockIndex)}
+                      className={`px-3 py-1.5 text-xs font-semibold rounded-[var(--radius-control)] border transition-colors whitespace-nowrap shrink-0 tabular-nums ${
+                        isSelected
+                          ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
+                          : isDup
+                            ? 'bg-[var(--color-error-bg)] text-[var(--color-error-text)] border-[var(--color-error-border)]'
+                            : 'bg-[var(--color-surface)] text-[var(--color-text)] border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]'
+                      }`}
+                    >
+                      {toPersianDigits(entry.blockIndex + 1)}.{' '}
+                      {(entry.parsed.draft.title || t('admin.smartImport.result.fieldEmpty')).slice(
+                        0,
+                        28,
+                      )}
+                      {isDup ? ` · ${t('admin.duplicates45.batchDuplicateShort')}` : ''}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Stage 45 Duplicate Detection Warning Card */}
+          {duplicateCheck?.isBlocked && (
+            <DuplicateWarningCard
+              duplicateCheck={duplicateCheck}
+              canOverride={canOverrideDuplicate}
+              overrideConfirmed={duplicateOverrideConfirmed}
+              onOverrideConfirmedChange={setDuplicateOverrideConfirmed}
+              overrideNote={duplicateOverrideNote}
+              onOverrideNoteChange={setDuplicateOverrideNote}
+              onRestoredFromTrash={() => {
+                void handleAnalyze();
+              }}
+            />
+          )}
 
           {!parseResult ? (
             <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed py-4 text-center">

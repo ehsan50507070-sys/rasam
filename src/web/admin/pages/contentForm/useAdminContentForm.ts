@@ -35,6 +35,7 @@ import {
   resolveImpactLevelIdForTier,
 } from '../../../../core/services/contentIdentityService';
 import {
+  canActorOverrideDuplicate,
   SOURCE_NOTE_MAX_LENGTH,
   type SaveContentFileInput,
   type SaveContentSourceInput,
@@ -43,6 +44,10 @@ import {
   SOURCE_TITLE_MAX_LENGTH,
   type PublishValidationError,
 } from '../../../../core/services/contentPublishValidator';
+import {
+  computeFastFileFingerprint,
+  type DuplicateCheckResult,
+} from '../../../../core/services/duplicateDetectionService';
 import { validateExternalUrl } from '../../../../core/services/externalLinkService';
 import { isSafeAnchorHref } from '../../../../core/services/htmlSanitizer';
 import { generateSlug } from '../../../../core/services/slugService';
@@ -203,6 +208,14 @@ export function useAdminContentForm({
   const [smartImportPrefilled, setSmartImportPrefilled] = useState(false);
   const [remainingSuggestions, setRemainingSuggestions] =
     useState<SmartImportSuggestions | null>(null);
+
+  // Stage 45 duplicate detection & SuperAdmin override state
+  const [mediaFingerprints, setMediaFingerprints] = useState<string[]>([]);
+  const [duplicateCheck, setDuplicateCheck] = useState<DuplicateCheckResult | null>(null);
+  const [isCheckingDuplicate, setIsCheckingDuplicate] = useState(false);
+  const [duplicateOverrideConfirmed, setDuplicateOverrideConfirmed] = useState(false);
+  const [duplicateOverrideNote, setDuplicateOverrideNote] = useState('');
+  const preserveInitialOverrideRef = useRef(false);
 
   const justCreatedIdRef = useRef<number | null>(null);
   const isMountedRef = useRef(true);
@@ -388,6 +401,10 @@ export function useAdminContentForm({
         setTargetGender(normalizeTargetGender(agg.item.targetGender));
         setAudienceLevel(normalizeAudienceLevel(agg.item.audienceLevel));
         setIsInternational(Boolean(agg.item.isInternational));
+        setMediaFingerprints(agg.item.mediaFingerprints ?? []);
+        setDuplicateCheck(null);
+        setDuplicateOverrideConfirmed(false);
+        setDuplicateOverrideNote('');
         void refreshRevisionCount(agg.item.id);
         if (agg.item.format === 'Film') {
           const filmRes =
@@ -533,6 +550,12 @@ export function useAdminContentForm({
           setBookStudioNote('');
           setSmartImportPrefilled(true);
           setRemainingSuggestions(suggestions);
+          setMediaFingerprints([]);
+          setDuplicateCheck(null);
+          const transferredOverride = Boolean(pendingTransfer.duplicateOverrideConfirmed);
+          preserveInitialOverrideRef.current = transferredOverride;
+          setDuplicateOverrideConfirmed(transferredOverride);
+          setDuplicateOverrideNote(pendingTransfer.duplicateOverrideNote ?? '');
         } else {
           setEditingId(undefined);
           setStatus(ContentStatus.Draft);
@@ -577,6 +600,10 @@ export function useAdminContentForm({
           setBookStudioNote('');
           setSmartImportPrefilled(false);
           setRemainingSuggestions(null);
+          setMediaFingerprints([]);
+          setDuplicateCheck(null);
+          setDuplicateOverrideConfirmed(false);
+          setDuplicateOverrideNote('');
         }
       }
     } finally {
@@ -775,6 +802,13 @@ export function useAdminContentForm({
     setIsUploadingFile(true);
     setFeedback(null);
     try {
+      // Stage 45: compute fast sampled SHA-256 fingerprint before uploading
+      const fastFingerprint = await computeFastFileFingerprint(file);
+      if (isMountedRef.current && fastFingerprint) {
+        setMediaFingerprints((prev) =>
+          prev.includes(fastFingerprint) ? prev : [...prev, fastFingerprint],
+        );
+      }
       const buffer = await file.arrayBuffer();
       const res = await appContainer.contentManagementService.uploadContentFileAsync(
         currentUser,
@@ -984,6 +1018,9 @@ export function useAdminContentForm({
       tagIds,
       personIds,
       ageGroupIds,
+      mediaFingerprints,
+      duplicateOverrideConfirmed,
+      duplicateOverrideNote: duplicateOverrideNote.trim() || null,
       changeNote: changeNote.trim() || null,
     };
   };
@@ -1001,6 +1038,9 @@ export function useAdminContentForm({
       if (!res.ok || !res.data) {
         if (res.validationErrors) {
           setValidationErrors(res.validationErrors);
+        }
+        if (res.duplicateCheck) {
+          setDuplicateCheck(res.duplicateCheck);
         }
         setFeedback({
           variant: 'error',
@@ -1155,6 +1195,9 @@ export function useAdminContentForm({
       if (!saveRes.ok || !saveRes.data) {
         if (saveRes.validationErrors) {
           setValidationErrors(saveRes.validationErrors);
+        }
+        if (saveRes.duplicateCheck) {
+          setDuplicateCheck(saveRes.duplicateCheck);
         }
         setFeedback({
           variant: 'error',
@@ -1463,6 +1506,77 @@ export function useAdminContentForm({
     }
   }, [showSubtitlesTab, activeTab]);
 
+  const canOverrideDuplicate = canActorOverrideDuplicate(currentUser);
+
+  const duplicateSourceUrls = useMemo(() => {
+    const urls: string[] = [];
+    for (const s of sources) {
+      if (s.url) urls.push(s.url);
+    }
+    for (const f of files) {
+      if (f.externalUrl) urls.push(f.externalUrl);
+    }
+    return urls;
+  }, [sources, files]);
+
+  const recheckDuplicates = useCallback(async () => {
+    const hasSignal =
+      title.trim().length >= 3 ||
+      summary.trim().length >= 20 ||
+      duplicateSourceUrls.length > 0 ||
+      mediaFingerprints.length > 0;
+    if (!hasSignal) {
+      setDuplicateCheck(null);
+      return;
+    }
+    setIsCheckingDuplicate(true);
+    try {
+      const res = await appContainer.contentManagementService.checkDuplicatesAsync(currentUser, {
+        title,
+        summary,
+        body,
+        sourceUrls: duplicateSourceUrls,
+        mediaFingerprints,
+        excludeContentId: editingId ?? null,
+      });
+      if (!isMountedRef.current) return;
+      if (res.ok && res.data) {
+        setDuplicateCheck(res.data);
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setIsCheckingDuplicate(false);
+      }
+    }
+  }, [
+    body,
+    currentUser,
+    duplicateSourceUrls,
+    editingId,
+    mediaFingerprints,
+    summary,
+    title,
+  ]);
+
+  useEffect(() => {
+    if (isLoading) return;
+    if (preserveInitialOverrideRef.current) {
+      preserveInitialOverrideRef.current = false;
+    } else {
+      setDuplicateOverrideConfirmed(false);
+    }
+    const timer = window.setTimeout(() => {
+      void recheckDuplicates();
+    }, 500);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [isLoading, recheckDuplicates]);
+
+  const isDuplicateSaveBlocked = Boolean(
+    duplicateCheck?.isBlocked && (!canOverrideDuplicate || !duplicateOverrideConfirmed),
+  );
+
   return {
     activeTab,
     setActiveTab,
@@ -1490,6 +1604,15 @@ export function useAdminContentForm({
     handleSave,
     handlePublish,
     handleRestore,
+    duplicateCheck,
+    isCheckingDuplicate,
+    canOverrideDuplicate,
+    duplicateOverrideConfirmed,
+    setDuplicateOverrideConfirmed,
+    duplicateOverrideNote,
+    setDuplicateOverrideNote,
+    isDuplicateSaveBlocked,
+    recheckDuplicates,
     basicTabProps: {
       editingId,
       title,

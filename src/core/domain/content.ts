@@ -122,6 +122,37 @@ export interface ContentItem {
   speakerName?: string | null;
   /** Stage 42: Simplified 2-tier editorial impact ('nab' | 'normal'), synced with impactLevelId */
   impactTier?: ContentImpactTier;
+  /** Stage 45: Soft-delete timestamp (ISO 8601 UTC). Null/undefined means active. */
+  deletedAt?: string | null;
+  /** Stage 45: Actor identifier / display name who moved this content to 30-day trash */
+  deletedBy?: string;
+  /** Stage 45: Optional deletion reason (e.g., duplicate or outdated) */
+  deleteReason?: string;
+  /** Stage 45: Scheduled permanent purge timestamp (ISO 8601 UTC, exactly 30 days after deletedAt) */
+  purgeAt?: string | null;
+  /** Stage 45: Fast SHA-256 media fingerprints of attached media/video files for duplicate detection */
+  mediaFingerprints?: string[];
+  /** Stage 45: Transparent SuperAdmin override audit trail when allowing a flagged duplicate */
+  duplicateOverride?: DuplicateOverrideAudit;
+  /** Stage 46: ISO 8601 UTC timestamp of the last moderator review confirmation */
+  lastReviewedAt?: string | null;
+  /** Stage 46: Display name or identifier of the moderator who last reviewed this content */
+  lastReviewedBy?: string;
+  /** Stage 46: Optional short moderator review note */
+  lastReviewNote?: string;
+}
+
+export interface DuplicateOverrideAudit {
+  approvedBy: string;
+  approvedAt: string;
+  matchedIds: string[];
+  note?: string;
+}
+
+export function isContentSoftDeleted(
+  item: { deletedAt?: string | null } | null | undefined,
+): boolean {
+  return typeof item?.deletedAt === 'string' && item.deletedAt.trim().length > 0;
 }
 
 export interface ContentSource {

@@ -8,19 +8,22 @@ import type {
 import type { AppUser } from '../domain/auth';
 import type { Collection, CollectionItem } from '../domain/collections';
 import type { CommentItem } from '../domain/comments';
-import type {
-  ContentAgeGroup,
-  ContentFile,
-  ContentItem,
-  ContentPerson,
-  ContentSource,
-  ContentTag,
-  ContentTopic,
-  ContentTranslationLink,
+import {
+  isContentSoftDeleted,
+  type ContentAgeGroup,
+  type ContentFile,
+  type ContentItem,
+  type ContentPerson,
+  type ContentSource,
+  type ContentTag,
+  type ContentTopic,
+  type ContentTranslationLink,
 } from '../domain/content';
 import type { GameAgeGroup, GameItem } from '../domain/games';
 import type { AnnouncementItem, HeroSlide, HomeShelf, StaticPage } from '../domain/layout';
 import type { BookInfo, FilmInfo } from '../domain/portals';
+import type { AdvisoryPoll, PollResponse } from '../domain/polls';
+import type { ContentRedirect } from '../domain/redirects';
 import type { ContentRequestItem } from '../domain/requests';
 import type { FeatureFlag, SiteSetting } from '../domain/settings';
 import type { ContentSubtitle } from '../domain/subtitles';
@@ -46,6 +49,7 @@ const SAFE_READ_STORES = {
   CONTENT_SOURCES: 'contentSources',
   CONTENT_FILES: 'contentFiles',
   CONTENT_SUBTITLES: 'contentSubtitles',
+  CONTENT_REDIRECTS: 'contentRedirects',
   CONTENT_TOPICS: 'contentTopics',
   CONTENT_TAGS: 'contentTags',
   CONTENT_PERSONS: 'contentPersons',
@@ -71,17 +75,22 @@ const SAFE_READ_STORES = {
   SITE_SETTINGS: 'siteSettings',
   FEATURE_FLAGS: 'featureFlags',
   USERS: 'users',
+  POLLS: 'polls',
+  POLL_RESPONSES: 'pollResponses',
 } as const;
 
 /**
- * Stage 44: Editorial asset stores strictly exempt from the 14-day idle survival-export cleanup.
- * Active subtitles (whether stored in `contentSubtitles` or referenced `ContentFileKind.Subtitle` blobs)
- * are permanent editorial assets and MUST NEVER be purged by survival-export TTL cleanup.
+ * Stage 44, 45 & 46: Editorial, retention & advisory poll stores strictly exempt from the 14-day idle survival-export cleanup.
+ * Active subtitles, redirects, advisory polls/responses, and media/covers/subtitles belonging to soft-deleted items inside the
+ * 30-day trash MUST NEVER be purged by survival-export TTL cleanup.
  */
 export const SURVIVAL_CLEANUP_EXEMPT_STORES = [
   'contentSubtitles',
   'contentFiles',
   'contentItems',
+  'contentRedirects',
+  'polls',
+  'pollResponses',
 ] as const;
 
 export function isAssetExemptFromSurvivalCleanup(
@@ -355,27 +364,32 @@ export class SurvivalExportService {
   /**
    * Collects only editorial & public metadata.
    * NEVER reads sessions, authTokens, otpCodes, S3 credentials, password hashes, or member emails/phones.
+   * Stage 45: By default exports only active (non-trashed) content items to keep Excel/CSV/TXT clean,
+   * while always including `contentRedirects` for HTTP 301 migration readiness.
    */
-  public async collectSafePortableDatasetAsync(): Promise<PortableSurvivalDataset> {
+  public async collectSafePortableDatasetAsync(options?: {
+    includeTrashed?: boolean;
+  }): Promise<PortableSurvivalDataset> {
     const [
-      contents,
-      sources,
-      files,
-      subtitles,
-      contentTopics,
-      contentTags,
-      contentPersons,
-      contentAgeGroups,
+      allContents,
+      allSources,
+      allFiles,
+      allSubtitles,
+      redirects,
+      allContentTopics,
+      allContentTags,
+      allContentPersons,
+      allContentAgeGroups,
       topics,
       tags,
       persons,
       ageGroups,
       impactLevels,
-      filmInfos,
-      bookInfos,
+      allFilmInfos,
+      allBookInfos,
       collections,
       collectionItems,
-      translations,
+      allTranslations,
       games,
       gameAgeGroups,
       comments,
@@ -387,11 +401,14 @@ export class SurvivalExportService {
       rawSiteSettings,
       featureFlags,
       rawUsers,
+      polls,
+      pollResponses,
     ] = await Promise.all([
       this.safeReadStoreAsync<ContentItem>(SAFE_READ_STORES.CONTENT_ITEMS),
       this.safeReadStoreAsync<ContentSource>(SAFE_READ_STORES.CONTENT_SOURCES),
       this.safeReadStoreAsync<ContentFile>(SAFE_READ_STORES.CONTENT_FILES),
       this.safeReadStoreAsync<ContentSubtitle>(SAFE_READ_STORES.CONTENT_SUBTITLES),
+      this.safeReadStoreAsync<ContentRedirect>(SAFE_READ_STORES.CONTENT_REDIRECTS),
       this.safeReadStoreAsync<ContentTopic>(SAFE_READ_STORES.CONTENT_TOPICS),
       this.safeReadStoreAsync<ContentTag>(SAFE_READ_STORES.CONTENT_TAGS),
       this.safeReadStoreAsync<ContentPerson>(SAFE_READ_STORES.CONTENT_PERSONS),
@@ -417,7 +434,17 @@ export class SurvivalExportService {
       this.safeReadStoreAsync<SiteSetting>(SAFE_READ_STORES.SITE_SETTINGS),
       this.safeReadStoreAsync<FeatureFlag>(SAFE_READ_STORES.FEATURE_FLAGS),
       this.safeReadStoreAsync<AppUser>(SAFE_READ_STORES.USERS),
+      this.safeReadStoreAsync<AdvisoryPoll>(SAFE_READ_STORES.POLLS),
+      this.safeReadStoreAsync<PollResponse>(SAFE_READ_STORES.POLL_RESPONSES),
     ]);
+
+    const includeTrashed = Boolean(options?.includeTrashed);
+    const contents = includeTrashed
+      ? allContents
+      : allContents.filter((c) => !isContentSoftDeleted(c));
+    const includedContentIds = new Set(contents.map((c) => c.id));
+    const filterByIncluded = <T extends { contentId: number }>(rows: T[]): T[] =>
+      includeTrashed ? rows : rows.filter((r) => includedContentIds.has(r.contentId));
 
     const publicSiteSettings: SiteSetting[] = rawSiteSettings
       .filter((setting) => setting && typeof setting.key === 'string')
@@ -439,23 +466,24 @@ export class SurvivalExportService {
 
     return {
       contents,
-      sources,
-      files,
-      subtitles,
-      contentTopics,
-      contentTags,
-      contentPersons,
-      contentAgeGroups,
+      sources: filterByIncluded(allSources),
+      files: filterByIncluded(allFiles),
+      subtitles: filterByIncluded(allSubtitles),
+      redirects,
+      contentTopics: filterByIncluded(allContentTopics),
+      contentTags: filterByIncluded(allContentTags),
+      contentPersons: filterByIncluded(allContentPersons),
+      contentAgeGroups: filterByIncluded(allContentAgeGroups),
       topics,
       tags,
       persons,
       ageGroups,
       impactLevels,
-      filmInfos,
-      bookInfos,
+      filmInfos: filterByIncluded(allFilmInfos),
+      bookInfos: filterByIncluded(allBookInfos),
       collections,
       collectionItems,
-      translations,
+      translations: filterByIncluded(allTranslations),
       games,
       gameAgeGroups,
       comments,
@@ -467,6 +495,8 @@ export class SurvivalExportService {
       publicSiteSettings,
       featureFlags,
       publicUsers,
+      polls,
+      pollResponses,
     };
   }
 
@@ -493,6 +523,46 @@ export class SurvivalExportService {
     return { managedSubtitleIds, legacySubtitleStorageKeys };
   }
 
+  /**
+   * Stage 45: Lists all media files, thumbnails, and managed subtitles belonging to soft-deleted
+   * items inside the 30-day trash so Stage 40's 14-day idle cleanup NEVER touches them.
+   */
+  public async collectProtectedTrashAssetsAsync(): Promise<{
+    trashedContentIds: number[];
+    protectedStorageKeys: string[];
+    protectedSubtitleIds: number[];
+  }> {
+    const [contents, files, managedSubtitles] = await Promise.all([
+      this.safeReadStoreAsync<ContentItem>(SAFE_READ_STORES.CONTENT_ITEMS),
+      this.safeReadStoreAsync<ContentFile>(SAFE_READ_STORES.CONTENT_FILES),
+      this.safeReadStoreAsync<ContentSubtitle>(SAFE_READ_STORES.CONTENT_SUBTITLES),
+    ]);
+
+    const trashedItems = contents.filter((c) => isContentSoftDeleted(c));
+    const trashedIds = new Set(trashedItems.map((c) => c.id));
+    const keys = new Set<string>();
+
+    for (const item of trashedItems) {
+      if (item.thumbnailKey) {
+        keys.add(item.thumbnailKey);
+      }
+    }
+    for (const file of files) {
+      if (trashedIds.has(file.contentId) && file.storageKey) {
+        keys.add(file.storageKey);
+      }
+    }
+    const protectedSubtitleIds = managedSubtitles
+      .filter((sub) => trashedIds.has(sub.contentId))
+      .map((sub) => sub.id);
+
+    return {
+      trashedContentIds: Array.from(trashedIds),
+      protectedStorageKeys: Array.from(keys),
+      protectedSubtitleIds,
+    };
+  }
+
   public async purgeExpiredUnusedExportsAsync(): Promise<SurvivalPurgeReport> {
     const nowDate = this.clock.now();
     const nowMs = nowDate.getTime();
@@ -502,8 +572,14 @@ export class SurvivalExportService {
     const purgedIds: number[] = [];
     let freedBytes = 0;
 
-    const protectedAssets = await this.collectProtectedSubtitleAssetsAsync();
-    const protectedKeySet = new Set(protectedAssets.legacySubtitleStorageKeys);
+    const [protectedAssets, protectedTrashAssets] = await Promise.all([
+      this.collectProtectedSubtitleAssetsAsync(),
+      this.collectProtectedTrashAssetsAsync(),
+    ]);
+    const protectedKeySet = new Set([
+      ...protectedAssets.legacySubtitleStorageKeys,
+      ...protectedTrashAssets.protectedStorageKeys,
+    ]);
 
     for (const record of allRecords) {
       if (record.isPinned) {

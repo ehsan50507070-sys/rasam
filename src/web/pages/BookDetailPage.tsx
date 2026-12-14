@@ -24,18 +24,23 @@ import {
 } from '../../core/domain/content';
 import type { PublicBookDetailData } from '../../core/domain/portals';
 import type { OfflineContentPack } from '../../core/domain/study';
+import { buildRedirectTargetHash } from '../../core/services/redirectService';
 import { useAuth } from '../auth/AuthContext';
 import { ContentCommentsSection } from '../components/ContentCommentsSection';
+import { ContentAdvisoryPollBox } from '../components/polls/ContentAdvisoryPollBox';
 import { StoryGeneratorModal } from '../components/StoryGeneratorModal';
 import { DocumentAttachmentCard } from '../components/players/DocumentAttachmentCard';
 import { PdfLocalViewer } from '../components/players/PdfLocalViewer';
 import { SanitizedArticleBody } from '../components/players/SanitizedArticleBody';
 import {
+  Alert,
   Breadcrumb,
   Button,
   ContentCard,
   type BreadcrumbItem,
 } from '../components/ui';
+import { useAgeVisualTheme } from '../components/themes/AgeThemeController';
+import { VisualElementSlot } from '../components/themes/VisualElementSlot';
 import { useAge } from '../context/AgeContext';
 import { useContentStudyAndOffline } from '../hooks/useContentStudyAndOffline';
 import { usePageMeta } from '../hooks/usePageMeta';
@@ -73,8 +78,17 @@ export function BookDetailPage({ currentRoute, slug }: BookDetailPageProps) {
   const { currentUser, siteTitle, isBooksEnabled, isStoryGeneratorEnabled, isAuthReady } =
     useAuth();
   const { effectiveAgeGroup, isAgeReady } = useAge();
+  const { setDetailContentAgeKeys } = useAgeVisualTheme();
 
   const [detail, setDetail] = useState<PublicBookDetailData | null>(null);
+
+  useEffect(() => {
+    const keys = detail?.targetAgeGroups?.map((g) => g.key) ?? [];
+    setDetailContentAgeKeys(keys);
+    return () => {
+      setDetailContentAgeKeys([]);
+    };
+  }, [detail?.targetAgeGroups, setDetailContentAgeKeys]);
   const [offlineFallbackPack, setOfflineFallbackPack] = useState<OfflineContentPack | null>(null);
   const [isNotFound, setIsNotFound] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -118,6 +132,16 @@ export function BookDetailPage({ currentRoute, slug }: BookDetailPageProps) {
     text: string;
   } | null>(null);
   const [isStoryModalOpen, setIsStoryModalOpen] = useState(false);
+  const [redirectNoticeDismissed, setRedirectNoticeDismissed] = useState(false);
+  const isRedirectedLanding = useMemo(() => {
+    const qIdx = currentRoute.indexOf('?');
+    if (qIdx < 0) return false;
+    return new URLSearchParams(currentRoute.slice(qIdx + 1)).get('redirected') === '1';
+  }, [currentRoute]);
+
+  useEffect(() => {
+    setRedirectNoticeDismissed(false);
+  }, [slug]);
 
   const trackedKeyRef = useRef<string | null>(null);
   const loadedSlugRef = useRef<string | null>(null);
@@ -163,6 +187,14 @@ export function BookDetailPage({ currentRoute, slug }: BookDetailPageProps) {
         loadedSlugRef.current = slug;
 
         if (res.status === 'not_found') {
+          const resolvedRedirect = await appContainer.redirectService.resolveRedirectAsync(slug);
+          if (!active) return;
+          if (resolvedRedirect) {
+            const targetHash = buildRedirectTargetHash(resolvedRedirect.targetItem, currentRoute);
+            navigateToHash(targetHash, { replace: true });
+            return;
+          }
+
           const fallbackPack =
             await appContainer.offlineReadingService.getOfflinePackBySlugAsync(
               slug,
@@ -699,6 +731,17 @@ export function BookDetailPage({ currentRoute, slug }: BookDetailPageProps) {
     <MainLayout currentRoute={currentRoute}>
       <div className="max-w-5xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8">
         <Breadcrumb items={breadcrumbItems} ariaLabel={t('catalog.breadcrumb.ariaLabel')} />
+
+        {isRedirectedLanding && !redirectNoticeDismissed && (
+          <Alert
+            variant="info"
+            message={t('contentDetail.redirectedNotice')}
+            onDismiss={() => setRedirectNoticeDismissed(true)}
+          />
+        )}
+
+        {/* Stage 48: Admin visual placement slot above book detail header */}
+        <VisualElementSlot slot="content_detail_header" />
 
         {/* Book Hero & Bibliographic Accession Header */}
         <header className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-8 space-y-6">
@@ -1318,6 +1361,9 @@ export function BookDetailPage({ currentRoute, slug }: BookDetailPageProps) {
             </div>
           </section>
         )}
+
+        {/* Advisory Poll Box (Stage 46) */}
+        <ContentAdvisoryPollBox content={detail.item} />
 
         {/* Comments Section */}
         <ContentCommentsSection contentId={detail.item.id} contentSlug={detail.item.slug} />

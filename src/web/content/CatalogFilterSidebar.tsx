@@ -20,6 +20,8 @@ import { buildTopicTree, type TopicTreeNode } from '../../core/services/taxonomy
 import { formatNumber, toPersianDigits } from '../resources/formatters';
 import type { ResourceKey } from '../resources/fa';
 import { t } from '../resources/i18n';
+import { useAgeVisualTheme } from '../components/themes/AgeThemeController';
+import { VisualElementSlot } from '../components/themes/VisualElementSlot';
 import type { CatalogFilterState } from './catalogHashParams';
 
 export interface CatalogFilterSidebarProps {
@@ -246,6 +248,7 @@ export function CatalogFilterSidebar({
   const selectedTagSet = useMemo(() => new Set(state.tagIds), [state.tagIds]);
   const selectedPersonSet = useMemo(() => new Set(state.personIds), [state.personIds]);
   const checkedAgeIds = effectiveAgeGroupIds ?? state.filterAgeGroupIds;
+  const { activeAgeTheme, autoAgeThemeEnabled, setAutoAgeThemeEnabled } = useAgeVisualTheme();
   const selectedAgeSet = useMemo(() => new Set(checkedAgeIds), [checkedAgeIds]);
 
   const filteredTags = useMemo(
@@ -587,23 +590,38 @@ export function CatalogFilterSidebar({
                     min: formatNumber(group.minAge),
                   });
             const isOwnAge = activeAgeGroup?.id === group.id;
+            const isChecked = selectedAgeSet.has(group.id);
+            const isThemeActiveForRow =
+              isChecked &&
+              selectedAgeSet.size === 1 &&
+              autoAgeThemeEnabled &&
+              activeAgeTheme === group.key;
             return (
-              <li key={group.id} className="flex items-center justify-between gap-2 min-h-[34px]">
+              <li
+                key={group.id}
+                data-age-active={isThemeActiveForRow ? 'true' : undefined}
+                className="rassam-age-checkbox-row flex items-center justify-between gap-2 min-h-[36px]"
+              >
                 <label className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer select-none">
                   <input
                     type="checkbox"
-                    checked={selectedAgeSet.has(group.id)}
+                    checked={isChecked}
                     onChange={() => onToggleAgeGroup(group.id)}
                     className="w-4 h-4 rounded accent-[var(--color-primary)] shrink-0"
                   />
                   <span className="text-xs sm:text-sm text-[var(--color-text)] truncate">
                     <span className="font-medium">{group.name}</span>
-                    <span className="text-[11px] text-[var(--color-muted)] mr-1">
+                    <span className="text-[11px] text-[var(--color-muted)] ms-1">
                       ({rangeText})
                     </span>
                     {isOwnAge && (
-                      <span className="text-[10px] text-[var(--color-primary)] font-semibold mr-1">
+                      <span className="text-[10px] text-[var(--color-primary)] font-semibold ms-1">
                         {t('catalog.filters.ownAgeBadge')}
+                      </span>
+                    )}
+                    {isThemeActiveForRow && (
+                      <span className="text-[10px] text-[var(--rassam-accent)] font-semibold ms-1">
+                        · {t('theme48.filter.activeThemeTag')}
                       </span>
                     )}
                   </span>
@@ -620,12 +638,33 @@ export function CatalogFilterSidebar({
           <button
             type="button"
             onClick={onShowAllAges}
-            className="mt-1 text-[11px] font-semibold text-[var(--color-primary)] hover:underline underline-offset-4"
+            className="mt-1.5 text-[11px] font-semibold text-[var(--color-primary)] hover:underline underline-offset-4"
           >
             {t('catalog.filters.showAllAges')}
           </button>
         )}
+
+        {/* Stage 48: Subtle educator/user opt-out for automatic age-adaptive visual theme */}
+        <div className="mt-3 pt-2.5 border-t border-[var(--color-border)]">
+          <label className="flex items-start gap-2 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={autoAgeThemeEnabled}
+              onChange={(e) => setAutoAgeThemeEnabled(e.target.checked)}
+              className="mt-0.5 w-3.5 h-3.5 rounded accent-[var(--color-primary)] shrink-0"
+            />
+            <span className="text-[11px] leading-snug text-[var(--color-muted)]">
+              <span className="font-medium text-[var(--color-text)] block">
+                {t('theme48.toggle.label')}
+              </span>
+              <span>{t('theme48.toggle.hint')}</span>
+            </span>
+          </label>
+        </div>
       </CollapsibleSection>
+
+      {/* Stage 48: Admin visual placement slot inside filter sidebar */}
+      <VisualElementSlot slot="content_bank_filters" className="pt-3" />
     </div>
   );
 }

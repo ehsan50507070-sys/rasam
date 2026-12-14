@@ -1,5 +1,5 @@
 import { Download, Globe, RefreshCw, Save, Settings, ToggleRight } from 'lucide-react';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { FeatureFlag, FeatureFlagKey } from '../../core/domain/settings';
 import type { SitemapGenerationResult } from '../../core/services/sitemapService';
 import { KNOWN_SITE_SETTING_KEYS } from '../../core/services/settingsManagementService';
@@ -11,6 +11,11 @@ import { t } from '../resources/i18n';
 import { appContainer } from '../services/appContainer';
 import { AdminLayout } from './AdminLayout';
 import { AdminS3StoragePanel } from './components/AdminS3StoragePanel';
+import { AdminSmsOtpSettingsPanel } from './components/AdminSmsOtpSettingsPanel';
+
+const LazyAdminVisualElementsManager = lazy(
+  () => import('./components/AdminVisualElementsManager'),
+);
 
 interface AdminSettingsPageProps {
   currentRoute: string;
@@ -363,6 +368,20 @@ export function AdminSettingsPage({ currentRoute }: AdminSettingsPageProps) {
 
         {/* Section 3: S3 Cloud Storage & One-Time Migration */}
         <AdminS3StoragePanel />
+
+        {/* Section 3.5: Stage 47 SMS OTP Adapter Settings (Zero Frontend Secrets) */}
+        <AdminSmsOtpSettingsPanel />
+
+        {/* Section 3.8: Stage 48 Lazy Admin Visual Elements & Characters Manager */}
+        <Suspense
+          fallback={
+            <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-6 text-xs text-[var(--color-muted)]">
+              {t('admin.visualElements.loading')}
+            </div>
+          }
+        >
+          <LazyAdminVisualElementsManager />
+        </Suspense>
 
         {/* Section 4: SEO & Sitemap Generator */}
         <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-4">

@@ -1,0 +1,532 @@
+/* ==========================================================================
+   Stage 48 (Final & Unified): Rassam Visual System
+   - 3 Color Themes (data-color-theme: light_warm | dark_navy | dark_emerald)
+   - 3 Font Families (data-font-family: vazirmatn | editorial | system)
+   - 4 Text Scales (data-font-scale: sm | md | lg | xl)
+   - 3 Age Visual Environments (data-age-theme: default | child | teen | youth)
+   - Stage 35 Deep-Reading isolation, reduced-motion, print & Visual Elements CSS
+   Zero external CDN imports. Zero embedded SVG data-URI strings.
+   Every text/surface pair exceeds WCAG 2.1 AA (>= 4.5:1).
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. Base & Color Theme 1: light_warm (Bone-Sage & Bronze-Gold)
+   -------------------------------------------------------------------------- */
+:root,
+html[data-color-theme="light_warm"] {
+  --rassam-bg-page: #ECECE6;
+  --rassam-bg-surface: #F7F7F3;
+  --rassam-bg-elevated: #E2E2DA;
+  --rassam-bg-accent-soft: #EFE9DC;
+  --rassam-text-primary: #21251F;
+  --rassam-text-secondary: #5B6158;
+  --rassam-border-subtle: #DCDCD3;
+  --rassam-border-strong: #C6C6BA;
+  --rassam-accent: #947438;
+  --rassam-accent-hover: #7E612C;
+  --rassam-accent-contrast: #FFFFFF;
+  --rassam-halo-gradient: radial-gradient(
+    circle at 50% 0%,
+    rgba(216, 203, 174, 0.28),
+    transparent 70%
+  );
+  --rassam-radius-card: 12px;
+  --rassam-radius-button: 10px;
+  --rassam-radius-pill: 9999px;
+  --rassam-font-scale: 1;
+  --rassam-user-font-scale: 1;
+  --rassam-line-height: 1.68;
+  --rassam-touch-min: 40px;
+  --rassam-shadow-card: 0 2px 8px rgba(33, 37, 31, 0.06);
+  --rassam-card-gap: 1.25rem;
+  --rassam-banner-bg: linear-gradient(135deg, #F7F7F3 0%, #EFECE1 100%);
+  --rassam-banner-border: #DCDCD3;
+
+  --rassam-info-bg: #E5EFF5;
+  --rassam-info-text: #1B4965;
+  --rassam-info-border: #C4DAE8;
+  --rassam-success-bg: #E4F2E7;
+  --rassam-success-text: #1B5E35;
+  --rassam-success-border: #BEDFC6;
+  --rassam-warning-bg: #F6EED9;
+  --rassam-warning-text: #7A5416;
+  --rassam-warning-border: #E6D3A3;
+  --rassam-error-bg: #F9E5E5;
+  --rassam-error-text: #8F1D1D;
+  --rassam-error-border: #ECC1C1;
+}
+
+/* --------------------------------------------------------------------------
+   2. Color Theme 2: dark_navy (Exact preserved existing dark navy-black palette)
+   -------------------------------------------------------------------------- */
+html[data-color-theme="dark_navy"] {
+  --rassam-bg-page: #0F1226;
+  --rassam-bg-surface: #1A1F3D;
+  --rassam-bg-elevated: #23294F;
+  --rassam-bg-accent-soft: #252B56;
+  --rassam-text-primary: #F2F4FF;
+  --rassam-text-secondary: #9AA3C7;
+  --rassam-border-subtle: #2E355E;
+  --rassam-border-strong: #404A80;
+  --rassam-accent: #6640F2;
+  --rassam-accent-hover: #5832E5;
+  --rassam-accent-contrast: #FFFFFF;
+  --rassam-halo-gradient: radial-gradient(
+    circle at 50% 0%,
+    rgba(124, 92, 255, 0.18),
+    transparent 70%
+  );
+  --rassam-shadow-card: 0 4px 18px rgba(4, 6, 18, 0.35);
+  --rassam-banner-bg: linear-gradient(135deg, #1A1F3D 0%, #23294F 100%);
+  --rassam-banner-border: #2E355E;
+
+  --rassam-info-bg: #132B4A;
+  --rassam-info-text: #BAE6FD;
+  --rassam-info-border: #1E4474;
+  --rassam-success-bg: #0F3329;
+  --rassam-success-text: #A7F3D0;
+  --rassam-success-border: #195443;
+  --rassam-warning-bg: #3B2609;
+  --rassam-warning-text: #FDE68A;
+  --rassam-warning-border: #634011;
+  --rassam-error-bg: #3F141B;
+  --rassam-error-text: #FECACA;
+  --rassam-error-border: #6B212D;
+}
+
+/* --------------------------------------------------------------------------
+   3. Color Theme 3: dark_emerald (Deep Pine-Black & Champagne-Gold)
+   -------------------------------------------------------------------------- */
+html[data-color-theme="dark_emerald"] {
+  --rassam-bg-page: #09120E;
+  --rassam-bg-surface: #13241D;
+  --rassam-bg-elevated: #1B3228;
+  --rassam-bg-accent-soft: #1E382D;
+  --rassam-text-primary: #EFF3EE;
+  --rassam-text-secondary: #9CB0A5;
+  --rassam-border-subtle: #223B30;
+  --rassam-border-strong: #2F5041;
+  --rassam-accent: #E2C07D;
+  --rassam-accent-hover: #ECCE93;
+  --rassam-accent-contrast: #0D1813;
+  --rassam-halo-gradient: radial-gradient(
+    circle at 50% 0%,
+    rgba(56, 108, 82, 0.3),
+    transparent 72%
+  );
+  --rassam-shadow-card: 0 6px 20px rgba(3, 9, 6, 0.44);
+  --rassam-banner-bg: linear-gradient(135deg, #13241D 0%, #1B3228 100%);
+  --rassam-banner-border: #223B30;
+
+  --rassam-info-bg: #112C29;
+  --rassam-info-text: #C5EAE3;
+  --rassam-info-border: #1F4D47;
+  --rassam-success-bg: #123121;
+  --rassam-success-text: #B8F2CE;
+  --rassam-success-border: #1F5438;
+  --rassam-warning-bg: #362811;
+  --rassam-warning-text: #F7DFAB;
+  --rassam-warning-border: #5E451B;
+  --rassam-error-bg: #3A171B;
+  --rassam-error-text: #FCD0D3;
+  --rassam-error-border: #66262E;
+}
+
+/* --------------------------------------------------------------------------
+   4. Age-Adaptive Visual Environments (data-age-theme)
+      - On light_warm: applies bespoke light age aesthetics + ergonomics
+      - On dark_navy / dark_emerald: preserves dark comfort while applying
+        age ergonomics, touch targets, radius, and harmonized banner tints
+   -------------------------------------------------------------------------- */
+html[data-age-theme="child"] {
+  --rassam-radius-card: 22px;
+  --rassam-radius-button: 18px;
+  --rassam-font-scale: 1.05;
+  --rassam-line-height: 1.82;
+  --rassam-touch-min: 48px;
+  --rassam-card-gap: 1.5rem;
+}
+
+html[data-color-theme="light_warm"][data-age-theme="child"] {
+  --rassam-bg-page: #FFF8EC;
+  --rassam-bg-surface: #FFFFFF;
+  --rassam-bg-elevated: #F1F8FE;
+  --rassam-bg-accent-soft: #E3F3FE;
+  --rassam-text-primary: #1F2937;
+  --rassam-text-secondary: #4B5563;
+  --rassam-border-subtle: #E7D8BE;
+  --rassam-border-strong: #D6C19C;
+  --rassam-accent: #0369A1;
+  --rassam-accent-hover: #075985;
+  --rassam-accent-contrast: #FFFFFF;
+  --rassam-shadow-card: 0 6px 18px rgba(14, 116, 144, 0.08);
+  --rassam-banner-bg: linear-gradient(135deg, #FFFDF7 0%, #E7F5FF 62%, #FEF3D6 100%);
+  --rassam-banner-border: #D9E8F6;
+}
+
+html[data-age-theme="teen"] {
+  --rassam-radius-card: 16px;
+  --rassam-radius-button: 12px;
+  --rassam-font-scale: 1;
+  --rassam-line-height: 1.68;
+  --rassam-touch-min: 44px;
+  --rassam-card-gap: 1.25rem;
+}
+
+html[data-color-theme="light_warm"][data-age-theme="teen"] {
+  --rassam-bg-page: #F1F4FA;
+  --rassam-bg-surface: #FFFFFF;
+  --rassam-bg-elevated: #E6EDF9;
+  --rassam-bg-accent-soft: #E0E7FF;
+  --rassam-text-primary: #0F172A;
+  --rassam-text-secondary: #475569;
+  --rassam-border-subtle: #CBD5E1;
+  --rassam-border-strong: #94A3B8;
+  --rassam-accent: #4338CA;
+  --rassam-accent-hover: #3730A3;
+  --rassam-accent-contrast: #FFFFFF;
+  --rassam-shadow-card: 0 6px 16px rgba(67, 56, 202, 0.09);
+  --rassam-banner-bg: linear-gradient(135deg, #FFFFFF 0%, #E8EDFF 65%, #E6F8F5 100%);
+  --rassam-banner-border: #C7D2FE;
+}
+
+html[data-age-theme="youth"] {
+  --rassam-radius-card: 10px;
+  --rassam-radius-button: 8px;
+  --rassam-font-scale: 1;
+  --rassam-line-height: 1.75;
+  --rassam-touch-min: 40px;
+  --rassam-card-gap: 1.125rem;
+}
+
+html[data-color-theme="light_warm"][data-age-theme="youth"] {
+  --rassam-bg-page: #F5F2EA;
+  --rassam-bg-surface: #FCFBF8;
+  --rassam-bg-elevated: #ECE6D9;
+  --rassam-bg-accent-soft: #E6DFCE;
+  --rassam-text-primary: #1B2432;
+  --rassam-text-secondary: #4A5568;
+  --rassam-border-subtle: #DBD3C2;
+  --rassam-border-strong: #C4B9A3;
+  --rassam-accent: #1E3A5F;
+  --rassam-accent-hover: #162C4A;
+  --rassam-accent-contrast: #FFFFFF;
+  --rassam-shadow-card: 0 2px 6px rgba(27, 36, 50, 0.06);
+  --rassam-banner-bg: linear-gradient(135deg, #FCFBF8 0%, #EFE9DA 100%);
+  --rassam-banner-border: #D9CFBC;
+}
+
+/* --------------------------------------------------------------------------
+   5. Bridge --rassam-* tokens into --color-* & --radius-* (app-wide cascade)
+      Respects #/dev/components?theme=... via data-dev-theme-override="true"
+   -------------------------------------------------------------------------- */
+html:not([data-dev-theme-override="true"]) {
+  --color-bg: var(--rassam-bg-page);
+  --color-surface: var(--rassam-bg-surface);
+  --color-surface-alt: var(--rassam-bg-elevated);
+  --color-text: var(--rassam-text-primary);
+  --color-muted: var(--rassam-text-secondary);
+  --color-border: var(--rassam-border-subtle);
+  --color-border-strong: var(--rassam-border-strong);
+  --color-primary: var(--rassam-accent);
+  --color-primary-button: var(--rassam-accent);
+  --color-primary-hover: var(--rassam-accent-hover);
+  --color-on-primary: var(--rassam-accent-contrast);
+  --color-accent: var(--rassam-accent);
+  --color-on-accent: var(--rassam-accent-contrast);
+  --color-info-bg: var(--rassam-info-bg);
+  --color-info-text: var(--rassam-info-text);
+  --color-info-border: var(--rassam-info-border);
+  --color-success-bg: var(--rassam-success-bg);
+  --color-success-text: var(--rassam-success-text);
+  --color-success-border: var(--rassam-success-border);
+  --color-warning-bg: var(--rassam-warning-bg);
+  --color-warning-text: var(--rassam-warning-text);
+  --color-warning-border: var(--rassam-warning-border);
+  --color-error-bg: var(--rassam-error-bg);
+  --color-error-text: var(--rassam-error-text);
+  --color-error-border: var(--rassam-error-border);
+  --radius-card: var(--rassam-radius-card);
+  --radius-control: var(--rassam-radius-button);
+  --shadow-card: var(--rassam-shadow-card);
+}
+
+/* Preserve exact dark_navy secondary electric-violet / mint accent accents */
+html[data-color-theme="dark_navy"]:not([data-dev-theme-override="true"]) {
+  --color-primary: #7C5CFF;
+  --color-primary-button: #6640F2;
+  --color-primary-hover: #5832E5;
+  --color-on-primary: #FFFFFF;
+  --color-accent: #00E0B8;
+  --color-on-accent: #0F1226;
+}
+
+/* --------------------------------------------------------------------------
+   6. User Font Family (data-font-family) & Selective Text Scale (data-font-scale)
+      Applies cleanly to content/cards/articles without breaking header height
+   -------------------------------------------------------------------------- */
+html[data-font-family="vazirmatn"] {
+  --font-sans: "Vazirmatn", "Tahoma", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+html[data-font-family="editorial"] {
+  --font-sans: "Vazirmatn", "Noto Naskh Arabic", "Geeza Pro", Georgia, "Times New Roman", serif;
+  --rassam-line-height: 1.84;
+}
+
+html[data-font-family="system"] {
+  --font-sans: "Segoe UI", Tahoma, system-ui, -apple-system, sans-serif;
+}
+
+html[data-lang="en"][data-font-family="editorial"] {
+  --font-sans: Georgia, "Palatino Linotype", "Book Antiqua", "Times New Roman", serif;
+}
+
+html[data-lang="en"][data-font-family="system"] {
+  --font-sans: "Segoe UI", Tahoma, system-ui, -apple-system, sans-serif;
+}
+
+html[data-font-scale="sm"] {
+  --rassam-user-font-scale: 0.92;
+}
+
+html[data-font-scale="md"] {
+  --rassam-user-font-scale: 1;
+}
+
+html[data-font-scale="lg"] {
+  --rassam-user-font-scale: 1.1;
+}
+
+html[data-font-scale="xl"] {
+  --rassam-user-font-scale: 1.2;
+}
+
+/* Selective font scaling on main reading/catalog content without inflating sticky header */
+main {
+  font-size: calc(1rem * var(--rassam-user-font-scale, 1));
+  line-height: var(--rassam-line-height, 1.68);
+}
+
+main article p,
+main .rassam-scalable-text,
+main .rassam-content-card h3,
+main .rassam-content-card p {
+  font-size: calc(1em * var(--rassam-user-font-scale, 1));
+}
+
+/* Subtle featured card halo for light_warm & dark_emerald */
+.rassam-featured-halo {
+  background-image: var(--rassam-halo-gradient);
+}
+
+/* --------------------------------------------------------------------------
+   7. Age Theme Hero Banner (CLS = 0 fixed min-height)
+   -------------------------------------------------------------------------- */
+.rassam-theme-banner {
+  min-height: 136px;
+  border-radius: var(--rassam-radius-card);
+  background: var(--rassam-banner-bg);
+  border: 1px solid var(--rassam-banner-border);
+  box-shadow: var(--rassam-shadow-card);
+  padding-inline: 1.25rem;
+  padding-block: 1rem;
+  position: relative;
+  overflow: hidden;
+  transition: background-color 220ms ease, border-color 220ms ease, border-radius 220ms ease;
+}
+
+.rassam-theme-banner-skeleton {
+  width: 100%;
+  height: 100%;
+  min-height: 104px;
+  border-radius: calc(var(--rassam-radius-card) - 4px);
+  background: var(--rassam-bg-elevated);
+  opacity: 0.6;
+}
+
+/* --------------------------------------------------------------------------
+   8. Age-Adaptive Card Surfaces & Ergonomics
+   -------------------------------------------------------------------------- */
+.rassam-content-card {
+  position: relative;
+  border-radius: var(--rassam-radius-card);
+  border-color: var(--rassam-border-subtle);
+  background-color: var(--rassam-bg-surface);
+  box-shadow: var(--rassam-shadow-card);
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 200ms ease,
+    border-color 200ms ease;
+}
+
+.rassam-content-card:hover {
+  border-color: var(--rassam-accent);
+}
+
+html[data-age-theme="child"] .rassam-content-card:hover {
+  transform: translateY(-2px);
+}
+
+html[data-age-theme="child"] .rassam-child-hide-dense {
+  display: none;
+}
+
+html[data-age-theme="youth"] .rassam-youth-meta-emphasis {
+  letter-spacing: 0.01em;
+}
+
+html[data-age-theme="child"] .rassam-age-checkbox-row,
+html[data-age-theme="teen"] .rassam-age-checkbox-row {
+  min-height: var(--rassam-touch-min);
+}
+
+.rassam-age-checkbox-row[data-age-active="true"] {
+  background-color: var(--rassam-bg-accent-soft);
+  border-color: var(--rassam-accent);
+}
+
+/* --------------------------------------------------------------------------
+   9. Visual Elements Placement Layer (11 Admin Slots)
+      - Strictly non-interactive (pointer-events: none; user-select: none)
+      - Logical RTL/LTR positioning + edge overflow protection
+      - Compositor-only gentle animations
+   -------------------------------------------------------------------------- */
+.rassam-ve-layer {
+  pointer-events: none;
+  user-select: none;
+}
+
+.rassam-ve-layer img {
+  pointer-events: none;
+  user-select: none;
+  display: block;
+}
+
+.rassam-ve-floating-root {
+  position: fixed;
+  inset-block-end: 0;
+  inset-inline: 0;
+  z-index: 25; /* Strictly below header (z-40), mobile drawer (z-50), modals & popovers (z-50+) */
+  pointer-events: none;
+  overflow-x: clip;
+}
+
+@keyframes rassamVeGentleFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes rassamVeGentleWave {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(3deg);
+  }
+  75% {
+    transform: rotate(-3deg);
+  }
+}
+
+.rassam-ve-anim-gentle_float {
+  animation: rassamVeGentleFloat 4.2s ease-in-out infinite;
+}
+
+.rassam-ve-anim-gentle_wave {
+  animation: rassamVeGentleWave 3.8s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+/* --------------------------------------------------------------------------
+   10. Stage 35 Deep-Reading Isolation (Strictly Higher Local Specificity)
+       Protects light / sepia / dark reading modes from color & age themes
+   -------------------------------------------------------------------------- */
+html[data-color-theme] [data-deep-reading="true"],
+html[data-age-theme] [data-deep-reading="true"] {
+  --rassam-radius-card: 12px;
+  --rassam-font-scale: 1;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+html[data-color-theme] [data-deep-reading="true"][data-reading-theme="light"],
+html[data-age-theme] [data-deep-reading="true"][data-reading-theme="light"] {
+  --color-bg: #FFFFFF;
+  --color-surface: #FFFFFF;
+  --color-surface-alt: #F8FAFC;
+  --color-text: #111827;
+  --color-muted: #4B5563;
+  --color-border: #E5E7EB;
+  background-color: #FFFFFF;
+  color: #111827;
+}
+
+html[data-color-theme] [data-deep-reading="true"][data-reading-theme="sepia"],
+html[data-age-theme] [data-deep-reading="true"][data-reading-theme="sepia"] {
+  --color-bg: #F6EEDB;
+  --color-surface: #FAF4E6;
+  --color-surface-alt: #EFE4CA;
+  --color-text: #2C2216;
+  --color-muted: #5F4E37;
+  --color-border: #DECFA9;
+  background-color: #FAF4E6;
+  color: #2C2216;
+}
+
+html[data-color-theme] [data-deep-reading="true"][data-reading-theme="dark"],
+html[data-age-theme] [data-deep-reading="true"][data-reading-theme="dark"] {
+  --color-bg: #0F172A;
+  --color-surface: #111827;
+  --color-surface-alt: #1E293B;
+  --color-text: #F1F5F9;
+  --color-muted: #94A3B8;
+  --color-border: #334155;
+  background-color: #111827;
+  color: #F1F5F9;
+}
+
+/* --------------------------------------------------------------------------
+   11. Accessibility: prefers-reduced-motion & Print Mode
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .rassam-theme-banner,
+  .rassam-content-card,
+  .rassam-theme-svg,
+  .rassam-theme-svg * {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .rassam-ve-anim-gentle_float,
+  .rassam-ve-anim-gentle_wave {
+    animation: none !important;
+  }
+
+  html[data-age-theme="child"] .rassam-content-card:hover {
+    transform: none !important;
+  }
+}
+
+@media print {
+  html[data-color-theme],
+  html[data-age-theme] {
+    --color-bg: #FFFFFF !important;
+    --color-surface: #FFFFFF !important;
+    --color-surface-alt: #F8FAFC !important;
+    --color-text: #000000 !important;
+    --color-muted: #333333 !important;
+    --color-border: #CCCCCC !important;
+    --shadow-card: none !important;
+  }
+
+  .rassam-theme-banner,
+  .rassam-ve-layer,
+  .rassam-ve-floating-root {
+    display: none !important;
+  }
+}

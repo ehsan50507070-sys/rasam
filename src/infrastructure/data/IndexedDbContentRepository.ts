@@ -48,6 +48,16 @@ export class IndexedDbContentRepository implements IContentRepository {
     await this.dataStore.putRecord(STORE_NAMES.CONTENT_ITEMS, item);
   }
 
+  public async deleteContentItem(id: number): Promise<void> {
+    await this.replaceSources(id, []);
+    await this.replaceFiles(id, []);
+    await this.replaceContentTopics(id, []);
+    await this.replaceContentTags(id, []);
+    await this.replaceContentPersons(id, []);
+    await this.replaceContentAgeGroups(id, []);
+    await this.dataStore.deleteByKey(STORE_NAMES.CONTENT_ITEMS, id);
+  }
+
   public async getSourcesByContentId(contentId: number): Promise<ContentSource[]> {
     const items = await this.dataStore.getAllByIndex<ContentSource>(
       STORE_NAMES.CONTENT_SOURCES,

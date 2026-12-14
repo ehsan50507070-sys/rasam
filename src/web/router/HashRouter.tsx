@@ -115,6 +115,16 @@ const LazyAdminCollectionsPage = lazy(
 const LazyAdminLinkHealthPage = lazy(
   () => import('../admin/pages/AdminLinkHealthPage'),
 );
+const LazyAdminModerationDeskPage = lazy(() =>
+  import('../admin/pages/AdminModerationDeskPage').then((m) => ({
+    default: m.AdminModerationDeskPage,
+  })),
+);
+const LazyAdminPollsPage = lazy(() =>
+  import('../admin/pages/AdminPollsPage').then((m) => ({
+    default: m.AdminPollsPage,
+  })),
+);
 
 export interface HashRouteConfig {
   path: string;
@@ -169,12 +179,17 @@ function withLazyFallback(node: ReactNode): ReactNode {
   return <Suspense fallback={<RouteLoadingFallback />}>{node}</Suspense>;
 }
 
-export function navigateToHash(path: string): void {
+export function navigateToHash(path: string, options?: { replace?: boolean }): void {
   const cleanTarget = path.startsWith('#') ? path.slice(1) : path;
   const normalized = cleanTarget.startsWith('/') ? cleanTarget : `/${cleanTarget}`;
   const targetHash = `#${normalized}`;
   if (typeof window !== 'undefined' && window.location.hash !== targetHash) {
-    window.location.hash = targetHash;
+    if (options?.replace) {
+      window.history.replaceState(null, '', targetHash);
+      window.dispatchEvent(new Event('hashchange'));
+    } else {
+      window.location.hash = targetHash;
+    }
   }
 }
 
@@ -582,6 +597,14 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
           <LazyAdminContentListPage currentRoute={routeState.fullHash} />,
         );
       }
+      case 'moderation-desk':
+        return withLazyFallback(
+          <LazyAdminModerationDeskPage currentRoute={routeState.fullHash} />,
+        );
+      case 'polls':
+        return withLazyFallback(
+          <LazyAdminPollsPage currentRoute={routeState.fullHash} />,
+        );
       case 'collections':
         return withLazyFallback(
           <LazyAdminCollectionsPage currentRoute={routeState.fullHash} />,

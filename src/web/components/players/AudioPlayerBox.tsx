@@ -1,13 +1,21 @@
 import {
   BookmarkPlus,
+  Check,
   ExternalLink,
   Headphones,
+  Link2,
   Pause,
   Play,
   RotateCcw,
   RotateCw,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  buildTimestampedContentUrl,
+  clampSeekTargetSeconds,
+  copyTextToClipboardSafe,
+  formatTimestampClock,
+} from '../../../core/services/mediaTimestampService';
 import { formatStudyTimestamp } from '../../../core/services/studyToolsService';
 import {
   formatFileSizeParts,
@@ -29,6 +37,18 @@ export interface AudioPlayerBoxProps {
   timestampMarkers?: readonly MediaTimestampMarker[];
   onAddTimestampBookmark?: (currentSeconds: number) => void;
   onTimeChange?: (currentSeconds: number) => void;
+  /** Stage 47: Educator deep-link, resume playback & copy timestamp link */
+  contentId?: number | string;
+  initialSeekSeconds?: number | null;
+  initialSeekSource?: 'url' | 'resume' | 'none';
+  resumePositionSeconds?: number | null;
+  onRestartFromBeginning?: () => void;
+  onPlaybackProgress?: (
+    positionSeconds: number,
+    durationSeconds: number,
+    options?: { forceFlush?: boolean; ended?: boolean },
+  ) => void;
+  shareRouteHash?: string;
 }
 
 const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 2] as const;
@@ -45,18 +65,141 @@ export function AudioPlayerBox({
   timestampMarkers = [],
   onAddTimestampBookmark,
   onTimeChange,
+  contentId,
+  initialSeekSeconds = null,
+  initialSeekSource = 'none',
+  resumePositionSeconds = null,
+  onRestartFromBeginning,
+  onPlaybackProgress,
+  shareRouteHash,
 }: AudioPlayerBoxProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const initialSeekAppliedKeyRef = useRef<string | null>(null);
+  const latestProgressCallbackRef = useRef(onPlaybackProgress);
+  latestProgressCallbackRef.current = onPlaybackProgress;
+  const latestPlaybackSnapshotRef = useRef<{ pos: number; dur: number }>({ pos: 0, dur: 0 });
+
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [playbackRate, setPlaybackRate] = useState(1);
+  const [copiedTimestampFeedback, setCopiedTimestampFeedback] = useState(false);
+  const [dismissedResumeBanner, setDismissedResumeBanner] = useState(false);
 
   useEffect(() => {
     setIsPlaying(false);
     setCurrentTime(0);
     setDuration(0);
-  }, [blobUrl]);
+    setDismissedResumeBanner(false);
+    initialSeekAppliedKeyRef.current = null;
+  }, [blobUrl, contentId]);
+
+  const applyInitialSeekIfReady = useCallback(
+    (audioEl: HTMLAudioElement) => {
+      if (
+        typeof initialSeekSeconds !== 'number' ||
+        !Number.isFinite(initialSeekSeconds) ||
+        initialSeekSeconds <= 0
+      ) {
+        return;
+      }
+      if (audioEl.readyState < 1) {
+        return;
+      }
+      const seekKey = `${contentId ?? ''}:${initialSeekSeconds}:${blobUrl ?? ''}`;
+      if (initialSeekAppliedKeyRef.current === seekKey) {
+        return;
+      }
+      initialSeekAppliedKeyRef.current = seekKey;
+      const clamped = clampSeekTargetSeconds(initialSeekSeconds, audioEl.duration);
+      if (clamped > 0) {
+        try {
+          audioEl.currentTime = clamped;
+          setCurrentTime(clamped);
+          onTimeChange?.(Math.floor(clamped));
+        } catch {
+          // Ignore seek errors
+        }
+      }
+    },
+    [initialSeekSeconds, contentId, blobUrl, onTimeChange],
+  );
+
+  useEffect(() => {
+    const audioEl = audioRef.current;
+    if (audioEl && audioEl.readyState >= 1) {
+      applyInitialSeekIfReady(audioEl);
+    }
+  }, [applyInitialSeekIfReady]);
+
+  useEffect(() => {
+    const flushNow = () => {
+      const cb = latestProgressCallbackRef.current;
+      if (!cb) return;
+      const el = audioRef.current;
+      const pos = el ? el.currentTime || 0 : latestPlaybackSnapshotRef.current.pos;
+      const dur = el && Number.isFinite(el.duration) ? el.duration : latestPlaybackSnapshotRef.current.dur;
+      if (pos > 0 && dur > 0) {
+        cb(pos, dur, { forceFlush: true });
+      }
+    };
+
+    const handleVisibility = () => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        flushNow();
+      }
+    };
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibility);
+    }
+    return () => {
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibility);
+      }
+      flushNow();
+    };
+  }, [contentId]);
+
+  const handleCopyTimestampLink = useCallback(async () => {
+    if (!shareRouteHash) return;
+    const sec = Math.floor(audioRef.current?.currentTime ?? currentTime);
+    const fullUrl = buildTimestampedContentUrl(shareRouteHash, sec);
+    const copied = await copyTextToClipboardSafe(fullUrl);
+    if (copied) {
+      setCopiedTimestampFeedback(true);
+      window.setTimeout(() => setCopiedTimestampFeedback(false), 2400);
+    }
+  }, [shareRouteHash, currentTime]);
+
+  const handleResumeFromSaved = useCallback(() => {
+    const audioEl = audioRef.current;
+    if (!audioEl || !resumePositionSeconds || resumePositionSeconds <= 0) return;
+    const target = clampSeekTargetSeconds(resumePositionSeconds, audioEl.duration);
+    try {
+      audioEl.currentTime = target;
+      setCurrentTime(target);
+      void audioEl.play().then(() => setIsPlaying(true)).catch(() => {});
+    } catch {
+      // Ignore seek errors
+    }
+    setDismissedResumeBanner(true);
+  }, [resumePositionSeconds]);
+
+  const handleRestartAudio = useCallback(() => {
+    const audioEl = audioRef.current;
+    if (audioEl) {
+      try {
+        audioEl.currentTime = 0;
+        setCurrentTime(0);
+        void audioEl.play().then(() => setIsPlaying(true)).catch(() => {});
+      } catch {
+        // Ignore seek errors
+      }
+    }
+    setDismissedResumeBanner(true);
+    onRestartFromBeginning?.();
+  }, [onRestartFromBeginning]);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -163,20 +306,87 @@ export function AudioPlayerBox({
           src={blobUrl}
           preload="metadata"
           onLoadedMetadata={() => {
-            if (audioRef.current && Number.isFinite(audioRef.current.duration)) {
-              setDuration(audioRef.current.duration);
+            if (audioRef.current) {
+              if (Number.isFinite(audioRef.current.duration)) {
+                setDuration(audioRef.current.duration);
+              }
+              applyInitialSeekIfReady(audioRef.current);
             }
           }}
           onTimeUpdate={() => {
             if (audioRef.current) {
-              setCurrentTime(audioRef.current.currentTime);
-              onTimeChange?.(Math.floor(audioRef.current.currentTime || 0));
+              const exact = audioRef.current.currentTime || 0;
+              const dur = Number.isFinite(audioRef.current.duration) ? audioRef.current.duration : 0;
+              setCurrentTime(exact);
+              latestPlaybackSnapshotRef.current = { pos: exact, dur };
+              onTimeChange?.(Math.floor(exact));
+              if (onPlaybackProgress && dur > 0) {
+                onPlaybackProgress(exact, dur, { forceFlush: false });
+              }
             }
           }}
-          onEnded={() => setIsPlaying(false)}
-          onPause={() => setIsPlaying(false)}
+          onEnded={() => {
+            setIsPlaying(false);
+            if (audioRef.current && onPlaybackProgress) {
+              const dur = Number.isFinite(audioRef.current.duration)
+                ? audioRef.current.duration
+                : audioRef.current.currentTime || 0;
+              if (dur > 0) {
+                onPlaybackProgress(dur, dur, { forceFlush: true, ended: true });
+              }
+            }
+          }}
+          onPause={() => {
+            setIsPlaying(false);
+            if (audioRef.current && onPlaybackProgress) {
+              const exact = audioRef.current.currentTime || 0;
+              const dur = Number.isFinite(audioRef.current.duration) ? audioRef.current.duration : 0;
+              if (dur > 0) {
+                onPlaybackProgress(exact, dur, { forceFlush: true });
+              }
+            }
+          }}
           onPlay={() => setIsPlaying(true)}
         />
+
+        {!dismissedResumeBanner &&
+          typeof resumePositionSeconds === 'number' &&
+          resumePositionSeconds >= 5 &&
+          initialSeekSource !== 'url' && (
+            <div
+              role="region"
+              aria-label={t('educator47.resume.bannerAria')}
+              className="px-3.5 py-2.5 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] flex flex-wrap items-center justify-between gap-2 text-xs"
+            >
+              <span className="font-medium text-[var(--color-text)] tabular-nums-strict">
+                {t('educator47.resume.availableLabel', {
+                  time: toPersianDigits(formatTimestampClock(resumePositionSeconds)),
+                })}
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleResumeFromSaved}
+                  className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 font-semibold rounded-[var(--radius-control)] bg-[var(--color-primary-button)] text-[var(--color-on-primary)] whitespace-nowrap"
+                >
+                  <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span className="tabular-nums-strict">
+                    {t('educator47.resume.continueFrom', {
+                      time: toPersianDigits(formatTimestampClock(resumePositionSeconds)),
+                    })}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRestartAudio}
+                  className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 font-medium rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] border border-[var(--color-border)] hover:border-[var(--color-border-strong)] whitespace-nowrap"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{t('educator47.resume.playFromStart')}</span>
+                </button>
+              </div>
+            </div>
+          )}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -280,6 +490,32 @@ export function AudioPlayerBox({
             <RotateCcw className="w-4 h-4" aria-hidden="true" />
             <span>{t('contentDetail.player.forward15')}</span>
           </button>
+
+          {shareRouteHash && (
+            <button
+              type="button"
+              onClick={() => void handleCopyTimestampLink()}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] text-[var(--color-text)] border border-[var(--color-border)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] transition-colors whitespace-nowrap shrink-0 tabular-nums-strict"
+            >
+              {copiedTimestampFeedback ? (
+                <>
+                  <Check className="w-4 h-4 text-[var(--color-success-text)]" aria-hidden="true" />
+                  <span className="text-[var(--color-success-text)]">
+                    {t('educator47.timestamp.copied')}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Link2 className="w-4 h-4" aria-hidden="true" />
+                  <span>
+                    {t('educator47.timestamp.copyAtMoment', {
+                      time: toPersianDigits(formatTimestampClock(currentTime)),
+                    })}
+                  </span>
+                </>
+              )}
+            </button>
+          )}
 
           {onAddTimestampBookmark && (
             <button

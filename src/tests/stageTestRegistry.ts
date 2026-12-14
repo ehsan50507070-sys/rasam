@@ -61,6 +61,26 @@ export const STAGE_TEST_LOADERS: readonly StageTestLoaderEntry[] = [
     labelKey: 'health.card.tests.stage44Option',
     load: () => import('./stage44.tests').then((m) => m.stage44Tests),
   },
+  {
+    stage: 46,
+    labelKey: 'health.card.tests.stage45Option',
+    load: () => import('./stage45.tests').then((m) => m.stage45Tests),
+  },
+  {
+    stage: 47,
+    labelKey: 'health.card.tests.stage46Option',
+    load: () => import('./stages/stage46.test').then((m) => m.stage46Tests),
+  },
+  {
+    stage: 48,
+    labelKey: 'health.card.tests.stage47Option',
+    load: () => import('./stages/stage47.test').then((m) => m.stage47Tests),
+  },
+  {
+    stage: 49,
+    labelKey: 'health.card.tests.stage48Option',
+    load: () => import('./stages/stage48.test').then((m) => m.stage48Tests),
+  },
 ];
 
 async function ensureAllTestI18nNamespacesAsync(): Promise<void> {

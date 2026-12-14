@@ -1,0 +1,1055 @@
+import type { ReactNode } from 'react';
+import type { BackupSnapshotFile } from '../../core/domain/backup';
+import { ContentStatus } from '../../core/domain/content';
+import { ALL_PERMISSION_KEYS } from '../../core/domain/permissions';
+import { FEATURE_FLAG_KEYS } from '../../core/domain/settings';
+import {
+  CANONICAL_AGE_GROUP_KEYS,
+  normalizeToCanonicalAgeKey,
+} from '../../core/domain/taxonomy';
+import {
+  ALL_VISUAL_PLACEMENT_SLOTS,
+  VISUAL_ELEMENT_LIMITS,
+  type VisualElementRecord,
+} from '../../core/domain/visualElements';
+import {
+  AGE_THEME_TOKENS,
+  AGE_VISUAL_THEMES,
+  AUTO_AGE_THEME_STORAGE_KEY,
+  REQUIRED_AGE_THEME_TOKEN_KEYS,
+  calculateContrastRatio,
+  normalizeAgeFilterKeys,
+  resolveAgeThemeRouteScope,
+  resolveAgeVisualTheme,
+  type AgeVisualTheme,
+} from '../../core/services/ageThemeService';
+import {
+  COLOR_THEME_IDS,
+  COLOR_THEME_PALETTES,
+  DEFAULT_DISPLAY_PREFERENCES,
+  DISPLAY_PREFERENCES_STORAGE_KEY,
+  FONT_FAMILY_IDS,
+  FONT_SCALE_FACTORS,
+  FONT_SCALE_IDS,
+  normalizeColorThemeId,
+  readDisplayPreferences,
+  resetDisplayPreferences,
+  stepFontScale,
+  writeDisplayPreferences,
+  type ColorThemeId,
+  type FontFamilyId,
+  type FontScaleId,
+} from '../../core/services/displayPreferencesService';
+import { validateCspPolicy } from '../../core/services/securityAuditService';
+import {
+  buildDefaultVisualElementForm,
+  detectImageMimeFromMagicBytes,
+  getMatchingVisualElements,
+  resolvePublicPageFilterKey,
+  validateUploadedVisualBytesAsync,
+  validateVisualElementGeometry,
+  VisualElementsService,
+} from '../../core/services/visualElementsService';
+import { envConfig } from '../../infrastructure/config/envConfig';
+import {
+  EXCLUDED_SNAPSHOT_STORES,
+  IndexedDbBackupSnapshotProvider,
+} from '../../infrastructure/data/IndexedDbBackupSnapshotProvider';
+import type { IndexedDbDataStore } from '../../infrastructure/data/IndexedDbDataStore';
+import { DATABASE_MIGRATIONS, STORE_NAMES } from '../../infrastructure/data/migrations';
+import { syncDisplayAndAgeDom } from '../../web/components/themes/ThemeSyncController';
+import { enResources } from '../../web/resources/en';
+import { faAdminResources } from '../../web/resources/fa/admin';
+import { faHealthTestsResources } from '../../web/resources/fa/healthTests';
+import { faPublicResources } from '../../web/resources/fa/public';
+import { STAGE_TEST_LOADERS } from '../stageTestRegistry';
+import type { UnitTestCase } from '../testRunner';
+
+function assert(condition: unknown, message: string): void {
+  if (!condition) {
+    throw new Error(message);
+  }
+}
+
+interface ReactElementLike {
+  type?: unknown;
+  props?: Record<string, unknown>;
+}
+
+function isReactElementLike(node: unknown): node is ReactElementLike {
+  return (
+    typeof node === 'object' &&
+    node !== null &&
+    'type' in node &&
+    'props' in node
+  );
+}
+
+interface InspectedSvgTree {
+  rootTag: string | null;
+  rootProps: Record<string, unknown>;
+  tags: string[];
+  rawAttributeValues: string[];
+  textNodes: string[];
+}
+
+function inspectReactTree(root: ReactNode): InspectedSvgTree {
+  const result: InspectedSvgTree = {
+    rootTag: null,
+    rootProps: {},
+    tags: [],
+    rawAttributeValues: [],
+    textNodes: [],
+  };
+
+  function walk(node: unknown, isRoot: boolean): void {
+    if (node === null || node === undefined || typeof node === 'boolean') {
+      return;
+    }
+    if (typeof node === 'string' || typeof node === 'number') {
+      result.textNodes.push(String(node));
+      return;
+    }
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        walk(item, false);
+      }
+      return;
+    }
+    if (!isReactElementLike(node)) {
+      return;
+    }
+    if (typeof node.type === 'function') {
+      const fn = node.type as (props: Record<string, unknown>) => ReactNode;
+      walk(fn(node.props ?? {}), isRoot);
+      return;
+    }
+    const tag = typeof node.type === 'string' ? node.type : String(node.type);
+    const props = node.props ?? {};
+    if (isRoot && result.rootTag === null) {
+      result.rootTag = tag;
+      result.rootProps = props;
+    }
+    result.tags.push(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === 'children') {
+        continue;
+      }
+      if (typeof v === 'string' || typeof v === 'number') {
+        result.rawAttributeValues.push(`${k}=${String(v)}`);
+      } else if (v && typeof v === 'object') {
+        result.rawAttributeValues.push(`${k}=${JSON.stringify(v)}`);
+      }
+    }
+    walk(props.children, false);
+  }
+
+  walk(root, true);
+  return result;
+}
+
+function createMockRootElement(): HTMLElement {
+  const attrs = new Map<string, string>();
+  return {
+    getAttribute: (name: string) => attrs.get(name) ?? null,
+    setAttribute: (name: string, value: string) => {
+      attrs.set(name, String(value));
+    },
+    hasAttribute: (name: string) => attrs.has(name),
+    removeAttribute: (name: string) => {
+      attrs.delete(name);
+    },
+  } as unknown as HTMLElement;
+}
+
+function createMemoryStorage(): Storage {
+  const map = new Map<string, string>();
+  return {
+    get length() {
+      return map.size;
+    },
+    clear: () => map.clear(),
+    getItem: (key: string) => (map.has(key) ? map.get(key)! : null),
+    key: (index: number) => Array.from(map.keys())[index] ?? null,
+    removeItem: (key: string) => {
+      map.delete(key);
+    },
+    setItem: (key: string, value: string) => {
+      map.set(key, String(value));
+    },
+  };
+}
+
+function parsePx(value: string): number {
+  const parsed = Number.parseFloat(value.replace(/px$/i, '').trim());
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+// Valid minimal Magic-Byte binary headers for PNG, WebP, and JPEG
+const VALID_PNG_BYTES = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+]);
+const VALID_WEBP_BYTES = new Uint8Array([
+  0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x20,
+]);
+const VALID_JPEG_BYTES = new Uint8Array([
+  0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01,
+]);
+
+function makeTestVisualRecord(overrides: Partial<VisualElementRecord>): VisualElementRecord {
+  return {
+    id: 've_test_1',
+    title: 'تست المان بصری',
+    altText: '',
+    mimeType: 'image/png',
+    blob: new Blob([VALID_PNG_BYTES], { type: 'image/png' }),
+    width: 128,
+    height: 128,
+    sizeBytes: VALID_PNG_BYTES.byteLength,
+    displayMode: 'sticker',
+    slot: 'mobile_drawer_bottom',
+    anchor: 'end',
+    sizePx: 120,
+    maxHeightPx: 180,
+    objectFit: 'contain',
+    offsetX: 12,
+    offsetY: 8,
+    rotationDeg: 0,
+    opacity: 1,
+    animation: 'none',
+    replaceDefaultIllustration: false,
+    deviceScope: 'all',
+    pageFilter: 'all_public',
+    ageScope: 'all',
+    colorThemeScope: 'all',
+    isActive: true,
+    sortOrder: 1,
+    createdAt: '2026-08-15T10:00:00.000Z',
+    updatedAt: '2026-08-15T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+export const stage48Tests: readonly UnitTestCase[] = [
+  {
+    id: 'stage48.displayPreferencesLifecycle',
+    nameKey: 'tests.stage48.displayPreferencesLifecycle.name',
+    descriptionKey: 'tests.stage48.displayPreferencesLifecycle.desc',
+    run: async () => {
+      const storage = createMemoryStorage();
+
+      // 1. Fresh default must be light_warm / vazirmatn / md / autoAgeThemeEnabled: true
+      const fresh = readDisplayPreferences(storage);
+      assert(
+        fresh.colorTheme === 'light_warm' &&
+          fresh.fontFamily === 'vazirmatn' &&
+          fresh.fontScale === 'md' &&
+          fresh.autoAgeThemeEnabled === true,
+        'Fresh display preferences must default to light_warm, vazirmatn, md, autoAgeThemeEnabled=true',
+      );
+      assert(COLOR_THEME_IDS.length === 3, 'Must expose strictly 3 color themes');
+      assert(FONT_FAMILY_IDS.length === 3, 'Must expose strictly 3 font families');
+      assert(FONT_SCALE_IDS.length === 4, 'Must expose strictly 4 font scales');
+      assert(
+        FONT_SCALE_FACTORS.sm === 0.92 &&
+          FONT_SCALE_FACTORS.md === 1.0 &&
+          FONT_SCALE_FACTORS.lg === 1.1 &&
+          FONT_SCALE_FACTORS.xl === 1.2,
+        'Font scale factors must match 0.92 / 1.00 / 1.10 / 1.20',
+      );
+
+      // 2. Write & read back all 3 themes, 3 fonts, 4 scales
+      for (const colorTheme of COLOR_THEME_IDS) {
+        for (const fontFamily of FONT_FAMILY_IDS) {
+          for (const fontScale of FONT_SCALE_IDS) {
+            writeDisplayPreferences(
+              { colorTheme, fontFamily, fontScale, autoAgeThemeEnabled: false },
+              storage,
+            );
+            const loaded = readDisplayPreferences(storage);
+            assert(
+              loaded.colorTheme === colorTheme &&
+                loaded.fontFamily === fontFamily &&
+                loaded.fontScale === fontScale &&
+                loaded.autoAgeThemeEnabled === false,
+              `Preferences round-trip failed for ${colorTheme}/${fontFamily}/${fontScale}`,
+            );
+          }
+        }
+      }
+
+      // 3. Step font scale clamping
+      assert(stepFontScale('sm', -1) === 'sm', 'stepFontScale must clamp at sm');
+      assert(stepFontScale('sm', 1) === 'md', 'stepFontScale sm + 1 -> md');
+      assert(stepFontScale('md', 1) === 'lg', 'stepFontScale md + 1 -> lg');
+      assert(stepFontScale('lg', 1) === 'xl', 'stepFontScale lg + 1 -> xl');
+      assert(stepFontScale('xl', 1) === 'xl', 'stepFontScale must clamp at xl');
+
+      // 4. Legacy 'light' -> 'light_warm', 'dark' -> 'dark_navy' mapping
+      assert(
+        normalizeColorThemeId('light') === 'light_warm',
+        'Legacy light must map to light_warm',
+      );
+      assert(normalizeColorThemeId('dark') === 'dark_navy', 'Legacy dark must map to dark_navy');
+      assert(
+        normalizeColorThemeId('dark_emerald') === 'dark_emerald',
+        'dark_emerald must normalize to dark_emerald',
+      );
+      const legacyStorage = createMemoryStorage();
+      legacyStorage.setItem('theme', 'dark');
+      assert(
+        readDisplayPreferences(legacyStorage).colorTheme === 'dark_navy',
+        'Legacy localStorage "theme=dark" must migrate transparently to dark_navy',
+      );
+
+      // 5. Corrupted JSON tolerance (never throws)
+      storage.setItem(DISPLAY_PREFERENCES_STORAGE_KEY, '{not-valid-json');
+      const recovered = readDisplayPreferences(storage);
+      assert(
+        recovered.colorTheme === DEFAULT_DISPLAY_PREFERENCES.colorTheme &&
+          recovered.fontFamily === DEFAULT_DISPLAY_PREFERENCES.fontFamily &&
+          recovered.fontScale === DEFAULT_DISPLAY_PREFERENCES.fontScale,
+        'Corrupted JSON in localStorage must recover safely to defaults',
+      );
+
+      // 6. Reset restores exact defaults
+      writeDisplayPreferences(
+        {
+          colorTheme: 'dark_emerald',
+          fontFamily: 'editorial',
+          fontScale: 'xl',
+          autoAgeThemeEnabled: false,
+        },
+        storage,
+      );
+      const reset = resetDisplayPreferences(storage);
+      const afterReset = readDisplayPreferences(storage);
+      assert(
+        reset.colorTheme === 'light_warm' &&
+          afterReset.colorTheme === 'light_warm' &&
+          afterReset.fontFamily === 'vazirmatn' &&
+          afterReset.fontScale === 'md' &&
+          afterReset.autoAgeThemeEnabled === true,
+        'resetDisplayPreferences must cleanly restore all defaults',
+      );
+    },
+  },
+  {
+    id: 'stage48.wcagContrastAllThemesAndAges',
+    nameKey: 'tests.stage48.wcagContrastAllThemesAndAges.name',
+    descriptionKey: 'tests.stage48.wcagContrastAllThemesAndAges.desc',
+    run: async () => {
+      // 1. Exact preservation of legacy dark_navy tokens + required light_warm & dark_emerald hexes
+      const navy = COLOR_THEME_PALETTES.dark_navy;
+      assert(
+        navy.bgPage === '#0F1226' &&
+          navy.bgSurface === '#1A1F3D' &&
+          navy.textPrimary === '#F2F4FF' &&
+          navy.accent === '#6640F2',
+        'dark_navy must preserve exact legacy dark navy-black palette values',
+      );
+      const warm = COLOR_THEME_PALETTES.light_warm;
+      assert(
+        warm.bgPage === '#ECECE6' &&
+          warm.bgSurface === '#F7F7F3' &&
+          warm.textPrimary === '#21251F' &&
+          warm.accent === '#947438',
+        'light_warm must match the exact Warm Bone-Sage & Bronze-Gold palette',
+      );
+      const emerald = COLOR_THEME_PALETTES.dark_emerald;
+      assert(
+        emerald.bgPage === '#09120E' &&
+          emerald.bgSurface === '#13241D' &&
+          emerald.textPrimary === '#EFF3EE' &&
+          emerald.accent === '#E2C07D',
+        'dark_emerald must match the exact Deep Emerald-Pine & Champagne-Gold palette',
+      );
+
+      // 2. WCAG 2.1 AA >= 4.5:1 for primary & secondary text across ALL 3 color themes
+      for (const themeId of COLOR_THEME_IDS) {
+        const p = COLOR_THEME_PALETTES[themeId];
+        const onPage = calculateContrastRatio(p.textPrimary, p.bgPage);
+        const onCard = calculateContrastRatio(p.textPrimary, p.bgSurface);
+        const mutedOnCard = calculateContrastRatio(p.textSecondary, p.bgSurface);
+        const hoverBtn = calculateContrastRatio(p.accentContrast, p.accentHover);
+        assert(
+          onPage >= 4.5,
+          `WCAG AA failed for color theme ${themeId} textPrimary/bgPage (${onPage}:1)`,
+        );
+        assert(
+          onCard >= 4.5,
+          `WCAG AA failed for color theme ${themeId} textPrimary/bgSurface (${onCard}:1)`,
+        );
+        assert(
+          mutedOnCard >= 4.5,
+          `WCAG AA failed for color theme ${themeId} textSecondary/bgSurface (${mutedOnCard}:1)`,
+        );
+        assert(
+          hoverBtn >= 4.5,
+          `WCAG AA failed for color theme ${themeId} accentContrast/accentHover (${hoverBtn}:1)`,
+        );
+      }
+
+      // 3. WCAG 2.1 AA >= 4.5:1 & token completeness across ALL 4 age visual environments
+      assert(
+        AGE_VISUAL_THEMES.length === 4,
+        'AGE_VISUAL_THEMES must have strictly 4 states (default, child, teen, youth)',
+      );
+      for (const theme of AGE_VISUAL_THEMES) {
+        const tokens = AGE_THEME_TOKENS[theme];
+        for (const key of REQUIRED_AGE_THEME_TOKEN_KEYS) {
+          assert(
+            typeof tokens[key] === 'string' && tokens[key].trim().length > 0,
+            `Required token "${key}" missing in age theme "${theme}"`,
+          );
+        }
+        const primaryOnPage = calculateContrastRatio(tokens.textPrimary, tokens.bgPage);
+        const primaryOnSurface = calculateContrastRatio(tokens.textPrimary, tokens.bgSurface);
+        const secondaryOnSurface = calculateContrastRatio(tokens.textSecondary, tokens.bgSurface);
+        assert(
+          primaryOnPage >= 4.5 && primaryOnSurface >= 4.5 && secondaryOnSurface >= 4.5,
+          `WCAG AA failed for age theme "${theme}" (page=${primaryOnPage}, card=${primaryOnSurface}, muted=${secondaryOnSurface})`,
+        );
+      }
+      assert(
+        parsePx(AGE_THEME_TOKENS.child.touchMin) >= 48 &&
+          parsePx(AGE_THEME_TOKENS.teen.touchMin) >= 44 &&
+          parsePx(AGE_THEME_TOKENS.child.radiusCard) > parsePx(AGE_THEME_TOKENS.youth.radiusCard),
+        'Age theme ergonomic hierarchy (child touch >=48px, softer radius than youth) must hold',
+      );
+    },
+  },
+  {
+    id: 'stage48.ageThemeResolverAndDomSync',
+    nameKey: 'tests.stage48.ageThemeResolverAndDomSync.name',
+    descriptionKey: 'tests.stage48.ageThemeResolverAndDomSync.desc',
+    run: async () => {
+      // 1. Resolver matrix (single, multi, adult->youth, detail fallback, non-public isolation, opt-out)
+      assert(
+        resolveAgeVisualTheme({
+          routeScope: 'public',
+          autoAgeThemeEnabled: true,
+          selectedFilterAgeKeys: ['child'],
+        }) === 'child',
+        'Single child filter must resolve to child',
+      );
+      assert(
+        resolveAgeVisualTheme({
+          routeScope: 'public',
+          autoAgeThemeEnabled: true,
+          selectedFilterAgeKeys: ['adult'],
+        }) === 'youth',
+        'Legacy adult filter must normalize to youth',
+      );
+      assert(
+        resolveAgeVisualTheme({
+          routeScope: 'public',
+          autoAgeThemeEnabled: true,
+          selectedFilterAgeKeys: ['child', 'teen'],
+        }) === 'default',
+        'Multi-age selection must resolve to default',
+      );
+      assert(
+        resolveAgeVisualTheme({
+          routeScope: 'public',
+          autoAgeThemeEnabled: true,
+          selectedFilterAgeKeys: [],
+          detailContentAgeKeys: ['teen'],
+        }) === 'teen',
+        'Single-age detail fallback must resolve to teen',
+      );
+      for (const nonPublic of ['admin', 'health', 'setup', 'auth'] as const) {
+        assert(
+          resolveAgeVisualTheme({
+            routeScope: nonPublic,
+            autoAgeThemeEnabled: true,
+            selectedFilterAgeKeys: ['child'],
+            detailContentAgeKeys: ['child'],
+          }) === 'default',
+          `Non-public scope "${nonPublic}" must ALWAYS resolve to default`,
+        );
+      }
+      assert(
+        resolveAgeVisualTheme({
+          routeScope: 'public',
+          autoAgeThemeEnabled: false,
+          selectedFilterAgeKeys: ['child'],
+        }) === 'default',
+        'User opt-out must ALWAYS resolve to default',
+      );
+      assert(
+        resolveAgeThemeRouteScope('#/admin/settings') === 'admin' &&
+          resolveAgeThemeRouteScope('#/health') === 'health' &&
+          resolveAgeThemeRouteScope('#/content') === 'public',
+        'Route scope classifier must distinguish admin/health/public accurately',
+      );
+
+      // 2. Synchronous 4-attribute DOM sync on isolated mock root (Node & Browser safe)
+      const mockRoot = createMockRootElement();
+      const combos: Array<{
+        colorTheme: ColorThemeId;
+        fontFamily: FontFamilyId;
+        fontScale: FontScaleId;
+        ageTheme: AgeVisualTheme;
+      }> = [
+        { colorTheme: 'light_warm', fontFamily: 'vazirmatn', fontScale: 'md', ageTheme: 'child' },
+        { colorTheme: 'dark_navy', fontFamily: 'editorial', fontScale: 'lg', ageTheme: 'teen' },
+        { colorTheme: 'dark_emerald', fontFamily: 'system', fontScale: 'xl', ageTheme: 'youth' },
+        { colorTheme: 'light_warm', fontFamily: 'vazirmatn', fontScale: 'sm', ageTheme: 'default' },
+      ];
+      for (const combo of combos) {
+        syncDisplayAndAgeDom(combo, mockRoot);
+        assert(
+          mockRoot.getAttribute('data-color-theme') === combo.colorTheme &&
+            mockRoot.getAttribute('data-font-family') === combo.fontFamily &&
+            mockRoot.getAttribute('data-font-scale') === combo.fontScale &&
+            mockRoot.getAttribute('data-age-theme') === combo.ageTheme,
+          `syncDisplayAndAgeDom failed for ${JSON.stringify(combo)}`,
+        );
+      }
+    },
+  },
+  {
+    id: 'stage48.lazySvgModulesAndStorybookSafety',
+    nameKey: 'tests.stage48.lazySvgModulesAndStorybookSafety.name',
+    descriptionKey: 'tests.stage48.lazySvgModulesAndStorybookSafety.desc',
+    run: async () => {
+      const [childMod, teenMod, youthMod] = await Promise.all([
+        import('../../web/components/themes/illustrations/ChildThemeVisuals'),
+        import('../../web/components/themes/illustrations/TeenThemeVisuals'),
+        import('../../web/components/themes/illustrations/YouthThemeVisuals'),
+      ]);
+
+      const components = [
+        { name: 'ChildThemeVisuals', Component: childMod.default },
+        { name: 'ChildCardCornerBadge', Component: childMod.ChildCardCornerBadge },
+        { name: 'TeenThemeVisuals', Component: teenMod.default },
+        { name: 'YouthThemeVisuals', Component: youthMod.default },
+      ] as const;
+
+      for (const { name, Component } of components) {
+        assert(typeof Component === 'function', `${name} must export a React component`);
+        const tree = inspectReactTree(Component({ className: 'stage48-svg-test' }));
+        assert(tree.rootTag === 'svg', `${name} root must be <svg>`);
+        assert(
+          tree.rootProps['aria-hidden'] === true || tree.rootProps['aria-hidden'] === 'true',
+          `${name} must set aria-hidden="true"`,
+        );
+        assert(
+          tree.rootProps.focusable === 'false' || tree.rootProps.focusable === false,
+          `${name} must set focusable="false"`,
+        );
+        const lowerTags = tree.tags.map((tag) => tag.toLowerCase());
+        assert(!lowerTags.includes('script'), `${name} must NEVER contain <script>`);
+        assert(!lowerTags.includes('foreignobject'), `${name} must NEVER contain <foreignObject>`);
+        const allText = [...tree.rawAttributeValues, ...tree.textNodes].join(' ');
+        assert(!/https?:\/\//i.test(allText), `${name} must contain ZERO external http/https URLs`);
+        assert(!/javascript:/i.test(allText), `${name} must contain ZERO javascript: URLs`);
+      }
+
+      // Confirm upgraded Paper-cut Storybook ChildThemeVisuals has rich multi-layered vector artwork
+      const childTree = inspectReactTree(childMod.default({}));
+      assert(
+        childTree.tags.includes('defs') && childTree.tags.length >= 25,
+        'Upgraded ChildThemeVisuals must contain rich multi-layered Paper-cut Storybook SVG shapes',
+      );
+    },
+  },
+  {
+    id: 'stage48.magicBytesAndQuotaSecurity',
+    nameKey: 'tests.stage48.magicBytesAndQuotaSecurity.name',
+    descriptionKey: 'tests.stage48.magicBytesAndQuotaSecurity.desc',
+    run: async () => {
+      // 1. Valid Magic Bytes accepted
+      assert(detectImageMimeFromMagicBytes(VALID_PNG_BYTES) === 'image/png', 'Valid PNG accepted');
+      assert(detectImageMimeFromMagicBytes(VALID_WEBP_BYTES) === 'image/webp', 'Valid WebP accepted');
+      assert(detectImageMimeFromMagicBytes(VALID_JPEG_BYTES) === 'image/jpeg', 'Valid JPEG accepted');
+
+      const pngOk = await validateUploadedVisualBytesAsync({
+        bytes: VALID_PNG_BYTES,
+        fileName: 'mascot.png',
+        claimedMimeType: 'image/png',
+      });
+      assert(pngOk.ok && pngOk.detectedMimeType === 'image/png', 'Valid PNG validation must pass');
+
+      // 2. Spoofed SVG (named .png and claimed image/png!) MUST be rejected
+      const svgPayload = new TextEncoder().encode(
+        '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+      );
+      const spoofedSvg = await validateUploadedVisualBytesAsync({
+        bytes: svgPayload,
+        fileName: 'innocent.png',
+        claimedMimeType: 'image/png',
+      });
+      assert(
+        !spoofedSvg.ok && spoofedSvg.errorCode === 'SVG_FORBIDDEN',
+        `Spoofed SVG must be strictly rejected with SVG_FORBIDDEN, got ${JSON.stringify(spoofedSvg)}`,
+      );
+
+      // 3. Random/non-image bytes rejected with INVALID_MAGIC_BYTES
+      const randomBytes = new Uint8Array(64).fill(0x41);
+      const invalidMagic = await validateUploadedVisualBytesAsync({
+        bytes: randomBytes,
+        fileName: 'fake.png',
+        claimedMimeType: 'image/png',
+      });
+      assert(
+        !invalidMagic.ok && invalidMagic.errorCode === 'INVALID_MAGIC_BYTES',
+        'Non-image binary bytes must fail with INVALID_MAGIC_BYTES',
+      );
+
+      // 4. File > 3MB rejected with FILE_TOO_LARGE
+      const oversized = new Uint8Array(VISUAL_ELEMENT_LIMITS.MAX_RAW_FILE_BYTES + 16);
+      oversized.set(VALID_PNG_BYTES, 0);
+      const tooLarge = await validateUploadedVisualBytesAsync({
+        bytes: oversized,
+        fileName: 'huge.png',
+        claimedMimeType: 'image/png',
+      });
+      assert(
+        !tooLarge.ok && tooLarge.errorCode === 'FILE_TOO_LARGE',
+        'File exceeding 3MB must fail with FILE_TOO_LARGE',
+      );
+
+      // 5. Geometry bounds validation
+      const baseForm = buildDefaultVisualElementForm('mobile_drawer_bottom');
+      assert(validateVisualElementGeometry(baseForm).ok, 'Default form geometry must be valid');
+      assert(
+        validateVisualElementGeometry({ ...baseForm, sizePx: 10 }).errorCode === 'INVALID_SIZE_PX',
+        'sizePx < 32 must be rejected',
+      );
+      assert(
+        validateVisualElementGeometry({ ...baseForm, rotationDeg: 45 }).errorCode ===
+          'INVALID_ROTATION',
+        'rotationDeg outside -15..+15 must be rejected',
+      );
+      assert(
+        validateVisualElementGeometry({ ...baseForm, opacity: 0.05 }).errorCode ===
+          'INVALID_OPACITY',
+        'opacity < 0.2 must be rejected',
+      );
+
+      // 6. 40-item quota guard enforced by VisualElementsService
+      const seeded40 = Array.from({ length: VISUAL_ELEMENT_LIMITS.MAX_COUNT }, (_, idx) =>
+        makeTestVisualRecord({ id: `ve_quota_${idx}`, sortOrder: idx + 1 }),
+      );
+      const mockRepo = {
+        getAllAsync: async () => seeded40,
+        getByIdAsync: async () => null,
+        saveAsync: async (r: VisualElementRecord) => r,
+        deleteAsync: async () => undefined,
+        clearAsync: async () => undefined,
+      };
+      const mockPolicy = {
+        authorizeAnyPermission: async () => ({ allowed: true, statusCode: 200 }),
+      };
+      const service = new VisualElementsService({
+        repository: mockRepo,
+        policyService: mockPolicy as never,
+        clock: {
+          now: () => new Date('2026-08-15T10:00:00.000Z'),
+          nowUtcIso: () => '2026-08-15T10:00:00.000Z',
+          nowJalali: () => '1405/05/24 10:00',
+          toJalali: () => '1405/05/24 10:00',
+        },
+        logger: { info: () => undefined, warn: () => undefined, error: () => undefined } as never,
+      });
+      const quotaRes = await service.createElementAsync(
+        { id: 1, isActive: true } as never,
+        { ...baseForm, title: 'المان چهل و یکم' },
+        { bytes: VALID_PNG_BYTES, fileName: 'extra.png', claimedMimeType: 'image/png' },
+      );
+      assert(
+        !quotaRes.ok && quotaRes.errorCode === 'QUOTA_COUNT_EXCEEDED',
+        `41st element must fail with QUOTA_COUNT_EXCEEDED, got ${JSON.stringify(quotaRes)}`,
+      );
+    },
+  },
+  {
+    id: 'stage48.visualSlotsTargetingMatrix',
+    nameKey: 'tests.stage48.visualSlotsTargetingMatrix.name',
+    descriptionKey: 'tests.stage48.visualSlotsTargetingMatrix.desc',
+    run: async () => {
+      assert(
+        ALL_VISUAL_PLACEMENT_SLOTS.length === 11,
+        `Must define strictly 11 visual placement slots, got ${ALL_VISUAL_PLACEMENT_SLOTS.length}`,
+      );
+
+      const mobileChildDrawer = makeTestVisualRecord({
+        id: 've_drawer_child',
+        slot: 'mobile_drawer_bottom',
+        deviceScope: 'mobile_only',
+        ageScope: 'child',
+        colorThemeScope: 'all',
+      });
+      const bankFloatingDark = makeTestVisualRecord({
+        id: 've_float_bank_dark',
+        slot: 'viewport_floating_corner',
+        deviceScope: 'all',
+        pageFilter: 'content_bank',
+        ageScope: 'all',
+        colorThemeScope: 'dark_only',
+      });
+      const homeLightBanner = makeTestVisualRecord({
+        id: 've_home_light',
+        slot: 'home_hero',
+        displayMode: 'banner',
+        colorThemeScope: 'light_only',
+      });
+      const allElements = [mobileChildDrawer, bankFloatingDark, homeLightBanner];
+
+      // 1. Mobile child drawer matches ONLY on mobile + child + public
+      assert(
+        getMatchingVisualElements(allElements, {
+          routeScope: 'public',
+          slot: 'mobile_drawer_bottom',
+          pageFilter: 'home',
+          viewportWidth: 390,
+          activeAgeTheme: 'child',
+          isDarkTheme: false,
+        }).length === 1,
+        'mobile_drawer_bottom + mobile_only + child must match mobile child view',
+      );
+      assert(
+        getMatchingVisualElements(allElements, {
+          routeScope: 'public',
+          slot: 'mobile_drawer_bottom',
+          pageFilter: 'home',
+          viewportWidth: 1280,
+          activeAgeTheme: 'child',
+          isDarkTheme: false,
+        }).length === 0,
+        'mobile_only element must NOT render on desktop viewport',
+      );
+      assert(
+        getMatchingVisualElements(allElements, {
+          routeScope: 'public',
+          slot: 'mobile_drawer_bottom',
+          pageFilter: 'home',
+          viewportWidth: 390,
+          activeAgeTheme: 'youth',
+          isDarkTheme: false,
+        }).length === 0,
+        'child-scoped element must NOT render when youth age theme is active',
+      );
+
+      // 2. Floating corner scoped to content_bank + dark_only
+      assert(
+        resolvePublicPageFilterKey('#/content') === 'content_bank' &&
+          resolvePublicPageFilterKey('#/') === 'home' &&
+          resolvePublicPageFilterKey('#/books/sample') === 'content_detail' &&
+          resolvePublicPageFilterKey('#/films') === 'portals',
+        'resolvePublicPageFilterKey must accurately classify public routes',
+      );
+      assert(
+        getMatchingVisualElements(allElements, {
+          routeScope: 'public',
+          slot: 'viewport_floating_corner',
+          pageFilter: 'content_bank',
+          viewportWidth: 1280,
+          activeAgeTheme: 'default',
+          isDarkTheme: true,
+        }).length === 1,
+        'content_bank + dark_only floating corner must match dark Content Bank',
+      );
+      assert(
+        getMatchingVisualElements(allElements, {
+          routeScope: 'public',
+          slot: 'viewport_floating_corner',
+          pageFilter: 'home',
+          viewportWidth: 1280,
+          activeAgeTheme: 'default',
+          isDarkTheme: true,
+        }).length === 0,
+        'content_bank scoped floating corner must NOT render on Home page',
+      );
+      assert(
+        getMatchingVisualElements(allElements, {
+          routeScope: 'public',
+          slot: 'viewport_floating_corner',
+          pageFilter: 'content_bank',
+          viewportWidth: 1280,
+          activeAgeTheme: 'default',
+          isDarkTheme: false,
+        }).length === 0,
+        'dark_only element must NOT render on light_warm theme',
+      );
+
+      // 3. Strict non-public isolation (admin, health, setup, auth NEVER render public visuals)
+      for (const nonPublic of ['admin', 'health', 'setup', 'auth'] as const) {
+        assert(
+          getMatchingVisualElements(allElements, {
+            routeScope: nonPublic,
+            slot: 'home_hero',
+            pageFilter: 'home',
+            viewportWidth: 1280,
+            activeAgeTheme: 'default',
+            isDarkTheme: false,
+          }).length === 0,
+          `Public visual elements must NEVER render in non-public scope "${nonPublic}"`,
+        );
+      }
+
+      // 4. light_only vs dark_only check
+      assert(
+        getMatchingVisualElements(allElements, {
+          routeScope: 'public',
+          slot: 'home_hero',
+          pageFilter: 'home',
+          viewportWidth: 1280,
+          activeAgeTheme: 'default',
+          isDarkTheme: false,
+        }).length === 1 &&
+          getMatchingVisualElements(allElements, {
+            routeScope: 'public',
+            slot: 'home_hero',
+            pageFilter: 'home',
+            viewportWidth: 1280,
+            activeAgeTheme: 'default',
+            isDarkTheme: true,
+          }).length === 0,
+        'light_only element must render only in light theme and hide in dark themes',
+      );
+    },
+  },
+  {
+    id: 'stage48.backupBlobRoundTripAndBackwardRestore',
+    nameKey: 'tests.stage48.backupBlobRoundTripAndBackwardRestore.name',
+    descriptionKey: 'tests.stage48.backupBlobRoundTripAndBackwardRestore.desc',
+    run: async () => {
+      assert(
+        !EXCLUDED_SNAPSHOT_STORES.has(STORE_NAMES.VISUAL_ELEMENTS),
+        'visualElements MUST be included in .bak backups (not excluded)',
+      );
+      assert(
+        EXCLUDED_SNAPSHOT_STORES.has(STORE_NAMES.OTP_CHALLENGES),
+        'otpChallenges must remain excluded from .bak snapshots',
+      );
+
+      const originalRecord = makeTestVisualRecord({
+        id: 've_backup_roundtrip',
+        title: 'شخصیت تست بکاپ',
+        slot: 'mobile_drawer_bottom',
+        blob: new Blob([VALID_PNG_BYTES], { type: 'image/png' }),
+        mimeType: 'image/png',
+        sizeBytes: VALID_PNG_BYTES.byteLength,
+      });
+
+      const backingTables = new Map<string, unknown[]>([
+        [STORE_NAMES.USERS, [{ id: 1, role: 'SuperAdmin' }]],
+        [STORE_NAMES.VISUAL_ELEMENTS, [originalRecord]],
+      ]);
+
+      const mockStore = {
+        getMetadata: () => ({
+          databaseName: 'MerajAndisheh_RestoreTestDB',
+          databaseVersion: 35,
+          metaStoreName: 'meta',
+        }),
+        getObjectStoreNames: async () => ['meta', STORE_NAMES.USERS, STORE_NAMES.VISUAL_ELEMENTS],
+        getAll: async <T,>(storeName: string): Promise<T[]> =>
+          [...(backingTables.get(storeName) ?? [])] as T[],
+        clearStore: async (storeName: string): Promise<void> => {
+          backingTables.set(storeName, []);
+        },
+        putRecord: async (storeName: string, record: unknown): Promise<void> => {
+          const arr = backingTables.get(storeName) ?? [];
+          arr.push(record);
+          backingTables.set(storeName, arr);
+        },
+        count: async (storeName: string): Promise<number> =>
+          (backingTables.get(storeName) ?? []).length,
+      } as unknown as IndexedDbDataStore;
+
+      const provider = new IndexedDbBackupSnapshotProvider(mockStore);
+      const exported = await provider.exportFullSnapshotAsync();
+
+      const exportedRows = exported.tables[STORE_NAMES.VISUAL_ELEMENTS] as Array<
+        Record<string, unknown>
+      >;
+      assert(
+        Array.isArray(exportedRows) && exportedRows.length === 1,
+        'Exported .bak must contain visualElements array',
+      );
+      assert(
+        typeof exportedRows[0].blobBase64 === 'string' &&
+          (exportedRows[0].blobBase64 as string).length > 8 &&
+          !('blob' in exportedRows[0]),
+        'Exported visualElements row must serialize Blob to non-empty blobBase64 string for SHA-256 coverage',
+      );
+
+      // Clear and restore from serialized snapshot
+      backingTables.set(STORE_NAMES.USERS, []);
+      backingTables.set(STORE_NAMES.VISUAL_ELEMENTS, []);
+      const snapshot: BackupSnapshotFile = {
+        formatVersion: 1,
+        appName: 'MerajAndisheh',
+        databaseVersion: 35,
+        createdAt: '2026-08-15T10:00:00.000Z',
+        kind: 'Manual',
+        tables: exported.tables,
+        storedFiles: [],
+        counts: {
+          tablesCount: Object.keys(exported.tables).length,
+          totalRecords: Object.values(exported.tables).reduce((s, arr) => s + arr.length, 0),
+          storedFilesCount: 0,
+          byTable: {},
+        },
+        checksumSha256: 'stage48-blob-roundtrip-checksum',
+      };
+
+      const restored = await provider.restoreIntoPrimaryDatabaseAsync(snapshot);
+      assert(restored.ok && restored.errors.length === 0, 'Blob round-trip restore must succeed');
+      const restoredRows = (backingTables.get(STORE_NAMES.VISUAL_ELEMENTS) ??
+        []) as VisualElementRecord[];
+      assert(restoredRows.length === 1, 'Restored visualElements must contain 1 record');
+      assert(
+        restoredRows[0].blob instanceof Blob &&
+          restoredRows[0].blob.type === 'image/png' &&
+          restoredRows[0].blob.size === VALID_PNG_BYTES.byteLength,
+        'Restored visualElements record must reconstruct exact Blob type and byte size',
+      );
+      const restoredBytes = new Uint8Array(await restoredRows[0].blob.arrayBuffer());
+      for (let i = 0; i < VALID_PNG_BYTES.length; i += 1) {
+        assert(
+          restoredBytes[i] === VALID_PNG_BYTES[i],
+          `Restored Blob byte mismatch at offset ${i}`,
+        );
+      }
+
+      // Backward-compatible restore of pre-Stage-48 .bak lacking visualElements table
+      const legacySnapshot: BackupSnapshotFile = {
+        ...snapshot,
+        databaseVersion: 34,
+        tables: { [STORE_NAMES.USERS]: [{ id: 1, role: 'SuperAdmin' }] },
+      };
+      const legacyRestore = await provider.restoreIntoPrimaryDatabaseAsync(legacySnapshot);
+      assert(
+        legacyRestore.ok &&
+          legacyRestore.errors.length === 0 &&
+          (backingTables.get(STORE_NAMES.VISUAL_ELEMENTS)?.length ?? 0) === 0,
+        'Pre-Stage-48 .bak without visualElements must restore cleanly with empty visualElements store',
+      );
+    },
+  },
+  {
+    id: 'stage48.guardrailsCspDeepReadingAndRegistry',
+    nameKey: 'tests.stage48.guardrailsCspDeepReadingAndRegistry.name',
+    descriptionKey: 'tests.stage48.guardrailsCspDeepReadingAndRegistry.desc',
+    run: async () => {
+      // 1. DB_VERSION = 35 and Stage 48 migration verified
+      assert(envConfig.stageNumber === 48, `stageNumber must be 48, got ${envConfig.stageNumber}`);
+      assert(envConfig.totalStages === 48, `totalStages must be 48, got ${envConfig.totalStages}`);
+      assert(
+        envConfig.databaseVersion === 35,
+        `databaseVersion must be 35, got ${envConfig.databaseVersion}`,
+      );
+      const maxMigrationVersion = Math.max(...DATABASE_MIGRATIONS.map((m) => m.version));
+      assert(
+        maxMigrationVersion === 35 && STORE_NAMES.VISUAL_ELEMENTS === 'visualElements',
+        `DATABASE_MIGRATIONS max version must be 35 with visualElements store, got ${maxMigrationVersion}`,
+      );
+
+      // 2. CSP validation passes (with blob: img-src for Visual Elements ObjectURLs)
+      const cspCheck = validateCspPolicy(
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob: data: https:; font-src 'self' data:; connect-src 'self' blob: data: https:; frame-src 'self' blob: https://www.aparat.com https://aparat.com; object-src 'self' blob:; base-uri 'self'",
+      );
+      assert(cspCheck.isValid, 'CSP policy must pass validateCspPolicy');
+
+      // 3. Immutable Guardrails (Stage 6/9/30/38/43)
+      assert(FEATURE_FLAG_KEYS.length === 7, 'FEATURE_FLAG_KEYS must remain strictly length 7');
+      assert(ALL_PERMISSION_KEYS.length === 10, 'ALL_PERMISSION_KEYS must remain strictly length 10');
+      assert(
+        ContentStatus.Draft === 1 && ContentStatus.Published === 2 && ContentStatus.Archived === 3,
+        'ContentStatus must remain strictly 3-state',
+      );
+      assert(
+        CANONICAL_AGE_GROUP_KEYS.length === 3 &&
+          normalizeToCanonicalAgeKey('adult') === 'youth' &&
+          normalizeAgeFilterKeys(['adult', 'child']).join(',') === 'youth,child',
+        'Stage 43 3-canonical-age-group contract & adult->youth mapping must hold',
+      );
+      assert(AUTO_AGE_THEME_STORAGE_KEY.length > 0, 'Auto age theme storage key must exist');
+
+      // 4. Browser-only DOM/CSS checks (Stage 35 Deep Reading, Stage 43 zero header age switcher, zero data:image/svg+xml)
+      if (typeof document !== 'undefined' && document.styleSheets) {
+        const cssTexts: string[] = [];
+        for (let i = 0; i < document.styleSheets.length; i += 1) {
+          try {
+            const rules = document.styleSheets[i].cssRules;
+            for (let j = 0; j < rules.length; j += 1) {
+              cssTexts.push(rules[j].cssText);
+            }
+          } catch {
+            // Ignore cross-origin sheets
+          }
+        }
+        const combinedCss = cssTexts.join('\n');
+        if (combinedCss.length > 0) {
+          assert(
+            combinedCss.includes('data-color-theme') &&
+              combinedCss.includes('data-age-theme') &&
+              combinedCss.includes('data-deep-reading') &&
+              combinedCss.includes('prefers-reduced-motion') &&
+              combinedCss.includes('@media print'),
+            'Loaded CSS must enforce data-color-theme, data-age-theme, Stage 35 data-deep-reading, prefers-reduced-motion & @media print',
+          );
+          assert(
+            !/data:image\/svg\+xml/i.test(combinedCss),
+            'Loaded CSS must contain ZERO data:image/svg+xml URLs',
+          );
+        }
+        const header = document.querySelector('header');
+        if (header) {
+          assert(
+            !header.innerHTML.includes('data-age-switcher') &&
+              !header.innerHTML.includes('age-role-switcher'),
+            'Header must NEVER contain an age/role switcher (Stage 43 invariant)',
+          );
+        }
+      }
+
+      // 5. Stage 30 intentionally omitted key in en.ts + zero FA overlap + 1-to-1 Stage 48 EN parity
+      assert(
+        !Object.prototype.hasOwnProperty.call(enResources, 'health.card.logs.title'),
+        'health.card.logs.title must remain intentionally omitted in en.ts',
+      );
+      const publicKeys = new Set(Object.keys(faPublicResources));
+      const adminKeys = new Set(Object.keys(faAdminResources));
+      const healthKeys = new Set(Object.keys(faHealthTestsResources));
+      for (const k of adminKeys) {
+        assert(!publicKeys.has(k), `Duplicate key between fa/public and fa/admin: ${k}`);
+      }
+      for (const k of healthKeys) {
+        assert(!publicKeys.has(k), `Duplicate key between fa/public and fa/healthTests: ${k}`);
+        assert(!adminKeys.has(k), `Duplicate key between fa/admin and fa/healthTests: ${k}`);
+      }
+
+      const stage48Keys = [
+        ...Object.keys(faPublicResources).filter(
+          (k) => k.startsWith('theme48.') || k.startsWith('display48.'),
+        ),
+        ...Object.keys(faAdminResources).filter((k) => k.startsWith('admin.visualElements.')),
+        ...Object.keys(faHealthTestsResources).filter(
+          (k) => k === 'health.card.tests.stage48Option' || k.startsWith('tests.stage48.'),
+        ),
+      ];
+      assert(stage48Keys.length >= 110, `Expected >= 110 Stage 48 i18n keys, got ${stage48Keys.length}`);
+      for (const key of stage48Keys) {
+        assert(
+          Object.prototype.hasOwnProperty.call(enResources, key),
+          `Missing Stage 48 English translation key in en.ts: ${key}`,
+        );
+      }
+
+      // 6. Stage 48 registered lazily in STAGE_TEST_LOADERS
+      const stage48Loader = STAGE_TEST_LOADERS.find(
+        (entry) => entry.labelKey === 'health.card.tests.stage48Option',
+      );
+      assert(
+        Boolean(stage48Loader) && typeof stage48Loader?.load === 'function',
+        'Stage 48 must be lazily registered in STAGE_TEST_LOADERS',
+      );
+    },
+  },
+];

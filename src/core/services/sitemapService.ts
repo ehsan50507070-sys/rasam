@@ -1,7 +1,7 @@
 import type { IClock } from '../abstractions/IClock';
 import type { IContentRepository } from '../abstractions/contentRepository';
 import type { ILayoutRepository } from '../abstractions/layoutRepository';
-import { ContentStatus } from '../domain/content';
+import { ContentStatus, isContentSoftDeleted } from '../domain/content';
 
 export interface SitemapGenerationResult {
   xml: string;
@@ -95,6 +95,7 @@ export class SitemapService {
       .filter(
         (item) =>
           item.status === ContentStatus.Published &&
+          !isContentSoftDeleted(item) &&
           typeof item.slug === 'string' &&
           item.slug.trim().length > 0,
       )

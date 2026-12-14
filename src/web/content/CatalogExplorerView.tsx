@@ -35,6 +35,10 @@ import {
   Pagination,
   type BreadcrumbItem,
 } from '../components/ui';
+import { ContinueWatchingSection } from '../components/educator/ContinueWatchingSection';
+import { useAgeVisualTheme } from '../components/themes/AgeThemeController';
+import { AgeThemeHeroBanner } from '../components/themes/AgeThemeHeroBanner';
+import { VisualElementSlot } from '../components/themes/VisualElementSlot';
 import { MainLayout } from '../layouts/MainLayout';
 import { formatNumber } from '../resources/formatters';
 import type { ResourceKey } from '../resources/fa';
@@ -128,6 +132,7 @@ function buildTopicAncestorsChain(topicId: number, topics: readonly Topic[]): To
 
 export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewProps) {
   const { activeAgeGroups, effectiveAgeGroup } = useAge();
+  const { activeAgeTheme, setSelectedFilterAgeKeys } = useAgeVisualTheme();
   const { language } = useLocale();
   const basePath: '/content' | '/search' = mode === 'search' ? '/search' : '/content';
 
@@ -233,6 +238,15 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
       .map((id) => byId.get(id))
       .filter((name): name is string => Boolean(name));
   }, [canonicalAgeGroups, effectiveFilterAgeGroupIds]);
+
+  // Stage 48: Synchronize checked age checkboxes (Single Source of Truth) into AgeThemeController
+  useEffect(() => {
+    const keyById = new Map(canonicalAgeGroups.map((g) => [g.id, g.key]));
+    const checkedKeys = effectiveFilterAgeGroupIds
+      .map((id) => keyById.get(id))
+      .filter((k): k is NonNullable<typeof k> => Boolean(k));
+    setSelectedFilterAgeKeys(checkedKeys);
+  }, [canonicalAgeGroups, effectiveFilterAgeGroupIds, setSelectedFilterAgeKeys]);
 
   const sidebarFilterState = useMemo<CatalogFilterState>(
     () => ({
@@ -777,6 +791,19 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
             </form>
           )}
         </section>
+
+        {/* Stage 48: Lazy Age-Specific Hero Banner (supports admin replacement on content_bank_header) */}
+        <AgeThemeHeroBanner
+          activeTheme={activeAgeTheme}
+          slot="content_bank_header"
+          onShowAllAges={handleShowAllAges}
+        />
+
+        {/* Stage 48: Additional non-replacement admin visuals on content_bank_header */}
+        <VisualElementSlot slot="content_bank_header" onlyReplaceDefault={false} />
+
+        {/* Stage 47: Continue Watching strip in Content Bank mode (hidden automatically when empty) */}
+        {mode === 'bank' && <ContinueWatchingSection />}
 
         {/* Main Split Layout: Desktop 25% Filter Sidebar (Right in RTL) + 75% Results Grid (Left in RTL) */}
         <div className="flex flex-col lg:flex-row items-start gap-6">

@@ -3,6 +3,7 @@ import type { ISearchNormalizer } from '../abstractions/searchNormalizer';
 import type { ITaxonomyRepository } from '../abstractions/taxonomyRepository';
 import {
   ContentStatus,
+  isContentSoftDeleted,
   type ContentAgeGroup,
   type ContentItem,
 } from '../domain/content';
@@ -124,7 +125,7 @@ export function getLiveSuggestions(
 
   const contentMatches: LiveSuggestionItem[] = [];
   for (const item of data.items) {
-    if (item.status !== ContentStatus.Published) {
+    if (item.status !== ContentStatus.Published || isContentSoftDeleted(item)) {
       continue;
     }
     const itemAgeIds = ageGroupsByContent.get(item.id) ?? [];

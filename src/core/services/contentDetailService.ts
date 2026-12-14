@@ -6,6 +6,7 @@ import {
   type ContentAgeGroup,
   type ContentFile,
   type ContentItem,
+  isContentSoftDeleted,
   type ContentSource,
   type ContentTopic,
 } from '../domain/content';
@@ -180,7 +181,7 @@ export function getRelatedContents(params: {
 
   const candidates: RelatedContentSummary[] = [];
   for (const item of allItems) {
-    if (item.id === currentItemId || item.status !== ContentStatus.Published) {
+    if (item.id === currentItemId || item.status !== ContentStatus.Published || isContentSoftDeleted(item)) {
       continue;
     }
 
@@ -274,7 +275,7 @@ export class ContentDetailService {
       item = await this.contentRepository.getContentItemBySlug(trimmedRaw);
     }
 
-    if (!item || item.status !== ContentStatus.Published) {
+    if (!item || item.status !== ContentStatus.Published || isContentSoftDeleted(item)) {
       return { status: 'not_found' };
     }
 
@@ -403,7 +404,7 @@ export class ContentDetailService {
     }
 
     const item = await this.contentRepository.getContentItemById(contentId);
-    if (!item || item.status !== ContentStatus.Published) {
+    if (!item || item.status !== ContentStatus.Published || isContentSoftDeleted(item)) {
       return null;
     }
 

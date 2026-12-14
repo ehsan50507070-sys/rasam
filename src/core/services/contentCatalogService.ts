@@ -24,6 +24,7 @@ import {
   type ContentItem,
   type ContentPerson,
   type ContentTag,
+  isContentSoftDeleted,
   type ContentTopic,
   type TargetGender,
 } from '../domain/content';
@@ -554,8 +555,8 @@ export function queryPublicCatalog(
   const ageSafePublishedItems: ContentItem[] = [];
   for (let i = 0; i < dataset.items.length; i += 1) {
     const item = dataset.items[i];
-    // Rule 1: Published only
-    if (item.status !== ContentStatus.Published) {
+    // Rule 1: Published & not soft-deleted (Stage 45 30-day trash exclusion)
+    if (item.status !== ContentStatus.Published || isContentSoftDeleted(item)) {
       continue;
     }
     const ageGroupIds = ageGroupsByContent.get(item.id) ?? [];
@@ -1208,7 +1209,7 @@ export class ContentCatalogService {
     const indexDocs: SearchIndexDocument[] = [];
     for (let i = 0; i < items.length; i += 1) {
       const item = items[i];
-      if (item.status === ContentStatus.Published) {
+      if (item.status === ContentStatus.Published && !isContentSoftDeleted(item)) {
         indexDocs.push({
           contentId: item.id,
           searchText: item.searchText,

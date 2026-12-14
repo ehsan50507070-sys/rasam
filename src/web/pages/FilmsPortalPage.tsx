@@ -15,6 +15,7 @@ import type {
 } from '../../core/domain/portals';
 import { useAuth } from '../auth/AuthContext';
 import { Button } from '../components/ui';
+import { VisualElementSlot } from '../components/themes/VisualElementSlot';
 import { useAge } from '../context/AgeContext';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { MainLayout } from '../layouts/MainLayout';
@@ -344,6 +345,9 @@ export function FilmsPortalPage({ currentRoute }: FilmsPortalPageProps) {
             </p>
           </div>
         </header>
+
+        {/* Stage 48: Admin visual placement slot for Portals Header */}
+        <VisualElementSlot slot="portals_header" />
 
         {isLoading && !portalData ? (
           <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-8 text-center text-sm text-[var(--color-muted)]">

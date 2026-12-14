@@ -7,6 +7,7 @@ import { detectLoginIdentifier } from '../../../core/services/identifierService'
 import { resolvePostLoginRedirect } from '../../../core/services/navigationGuardService';
 import { envConfig } from '../../../infrastructure/config/envConfig';
 import { useAuth } from '../../auth/AuthContext';
+import { MobileOtpLoginPanel } from '../../components/auth/MobileOtpLoginPanel';
 import { Alert, Button, FormField } from '../../components/ui';
 import { MainLayout } from '../../layouts/MainLayout';
 import { formatAgeGroupWithRange } from '../../resources/ageGroupFormatters';
@@ -35,6 +36,7 @@ export function LoginPage({ currentRoute }: LoginPageProps) {
   const { currentUser, refreshAuthState } = useAuth();
   const returnUrl = useMemo(() => extractReturnUrl(currentRoute), [currentRoute]);
 
+  const [loginTab, setLoginTab] = useState<'standard' | 'mobile_otp'>('standard');
   const [step, setStep] = useState<UnifiedLoginStep>('identifier');
   const [identifier, setIdentifier] = useState('');
   const [normalizedPhone, setNormalizedPhone] = useState('');
@@ -331,7 +333,44 @@ export function LoginPage({ currentRoute }: LoginPageProps) {
                 </Button>
               </div>
             </div>
-          ) : step === 'identifier' ? (
+          ) : (
+            <div className="space-y-5">
+              <div
+                role="tablist"
+                aria-label={t('auth47.loginTabs.ariaLabel')}
+                className="grid grid-cols-2 gap-1.5 p-1 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)]"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={loginTab === 'standard'}
+                  onClick={() => setLoginTab('standard')}
+                  className={`min-h-[38px] px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] transition-colors ${
+                    loginTab === 'standard'
+                      ? 'bg-[var(--color-surface)] text-[var(--color-primary)] shadow-sm border border-[var(--color-border)]'
+                      : 'text-[var(--color-muted)] hover:text-[var(--color-text)]'
+                  }`}
+                >
+                  {t('auth47.loginTabs.standard')}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={loginTab === 'mobile_otp'}
+                  onClick={() => setLoginTab('mobile_otp')}
+                  className={`min-h-[38px] px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] transition-colors ${
+                    loginTab === 'mobile_otp'
+                      ? 'bg-[var(--color-surface)] text-[var(--color-primary)] shadow-sm border border-[var(--color-border)]'
+                      : 'text-[var(--color-muted)] hover:text-[var(--color-text)]'
+                  }`}
+                >
+                  {t('auth47.loginTabs.mobileOtp')}
+                </button>
+              </div>
+
+              {loginTab === 'mobile_otp' ? (
+                <MobileOtpLoginPanel returnUrl={returnUrl} />
+              ) : step === 'identifier' ? (
             <form onSubmit={handleIdentifierContinue} className="space-y-4" noValidate>
               {errorMessage && <Alert variant="error" message={errorMessage} />}
 
@@ -492,6 +531,8 @@ export function LoginPage({ currentRoute }: LoginPageProps) {
                 {isSubmitting ? t('auth.login.submitting') : t('auth.login.submit')}
               </Button>
             </form>
+              )}
+            </div>
           )}
 
           <div className="pt-4 border-t border-[var(--color-border)] flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">

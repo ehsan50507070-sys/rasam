@@ -11,6 +11,7 @@ import {
   type ContentAgeGroup,
   type ContentItem,
   type ContentPerson,
+  isContentSoftDeleted,
   type ContentTag,
   type ContentTopic,
 } from '../domain/content';
@@ -573,7 +574,7 @@ export class FilmPortalService {
     const allowedFilms: FilmPortalItem[] = [];
 
     for (const item of allItems) {
-      if (item.status !== ContentStatus.Published || item.format !== 'Film') {
+      if (item.status !== ContentStatus.Published || item.format !== 'Film' || isContentSoftDeleted(item)) {
         continue;
       }
       const ageGroupIds = ageGroupsByContent.get(item.id) ?? [];
@@ -720,7 +721,7 @@ export class FilmPortalService {
       item = await this.contentRepository.getContentItemBySlug(trimmedRaw);
     }
 
-    if (!item || item.status !== ContentStatus.Published || item.format !== 'Film') {
+    if (!item || item.status !== ContentStatus.Published || item.format !== 'Film' || isContentSoftDeleted(item)) {
       return { status: 'not_found' };
     }
 
@@ -812,7 +813,8 @@ export class FilmPortalService {
       if (
         candidate.id === item.id ||
         candidate.status !== ContentStatus.Published ||
-        candidate.format !== 'Film'
+        candidate.format !== 'Film' ||
+        isContentSoftDeleted(candidate)
       ) {
         continue;
       }
@@ -946,7 +948,7 @@ export class FilmPortalService {
     }
 
     const item = await this.contentRepository.getContentItemById(contentId);
-    if (!item || item.status !== ContentStatus.Published || item.format !== 'Film') {
+    if (!item || item.status !== ContentStatus.Published || item.format !== 'Film' || isContentSoftDeleted(item)) {
       return null;
     }
 

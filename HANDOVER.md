@@ -1,6 +1,6 @@
 # مستند تحویل فنی و نگهداری پلتفرم بانک محتوای «رسام» (HANDOVER.md)
 
-> **نسخه معماری:** مرحله ۴۴ (Stage 44) — پایگاه داده `IndexedDB v31`  
+> **نسخه معماری:** مرحله ۴۵ (Stage 45) — پایگاه داده `IndexedDB v32`  
 > **زبان مستند:** فارسی (همراه با چکیده انگلیسی در انتها برای توسعه‌دهندگان بین‌المللی)  
 > **هدف:** تحویل شفاف، ضدقفل‌شدگی (Anti-Lock-In) و قابل‌نگهداری برای تیم‌های توسعه، محتوا و زیرساخت آینده.
 
@@ -12,10 +12,10 @@
 
 | لایه | مسیر | مسئولیت و فایل‌های کلیدی |
 | :--- | :--- | :--- |
-| **هسته (Core)** | `src/core/` | مدل‌های دامنه (`domain/content.ts`, `domain/subtitles.ts`, `domain/taxonomy.ts`, `domain/searchEnhancements.ts`, `domain/survivalExport.ts`)، اینترفیس مخازن (`abstractions/*`) و سرویس‌های خالص منطق کسب‌وکار (`subtitleToolService.ts`, `contentSubtitleService.ts`, `ageRuleService.ts`, `contentIdentityService.ts`, `contentCatalogService.ts`, `searchSynonymService.ts`, `zeroResultRadarService.ts`, `smartImportParser.ts`, `survivalExportSerializer.ts`). بدون وابستگی به DOM یا React. |
-| **زیرساخت (Infrastructure)** | `src/infrastructure/` | پیاده‌سازی IndexedDB و مایگریشن‌های غیرمخرب تا `v31` (`data/migrations.ts`, `data/IndexedDbDataStore.ts`, `data/IndexedDbContentSubtitleRepository.ts`, `data/IndexedDbSearchSynonymRepository.ts`, `data/IndexedDbZeroResultRadarRepository.ts`, `data/IndexedDbBackupSnapshotProvider.ts`)، تنظیمات محیطی (`config/envConfig.ts`)، زمان‌بند بقای داده (`jobs/SurvivalExportScheduler.ts`) و فایل‌استوریج (`storage/*`). |
-| **رابط کاربری (Web)** | `src/web/` | کامپوننت‌های React + Tailwind با بارگذاری تنبل (Code-Splitting) در سطح صفحات و تب‌های مدیریت (از جمله تب شرطی تنبل `admin/pages/contentForm/AdminContentSubtitlesSection.tsx`، پخش‌کننده ضدتداخل `components/players/VideoPlayerBox.tsx`، و ترجمه‌های سه‌بخشی `resources/fa/public.ts`, `admin.ts`, `healthTests.ts` و `en.ts`). |
-| **آزمون‌ها (Tests)** | `src/tests/` | رجیستری آزمون‌های مراحل ۱ تا ۴۴ (`stageTestRegistry.ts`) با بارگذاری تنبل هر مرحله و قابل‌اجرا در صفحه `#/health` و محیط Node (`tsx`). |
+| **هسته (Core)** | `src/core/` | مدل‌های دامنه (`domain/content.ts`, `domain/redirects.ts`, `domain/subtitles.ts`, `domain/taxonomy.ts`, `domain/searchEnhancements.ts`, `domain/survivalExport.ts`)، اینترفیس مخازن (`abstractions/*`) و سرویس‌های خالص منطق کسب‌وکار (`duplicateDetectionService.ts`, `redirectService.ts`, `trashService.ts`, `subtitleToolService.ts`, `contentSubtitleService.ts`, `ageRuleService.ts`, `contentIdentityService.ts`, `contentCatalogService.ts`, `searchSynonymService.ts`, `zeroResultRadarService.ts`, `smartImportParser.ts`, `survivalExportSerializer.ts`). بدون وابستگی به DOM یا React. |
+| **زیرساخت (Infrastructure)** | `src/infrastructure/` | پیاده‌سازی IndexedDB و مایگریشن‌های غیرمخرب تا `v32` (`data/migrations.ts`, `data/IndexedDbDataStore.ts`, `data/IndexedDbContentRedirectRepository.ts`, `data/IndexedDbContentSubtitleRepository.ts`, `data/IndexedDbSearchSynonymRepository.ts`, `data/IndexedDbZeroResultRadarRepository.ts`, `data/IndexedDbBackupSnapshotProvider.ts`)، تنظیمات محیطی (`config/envConfig.ts`)، زمان‌بند بقای داده (`jobs/SurvivalExportScheduler.ts`) و فایل‌استوریج (`storage/*`). |
+| **رابط کاربری (Web)** | `src/web/` | کامپوننت‌های React + Tailwind با بارگذاری تنبل (Code-Splitting) در سطح صفحات و تب‌های مدیریت (از جمله تب‌های تنبل `AdminTrashTab.tsx`, `AdminRedirectsTab.tsx`, `AdminContentSubtitlesSection.tsx`، کارت هشدار تکراری `DuplicateWarningCard.tsx`، پخش‌کننده ضدتداخل `VideoPlayerBox.tsx` و ترجمه‌های سه‌بخشی `resources/fa/public.ts`, `admin.ts`, `healthTests.ts` و `en.ts`). |
+| **آزمون‌ها (Tests)** | `src/tests/` | رجیستری آزمون‌های مراحل ۱ تا ۴۵ (`stageTestRegistry.ts`) با بارگذاری تنبل هر مرحله و قابل‌اجرا در صفحه `#/health` و محیط Node (`tsx`). |
 
 ---
 
@@ -153,12 +153,90 @@
 
 ---
 
-## ۷. قوانین و مرزهای غیرقابل‌تغییر پروژه (Immutable Guardrails)
+## ۷. تشخیص هوشمند محتوای تکراری، سطل زباله ۳۰ روزه و مدیریت ریدایرکت (مرحله ۴۵ — `IndexedDB v32`)
+
+1. **موتور ۴معیاره تشخیص محتوای تکراری و استثنای شفاف SuperAdmin (`duplicateDetectionService.ts`):**
+   - بررسی بلادرنگ (debounce ۵۰۰ms) در فرم ثبت محتوا و بررسی کامل دسته‌ای (`parseAndCheckBatchAsync`) در ورود هوشمند `[شروع قالب]` بر اساس ۴ معیار: **عنوان نرمال‌سازی‌شده فارسی** (Jaccard + Bigram Dice با آستانه ۸۲٪ و محافظت از قسمت‌های یک مجموعه مثل `قسمت ۱` در برابر `قسمت ۲`)، **نشانی منبع استانداردشده** (حذف `utm_*`/`ref`/`www.` و یکسان‌سازی `youtu.be` ↔ `youtube.com` و آپارات)، **اثرانگشت سریع فایل (`computeFastFileFingerprint`)** (SHA-256 کامل برای فایل‌های زیر ۲۵۶ کیلوبایت و نمونه‌برداری `64KiB + 64KiB + 64KiB + size + MIME` برای فایل‌های بزرگ پیش از آپلود)، و **شباهت چکیده/متن** (آستانه ۸۴٪).
+   - در لایه سرویس (`contentManagementService.saveDraft`) مسدودسازی با کد `409 DUPLICATE_CONTENT_BLOCKED` اجباری است. صرفاً **SuperAdmin** (بدون تغییر در `ALL_PERMISSION_KEYS`) می‌تواند با زدن تیک استثنا و یادداشت اختیاری ثبت را مجاز کند که در فیلد `duplicateOverride` و لاگ `ADMIN_DUPLICATE_OVERRIDE_APPROVED` ثبت می‌شود.
+2. **سطل زباله ۳۰ روزه غیرمخرب (`trashService.ts`) با حفظ وضعیت سه‌حالته (`ContentStatus`):**
+   - وضعیت محتوا (`Draft | Published | Archived`) مطلقاً تغییر نمی‌کند؛ حذف نرم صرفاً از طریق فیلدهای `deletedAt`، `deletedBy`، `deleteReason` و `purgeAt` (۳۰ روز بعد) اعمال می‌شود.
+   - محتواهای داخل سطل زباله از تمامی نماهای عمومی، جستجو، ایندکس مرحله ۳۹، سایت‌مپ و خروجی اکسل پیش‌فرض حذف می‌شوند، اما در بکاپ `.bak` به‌طور کامل نگهداری شده و فایل‌ها/کاور/زیرنویس آن‌ها از پاک‌سازی ۱۴ روزه مرحله ۴۰ (`collectProtectedTrashAssetsAsync`) **۱۰۰٪ معاف** هستند.
+   - بازیابی از سطل زباله (`restoreContent`) به‌طور خودکار هر ریدایرکت خروجی از همان محتوا را حذف می‌کند تا صفحه بازیابی‌شده مجدداً هدایت نشود.
+3. **ریدایرکت ایمن لینک‌ها و نقشه مهاجرت HTTP 301 در چابکان / PostgreSQL (`redirectService.ts` — جدول `contentRedirects`):**
+   - قوانین ریدایرکت از خود-ریدایرکت و حلقه (`MAX_REDIRECT_HOPS = 5`) جلوگیری کرده و زنجیره‌های `A → B → C` را به‌طور خودکار به `A → C` تخت می‌کنند.
+   - هنگام ورود مخاطب به لینک حذف‌شده، `ContentDetailPage` / `FilmDetailPage` / `BookDetailPage` با حفظ پارامترهای آدرس (مثل `?t=125`) و استفاده از `history.replaceState` (`navigateToHash(..., { replace: true })`) کاربر را بدون خراب کردن دکمه Back به محتوای اصلی هدایت و آمار `hitCount` و `lastHitAt` را ثبت می‌کنند.
+   - **مهاجرت آینده به PostgreSQL + Node.js/Express یا Nginx (چابکان):**
+     - جدول پیشنهادی: `CREATE TABLE content_redirects (id TEXT PRIMARY KEY, source_content_id TEXT NOT NULL UNIQUE, source_slug TEXT, target_content_id TEXT NOT NULL, reason TEXT, hit_count INTEGER NOT NULL DEFAULT 0, last_hit_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL, created_by TEXT NOT NULL);`
+     - از تب **مدیریت ← محتواها ← مدیریت ریدایرکت‌ها** یا شیت `ریدایرکت‌ها` در اکسل بقای داده، فایل JSON/CSV قوانین ۳۰۱ را استخراج کرده و مستقیماً در middleware اکسپرس (`res.redirect(301, targetPath)`) یا نقشه `map` در Nginx (`return 301 $redirect_target;`) بارگذاری کنید.
+
+---
+
+## ۸. نظرسنجی مشورتی ادمین + میز پایش و ویرایش سریع ناظر (مرحله ۴۶ — `IndexedDB v33`)
+
+1. **جدول‌های جدید `IndexedDB v33` (`polls` و `pollResponses`) و فیلدهای پایش محتوا:**
+   - افزودن دو ObjectStore جدید `polls` (با ایندکس‌های `isActive`، `scope`، `targetContentId`) و `pollResponses` (با ایندکس‌های `pollId`، `contentId`، `createdAt` و ایندکس یکتای ترکیبی `by_poll_content_voter` روی `['pollId', 'contentId', 'voterKey']`) به همراه ایندکس `by_lastReviewedAt` روی `contentItems`.
+   - افزودن ۳ فیلد اختیاری و غیرمخرب `lastReviewedAt?: string | null`، `lastReviewedBy?: string` و `lastReviewNote?: string` به `ContentItem` (با حفظ کامل وضعیت سه‌حالته `ContentStatus`).
+2. **سیستم نظرسنجی مشورتی قابل تنظیم (`pollService.ts` + `AdminPollsPage.tsx` + `ContentAdvisoryPollBox.tsx`):**
+   - ادمین با مجوز موجود `content.manage` یا `settings.manage` در مسیر تنبل `#/admin/polls` می‌تواند نظرسنجی‌های «بله/خیر» یا «تشریحی» با دامنه `all` / `format` / `content` بسازد، فعال/غیرفعال کند (بدون حذف پاسخ‌های قبلی) و خروجی CSV امن با محافظت تزریق فرمول (Formula Injection) دریافت کند.
+   - **قاعده قاطع مشورتی‌بودن (Advisory-Only Invariant):** ثبت رأی منفی یا پاسخ تشریحی در نظرسنجی **هرگز** به‌صورت خودکار محتوا را حذف نمی‌کند، به سطل زباله نمی‌فرستد و وضعیت (`ContentStatus`) یا سطح اثرگذاری (`impactTier`/`impactLevelId`) را تغییر نمی‌دهد.
+   - ویجت عمومی `ContentAdvisoryPollBox` فقط برای محتوای `Published` غیرحذف‌شده در صفحات جزئیات محتوا، فیلم و کتاب نمایش داده می‌شود، ورودی‌های تشریحی (۳ تا ۱۰۰۰ کاراکتر) را از تگ‌های HTML/Script پاک‌سازی و فقط به‌صورت Plain Text نمایش می‌دهد و با محدودیت نرخ ۳ ثانیه‌ای و ایندکس یکتا از رأی تکراری جلوگیری می‌کند.
+3. **میز پایش و ویرایش سریع ناظر (`moderationDeskService.ts` + `AdminModerationDeskPage.tsx`):**
+   - مسیر تنبل `#/admin/moderation-desk` (با مجوز `content.manage`) با ۵ تب پیش‌فرض (`همه فعال‌ها`، `منقضی / نیازمند بازبینی`، `پرچم تکراری / استثنای ادمین`، `دارای بازخورد نظرسنجی`، `بررسی‌نشده`)، صفحه‌بندی ۲۵تایی و بارگذاری دسته‌ای آمار نظرسنجی بدون N+1 Query.
+   - **صف سریال‌سازی اختصاصی به ازای هر `contentId` (Anti-Race Condition Mutex):** تمامی ویرایش‌های سریع هم‌زمان روی یک محتوا به‌ترتیب صف اجرا می‌شوند، هر بار رکورد تازه را از مخزن می‌خوانند، تنها فیلدهای مجاز را تغییر می‌دهند (بدنه، فایل‌ها، زیرنویس‌ها و منابع دست‌نخورده می‌مانند)، خالی کردن همه ۳ گروه سنی کانونیکال را مسدود می‌کنند و برای محتوای داخل سطل زباله خطای `409 ITEM_IN_TRASH` برمی‌گردانند.
+   - **تاریخچه نسخه‌ها (مرحله ۳۶) و واگرد ۱ کلیکی (`rollbackQuickEdit`):** هر ویرایش سریع یک اسنپ‌شات در `contentRevisions` (شامل فیلدهای مراحل ۴۲ تا ۴۶) ثبت می‌کند، ایندکس/کش جستجو (مرحله ۳۹) را به‌روز می‌کند و با دکمه واگرد فوری یا مودال تاریخچه، نسخه قبلی را همراه با ثبت نسخه جبرانی `rollback` بازمی‌گرداند.
+4. **بکاپ `.bak` با سازگاری رو‌به‌عقب و اکسل بقای داده (مرحله ۴۰):**
+   - هر دو جدول `polls` و `pollResponses` در بکاپ `.bak` و سندباکس `MerajAndisheh_RestoreTestDB` ذخیره و بازیابی می‌شوند. هنگام بازیابی بکاپ‌های قدیمی پیش از مرحله ۴۶ که فاقد این دو جدول هستند، جدول‌های جدید به‌صورت خودکار و ایمن خالی مقداردهی می‌شوند تا هیچ خطایی رخ ندهد.
+   - ستون‌های `آخرین بررسی ناظر` (`lastReviewedAt`) و `بررسی‌کننده` (`lastReviewedBy`) به شیت `محتواها` و CSV و دو شیت RTL اختصاصی `نظرسنجی‌ها` و `پاسخ‌های_نظرسنجی` (با محافظت فرمول و سقف ۳۲٬۰۰۰ کاراکتر) به اکسل بقای داده افزوده شده‌اند.
+
+---
+
+## ۸.۵. تجربه کاربری مربیان و لایه Adapter پیامک OTP (مرحله ۴۷ — `DB_VERSION = 34`)
+
+1. **مهاجرت غیرمخرب دیتابیس به نسخه ۳۴ (`DB_VERSION = 34`):**
+   - `playbackProgress` با کلید ترکیبی `${viewerScope}:${contentId}` و ایندکس‌های `by_viewerScope`، `by_contentId` و `by_updatedAt` (مشمول بکاپ `.bak` و سندباکس بازیابی `MerajAndisheh_RestoreTestDB`، همراه با بازیابی سازگار با بکاپ‌های قدیمی فاقد این جدول).
+   - `otpChallenges` با کلید `phoneNormalized` و ایندکس `by_expiresAt` برای نگهداری موقت هش نمکی (`SHA-256 + salt`) کدهای OTP در حالت محلی — **اکیداً مستثنی از فایل بکاپ `.bak`** (`EXCLUDED_SNAPSHOT_STORES`).
+2. **تجربه کاربری مربیان در صفحات پخش و کاتالوگ:**
+   - **لینک دقیقه‌ای (`?t=`):** پشتیبانی از `125`، `2m5s` و `01:02:05` در هر دو بخش Hash و Query، حفظ خودکار `?t=` در ریدایرکت‌های مرحله ۴۵ (`buildRedirectTargetHash`)، دکمه «کپی لینک دقیقه MM:SS» در `VideoPlayerBox` و `AudioPlayerBox` و اولویت مطلق `?t=` بر موقعیت Resume.
+   - **ادامه تماشا (`PlaybackProgressService` و `ContinueWatchingSection`):** نادیده‌گرفتن زیر ۵ ثانیه، ذخیره بهینه با دلتای ۵ ثانیه و Flush فوری در `pause`/`ended`/`visibilitychange`/`unmount`، ثبت تکمیل در `>=95%` (یا `<=10s` مانده برای محتوای بالای ۶۰ ثانیه)، سقف LRU ۲۰۰ رکورد به ازای هر `viewerScope` و فیلتر خودکار محتواهای حذف نرم‌شده (`deletedAt`) یا غیرمنتشر.
+   - **بسته پخش آفلاین مربی (`OfflineBundleService` و `OfflineBundleModal`):** تولید `rassam-<safe-slug>-offline.zip` با پیاده‌سازی سبک Store-mode ZIP بدون وابستگی خارجی، شامل فایل رسانه محلی (در صورت موجود بودن)، زیرنویس‌های هم‌نام `.vtt` و `.srt` با `UTF-8 BOM`، کارت شناسنامه قابل چاپ و بدون اسکریپت `spec-card.html` (ایمن در برابر XSS) و `metadata.json`؛ با fallback شفاف برای لینک‌های خارجی/استریم (HLS/DASH) و مسدودسازی برای `Draft` و محتوای سطل زباله.
+3. **لایه پورت و آداپتور پنل پیامکی (`SmsOtpAdapter`) و ورود با موبایل OTP:**
+   - **قرارداد استاندارد چابکان (`BackendHttpSmsOtpAdapter`):**
+     - `POST <baseUrl>/request` با بدنه `{ phone, locale, purpose }`
+     - `POST <baseUrl>/verify` با بدنه `{ phone, code }`
+     - `GET <baseUrl>/health`
+     - با Timeout ۱۰ ثانیه‌ای (`AbortController`) و **صفر کلید API در فرانت‌اند** (تمام کلیدهای پنل پیامکی صرفاً در `.env` سرور چابکان نگهداری می‌شوند).
+   - **حالت محلی امن (`MockLocalSmsOtpAdapter`):** تولید کد ۶ رقمی با `crypto.getRandomValues`، ذخیره صرفاً به‌صورت هش نمکی `SHA-256`، Cooldown پیش‌فرض ۶۰ ثانیه، سقف ۳ درخواست در ۱۵ دقیقه، انقضای ۱۲۰ ثانیه، قفل پس از ۵ تلاش اشتباه و ابطال یک‌بارمصرف پس از تأیید.
+   - **اصل کمترین دسترسی (`OtpAuthService`):** کاربران جدید ایجادشده از طریق OTP منحصراً نقش `Member` دریافت می‌کنند (هرگز `Admin`/`Staff`). تب «ورود با موبایل (کد پیامکی)» به `LoginPage.tsx` و پنل تنظیمات غیرحساس آداپتور (`AdminSmsOtpSettingsPanel`) به `AdminSettingsPage.tsx` افزوده شده‌اند.
+
+---
+
+## ۸.۶. سیستم ۳ تم رنگی، تنظیمات نمایش کاربر، ۳ محیط سنی و مدیریت ۱۱ جایگاه بصری (مرحله ۴۸ نهایی و یکپارچه — `DB_VERSION = 35`)
+
+1. **سیستم ۳ تم رنگی (`data-color-theme`) و منوی تنظیمات نمایش (`DisplaySettingsPopover`):**
+   - سه تم رنگی رسمی روی ریشه سند (`<html>`) با همگام‌سازی پیش از رندر (`ThemeSyncController.tsx` + `useLayoutEffect` ضد-FOUC):
+     - **سفید گرم (`light_warm` — پیش‌فرض جدید):** پس‌زمینه `#ECECE6`، کارت `#F7F7F3`، حاشیه `#DCDCD3`، کنترل‌ها `#E2E2DA`، متن `#21251F`، متن فرعی `#5B6158`، اکسنت طلایی-برنزی `#947438` (`#7E612C` در هاور) و هاله نوری گرم.
+     - **تیره آبی-مشکی (`dark_navy`):** حفظ کامل و بدون تغییر پالت تیره موجود سامانه (`#0F1226` / `#1A1F3D` / `#23294F` / `#F2F4FF` / `#9AA3C7` / `#7C5CFF` / `#6640F2` / `#00E0B8`).
+     - **تیره سبز-طلایی (`dark_emerald`):** پس‌زمینه `#09120E`، کارت `#13241D`، حاشیه `#223B30`، کنترل `#1B3228`، متن `#EFF3EE`، متن فرعی `#9CB0A5`، اکسنت طلایی شامپاینی `#E2C07D` (`#ECCE93` در هاور و متن دکمه `#0D1813`) و هاله نوری زمردی-طلایی.
+   - **تنظیمات فونت و اندازه کلمات (`displayPreferencesService.ts`):** ۳ خانواده فونت محلی (`vazirmatn`، `editorial`، `system`) و ۴ مقیاس اندازه متن (`sm: 0.92`، `md: 1.00`، `lg: 1.10`، `xl: 1.20`) از طریق متغیر `--rassam-user-font-scale` روی محتوای اصلی بدون شکستن ارتفاع هدر؛ نگاشت خودکار کلیدهای قدیمی `light -> light_warm` و `dark -> dark_navy`، مقاوم در برابر JSON خراب و Private Mode، و دکمه «بازنشانی».
+   - **قانون مرحله ۴۳:** در هدر بالای سایت **هیچ** تغییر نقش یا رده سنی وجود ندارد و صرفاً دکمه فشرده «تنظیمات نمایش» قرار گرفته است.
+2. **۳ محیط بصری رده‌های سنی (`data-age-theme`) و ماژول‌های SVG تنبل:**
+   - موتور قطعی `resolveAgeVisualTheme` (نگاشت `adult -> youth`، ایزوله‌سازی کامل `/admin`، `/health`، `/setup`، `/account/*`، و هماهنگی هوشمند با تم‌های تیره `dark_navy`/`dark_emerald` بدون سفیدشدن پس‌زمینه).
+   - بازطراحی `ChildThemeVisuals.tsx` به سبک **Paper-cut Storybook** (کتاب باز کاغذی با جوانه‌های سبز، خورشید خندان پشت ابرها، موشک‌های کاغذی در مسیر خط‌چین با ستاره‌های طلایی) به همراه `ChildCardCornerBadge`، و جداسازی کامل `ChildThemeVisuals`، `TeenThemeVisuals` و `YouthThemeVisuals` در ۳ Chunk تنبل مجزا در Vite.
+   - ایزوله‌سازی کامل مطالعه عمیق مرحله ۳۵ (`[data-deep-reading="true"]`)، کاهش حرکت (`prefers-reduced-motion`) و چاپ (`@media print`) با صفر `data:image/svg+xml` در CSS.
+3. **مدیریت المان‌ها و شخصیت‌های بصری در ۱۱ جایگاه سایت (`IndexedDB v35` — `visualElements`):**
+   - ارتقای غیرمخرب پایگاه داده از `34` به **`DB_VERSION = 35`** با افزودن ObjectStore جدید `visualElements` (ایندکس‌های `slot`، `isActive`، `sortOrder`) و کش مرجع‌شمار `URL.createObjectURL` (`visualElementUrlCache.ts`).
+   - ۱۱ جایگاه غیرمزاحم (`pointer-events: none; user-select: none; overflow-x: clip`): بالای کشوی موبایل (`mobile_drawer_top`)، کف کشوی موبایل (`mobile_drawer_bottom`) در Slide-Over Drawer واقعی موبایل، گوشه پایین شناور (`viewport_floating_corner` با `z-index: 25`)، بنر بالای خانه (`home_hero`)، میانه خانه (`home_mid`)، هدر بانک محتوا (`content_bank_header`)، ستون فیلترها (`content_bank_filters`)، گوشه کارت محتوا (`content_bank_card_corner`)، بالای صفحات جزئیات (`content_detail_header`)، بالای پرتال‌ها (`portals_header`) و فوتر سایت (`site_footer`).
+   - **امنیت باینری Magic Bytes و سهمیه:** پذیرش صرفاً `image/png`، `image/webp` و `image/jpeg` تا ۳ مگابایت، **مسدودسازی قطعی فایل SVG (حتی با پسوند جعلی `.png`)**، بهینه‌سازی با `<canvas>` با حفظ کانال آلفا (`<= 512px` استیکر / `<= 1200px` بنر)، سقف ۴۰ المان و ۱۵ مگابایت کل، معافیت کامل از پاک‌سازی ۱۴ روزه مرحله ۴۰، و سریال‌سازی باینری `Blob <-> Base64` تحت امضای `SHA-256` در بکاپ `.bak` و سندباکس بازیابی (`MerajAndisheh_RestoreTestDB`).
+   - **پنل مدیریت تنبل (`AdminVisualElementsManager.tsx`):** بارگذاری تنبل در `AdminSettingsPage.tsx` (با RBAC موجود `settings.manage`/`layout.manage`) شامل Drag & Drop، **شبیه‌ساز پیش‌نمایش زنده (۳ تم رنگی × کشوی موبایل / دسکتاپ)**، اسلایدرهای اندازه/فاصله/چرخش/شفافیت، قوانین هدف‌گیری و CRUD کامل.
+
+---
+
+## ۹. قوانین و مرزهای غیرقابل‌تغییر پروژه (Immutable Guardrails)
 
 1. **قفل کلیدهای سیستم:**
    - `FEATURE_FLAG_KEYS` (دقیقاً ۷ کلید) و `ALL_PERMISSION_KEYS` (دقیقاً ۱۰ کلید) نباید بدون به‌روزرسانی کامل قرارداد امنیتی و آزمون‌های مراحل ۶ و ۹ تغییر کنند.
 2. **وضعیت سه‌حالته محتوا:**
-   - `ContentStatus` همواره ساده و سه‌حالته (`Draft`, `Published`, `Archived`) حفظ می‌شود (بدون گردش‌کار چندمرحله‌ای تأیید ویراستاری).
+   - `ContentStatus` همواره ساده و سه‌حالته (`Draft`, `Published`, `Archived`) حفظ می‌شود (سطل زباله ۳۰ روزه صرفاً از فیلدهای `deletedAt`/`purgeAt` استفاده می‌کند).
 3. **کلید عمداً حذف‌شده در `en.ts`:**
    - کلید `health.card.logs.title` به‌صورت عمدی در `src/web/resources/en.ts` حذف شده است تا آزمون Fallback ترجمه مرحله ۳۰ (`stage30.tests.ts`) همواره صحت بازگشت به فارسی را بسنجد.
 4. **عدم همپوشانی ماژول‌های ترجمه فارسی:**
@@ -166,14 +244,33 @@
 5. **سیاست امنیتی CSP و نبود وابستگی‌های سنگین:**
    - متاتگ CSP در `index.html` باید همواره از آزمون `validateCspPolicy` در `securityAuditService.ts` عبور کند؛ افزودن اسکریپت‌های CDN خارجی ممنوع است.
 6. **تضمین سلامت در `#/health`:**
-   - پیش از هر انتشار، اجرای `npx tsc --noEmit`، `npm run build` و تمامی آزمون‌های مراحل ۱ تا ۴۴ در `#/health` الزامی است.
+   - پیش از هر انتشار، اجرای `npx tsc --noEmit`، `npm run build` و تمامی آزمون‌های مراحل ۱ تا ۴۸ در `#/health` الزامی است.
+
+---
+
+## ۱۰. جمع‌بندی نهایی آمادگی اتصال به بک‌اند چابکان (مراحل ۱ تا ۴۸)
+
+پلتفرم بانک محتوای **«رسام» (Rassam / MerajAndisheh)** در پایان مرحله ۴۸ نهایی و یکپارچه با معماری پاک ۴لایه و الگوی Ports & Adapters آماده اتصال تدریجی به زیرساخت ابری **چابکان (Node.js/Express + PostgreSQL + Object Storage + پنل پیامکی)** است:
+
+1. **لایه‌های آماده تعویض بدون تغییر در رابط کاربری (Drop-in Adapters):**
+   - **احراز هویت و پیامک OTP (`src/core/ports/smsOtpAdapter.ts`):** تعویض حالت `mock_local` با `backend_http` از پنل تنظیمات ادمین و پیاده‌سازی ۳ مسیر سرور (`POST /api/auth/otp/request`، `POST /api/auth/otp/verify`، `GET /api/auth/otp/health`) با نگهداری کلید پنل پیامکی صرفاً در `.env` سرور چابکان.
+   - **دیتابیس رابطه‌ای PostgreSQL (نسخه قرارداد `DB_VERSION = 35`):** کلیه موجودیت‌های دامنه در `src/core/domain/` (`ContentItem` با فیلدهای هویتی مراحل ۴۲–۴۶، `contentSubtitles`، `contentRedirects`، `polls`/`pollResponses`، `playbackProgress`، `visualElements`، `contentRevisions` و `auditLogs`) دارای شناسه، زمان UTC و جداول معادل آماده مهاجرت هستند؛ جدول موقت `otpChallenges` صرفاً سمت سرور/Redis مدیریت شده و هرگز وارد بکاپ `.bak` نمی‌شود.
+   - **ذخیره‌سازی فایل، استریم تطبیقی و بسته آفلاین:** `IFileStorage` و پخش‌کننده تطبیقی مرحله ۳۴ آماده اتصال به Object Storage سازگار با S3 چابکان و لینک‌های امضاشده HLS/DASH هستند؛ المان‌های بصری `visualElements` نیز در فاز بک‌اند به‌راحتی به URLهای Object Storage نگاشت می‌شوند.
+   - **مهاجرت لینک‌های ۳۱۰/۳۰۱ و بقای داده:** فایل‌های `.bak` دارای امضای SHA-256 (شامل باینری‌های `visualElements` در قالب Base64)، سندباکس تست بازیابی (`MerajAndisheh_RestoreTestDB`)، خروجی اکسل چندشیت RTL و خروجی JSON/CSV قوانین ریدایرکت ۳۰۱ مسیر مهاجرت بدون ریزش داده را تضمین می‌کنند.
+2. **کارایی، امنیت و تجربه چندسنی در تولید:**
+   - بارگذاری تنبل مسیرهای ادمین/پروفایل/تست‌ها، ماژول‌های ترجمه فارسی، پنل مدیریت المان‌های بصری (`AdminVisualElementsManager`) و ۳ ماژول SVG محیط‌های سنی (`ChildThemeVisuals`، `TeenThemeVisuals`، `YouthThemeVisuals`) باعث حداقل حجم باندل اولیه می‌شود.
+   - سیاست CSP سخت‌گیرانه، بررسی Magic Bytes و مسدودسازی قطعی آپلود SVG، پاک‌سازی XSS، حفاظت ضدتزریق فرمول CSV/Excel، اصل کمترین دسترسی (`Member` برای ثبت‌نام OTP)، کنتراست WCAG 2.1 AA در هر ۳ تم رنگی و پوشش کامل آزمون‌های رگرسیون مراحل ۱ تا ۴۸ آمادگی استقرار تولیدی را تضمین می‌کنند.
 
 ---
 
 ## English Executive Summary
 
-- **Architecture:** Clean 4-layer SPA (`src/core`, `src/infrastructure`, `src/web`, `src/tests`), zero new external npm dependencies, strict CSP compliance, and lazy-loaded admin/profile tab modules.
-- **Stage 42–44 Schema (`IndexedDB v31`):** Non-destructive upgrades adding 9 optional content identity fields (`v28`), 3 canonical age groups (`child` 4–9, `teen` 10–15, `youth` 16+ unifying legacy `adult`, `v29`), Search Synonyms + Zero-Result Search Radar (`v30`), and Multilingual Subtitles (`contentSubtitles`, `v31`) — all included in `.bak` archives.
-- **Stage 44 Subtitles & Survival Exports:** Conditional lazy Subtitles tab in `AdminContentFormPage`, pure-core `.srt` -> `.vtt` conversion with automatic `UTF-8` / `windows-1256` detection, strict XSS/ASS sanitization, validation, timing shift, clash-free exclusive `textTracks` switching + HLS internal subtitle suppression + Blob URL revocation + hardsub scrim settings in `VideoPlayerBox`, dedicated `زیرنویس‌ها` Excel sheet with safe 30,000-char chunking (`partIndex`/`totalParts`), `[زیرنویس]` blocks in `[شروع قالب]` TXT exports, and strict exemption of active subtitles from 14-day idle survival-export cleanup.
-- **Immutable Guardrails:** Keep `FEATURE_FLAG_KEYS` (7), `ALL_PERMISSION_KEYS` (10), 3-state `ContentStatus`, `health.card.logs.title` omitted in `en.ts`, zero overlap across `fa/{public,admin,healthTests}.ts`, and 100% pass rate across Stages 1–44 tests.
+- **Architecture:** Clean 4-layer SPA (`src/core`, `src/infrastructure`, `src/web`, `src/tests`), zero new external npm dependencies, strict CSP compliance, and lazy-loaded admin/profile/test/visual modules.
+- **Stage 42–48 Schema (`IndexedDB v35`):** Non-destructive upgrades adding 9 optional content identity fields (`v28`), 3 canonical age groups (`v29`), Search Synonyms + Zero-Result Search Radar (`v30`), Multilingual Subtitles (`contentSubtitles`, `v31`), Soft-Delete Trash metadata + Safe Redirects (`contentRedirects`, `v32`), Admin-Configurable Advisory Polls (`polls`, `pollResponses`) + Moderator review stamps (`v33`), Stage 47 Educator Resume Playback (`playbackProgress`) + Ephemeral SMS OTP Challenges (`otpChallenges`, strictly excluded from `.bak`) (`v34`), and Stage 48 Admin Visual Elements (`visualElements` store with `slot`, `isActive`, `sortOrder` indexes, Blob↔Base64 `.bak` support, and Stage 40 cleanup exemption) (`v35`).
+- **Stage 48 Final Unified Visual & Display System:** 3 color themes (`light_warm`, exact-preserved `dark_navy`, `dark_emerald`), 3 font families, 4 text scales (`DisplaySettingsPopover` with zero header age-switcher), 3 age-adaptive environments (`child` Paper-cut Storybook, `teen`, `youth` incl. `adult -> youth`) with 3 separately code-split lazy inline SVG modules, Stage 35 Deep-Reading & print isolation, real Mobile Slide-Over Drawer, and 11 non-blocking admin-managed visual placement slots with binary Magic Bytes validation (strict SVG upload ban) and a 3-theme Live Preview Simulator.
+- **Chabokan Backend Readiness (Stages 1–48):** Ports & Adapters ready for PostgreSQL, S3 Object Storage/HLS, Express/Nginx 301 redirect maps, and Chabokan SMS OTP HTTP endpoints (`/api/auth/otp/{request,verify,health}`) with zero frontend secrets.
+- **Immutable Guardrails:** Keep `FEATURE_FLAG_KEYS` (7), `ALL_PERMISSION_KEYS` (10), 3-state `ContentStatus`, `health.card.logs.title` omitted in `en.ts`, zero overlap across `fa/{public,admin,healthTests}.ts`, zero age-switcher in `<header>`, and 100% pass rate across Stages 1–48 tests.
+
+
+
 

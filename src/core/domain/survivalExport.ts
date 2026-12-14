@@ -21,6 +21,7 @@ export interface SurvivalExportCounts {
   sources: number;
   files: number;
   subtitles?: number;
+  redirects?: number;
   films: number;
   books: number;
   collections: number;
@@ -31,6 +32,8 @@ export interface SurvivalExportCounts {
   games: number;
   comments: number;
   requests: number;
+  polls?: number;
+  pollResponses?: number;
 }
 
 export interface SurvivalExportRecord {

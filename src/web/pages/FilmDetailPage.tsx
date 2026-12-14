@@ -1,4 +1,5 @@
 import {
+  Archive,
   ArrowRight,
   Bookmark,
   BookMarked,
@@ -18,7 +19,7 @@ import {
   ShieldAlert,
   Sparkles,
 } from 'lucide-react';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CONTENT_LANGUAGE_LABELS,
   ContentFileKind,
@@ -40,6 +41,12 @@ import {
 } from '../../core/services/contentIdentityService';
 import type { PublicContentTranslationItem } from '../../core/services/contentTranslationService';
 import { validateExternalUrl } from '../../core/services/externalLinkService';
+import { resolveViewerScope } from '../../core/domain/playbackProgress';
+import {
+  parseTimestampFromUrl,
+  resolveEffectiveInitialSeekSeconds,
+} from '../../core/services/mediaTimestampService';
+import { buildRedirectTargetHash } from '../../core/services/redirectService';
 import {
   normalizeContentLanguageCode,
   prepareSubtitleVttBlob,
@@ -50,8 +57,10 @@ import {
 } from '../../core/services/subtitleToolService';
 import { useAuth } from '../auth/AuthContext';
 import { ContentCommentsSection } from '../components/ContentCommentsSection';
+import { ContentAdvisoryPollBox } from '../components/polls/ContentAdvisoryPollBox';
 import { ContentIdentityCard } from '../components/ContentIdentityCard';
 import { ContentTranslationsBar } from '../components/ContentTranslationsBar';
+import { OfflineBundleModal } from '../components/educator/OfflineBundleModal';
 import { StoryGeneratorModal } from '../components/StoryGeneratorModal';
 import { DocumentAttachmentCard } from '../components/players/DocumentAttachmentCard';
 import { SanitizedArticleBody } from '../components/players/SanitizedArticleBody';
@@ -60,7 +69,9 @@ import {
   type VideoQualityRendition,
   type VideoSubtitleTrack,
 } from '../components/players/VideoPlayerBox';
-import { Breadcrumb, Button, ContentCard, type BreadcrumbItem } from '../components/ui';
+import { Alert, Breadcrumb, Button, ContentCard, type BreadcrumbItem } from '../components/ui';
+import { useAgeVisualTheme } from '../components/themes/AgeThemeController';
+import { VisualElementSlot } from '../components/themes/VisualElementSlot';
 import { useAge } from '../context/AgeContext';
 import { useContentStudyAndOffline } from '../hooks/useContentStudyAndOffline';
 import { usePageMeta } from '../hooks/usePageMeta';
@@ -152,6 +163,97 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
     text: string;
   } | null>(null);
   const [isStoryModalOpen, setIsStoryModalOpen] = useState(false);
+  const [isOfflineBundleModalOpen, setIsOfflineBundleModalOpen] = useState(false);
+  const [resumePositionSeconds, setResumePositionSeconds] = useState<number | null>(null);
+  const [redirectNoticeDismissed, setRedirectNoticeDismissed] = useState(false);
+  const isRedirectedLanding = useMemo(() => {
+    const qIdx = currentRoute.indexOf('?');
+    if (qIdx < 0) return false;
+    return new URLSearchParams(currentRoute.slice(qIdx + 1)).get('redirected') === '1';
+  }, [currentRoute]);
+
+  const urlTimestampSeconds = useMemo(() => {
+    const windowSearch = typeof window !== 'undefined' ? window.location.search : '';
+    return parseTimestampFromUrl(currentRoute, windowSearch);
+  }, [currentRoute]);
+
+  const effectiveInitialSeek = useMemo(
+    () => resolveEffectiveInitialSeekSeconds(urlTimestampSeconds, resumePositionSeconds),
+    [urlTimestampSeconds, resumePositionSeconds],
+  );
+
+  const { setDetailContentAgeKeys } = useAgeVisualTheme();
+
+  useEffect(() => {
+    const keys = detail?.targetAgeGroups?.map((g) => g.key) ?? [];
+    setDetailContentAgeKeys(keys);
+    return () => {
+      setDetailContentAgeKeys([]);
+    };
+  }, [detail?.targetAgeGroups, setDetailContentAgeKeys]);
+
+  useEffect(() => {
+    setRedirectNoticeDismissed(false);
+    setIsOfflineBundleModalOpen(false);
+  }, [slug]);
+
+  useEffect(() => {
+    const contentId = detail?.item.id;
+    if (!contentId || !isAuthReady) {
+      setResumePositionSeconds(null);
+      return;
+    }
+    let active = true;
+    const viewerScope = resolveViewerScope(currentUser?.id ?? null);
+    void appContainer.playbackProgressService
+      .getProgressAsync(viewerScope, contentId)
+      .then((rec) => {
+        if (!active) return;
+        if (rec && !rec.completed && rec.positionSeconds >= 5) {
+          setResumePositionSeconds(rec.positionSeconds);
+        } else {
+          setResumePositionSeconds(null);
+        }
+      })
+      .catch(() => {
+        if (active) setResumePositionSeconds(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [detail?.item.id, currentUser?.id, isAuthReady]);
+
+  const handlePlaybackProgress = useCallback(
+    (
+      positionSeconds: number,
+      durationSeconds: number,
+      options?: { forceFlush?: boolean; ended?: boolean },
+    ) => {
+      const contentId = detailRef.current?.item.id;
+      if (!contentId) return;
+      const viewerScope = resolveViewerScope(currentUser?.id ?? null);
+      void appContainer.playbackProgressService.saveProgressAsync({
+        viewerScope,
+        contentId,
+        positionSeconds,
+        durationSeconds,
+        forceFlush: options?.forceFlush,
+        ended: options?.ended,
+      });
+      if (options?.ended) {
+        setResumePositionSeconds(null);
+      }
+    },
+    [currentUser?.id],
+  );
+
+  const handleRestartFromBeginning = useCallback(() => {
+    const contentId = detailRef.current?.item.id;
+    if (!contentId) return;
+    const viewerScope = resolveViewerScope(currentUser?.id ?? null);
+    setResumePositionSeconds(null);
+    void appContainer.playbackProgressService.resetProgressAsync(viewerScope, contentId);
+  }, [currentUser?.id]);
 
   const trackedKeyRef = useRef<string | null>(null);
   const loadedSlugRef = useRef<string | null>(null);
@@ -196,6 +298,19 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
         loadedSlugRef.current = slug;
 
         if (res.status === 'not_found') {
+          const resolvedRedirect = await appContainer.redirectService.resolveRedirectAsync(slug);
+          if (!active) return;
+          if (resolvedRedirect) {
+            const targetHash = buildRedirectTargetHash(
+              resolvedRedirect.targetItem,
+              currentRoute,
+              undefined,
+              typeof window !== 'undefined' ? window.location.search : '',
+            );
+            navigateToHash(targetHash, { replace: true });
+            return;
+          }
+
           const fallbackPack =
             await appContainer.offlineReadingService.getOfflinePackBySlugAsync(
               slug,
@@ -990,6 +1105,17 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
       <div className="max-w-5xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8">
         <Breadcrumb items={breadcrumbItems} ariaLabel={t('catalog.breadcrumb.ariaLabel')} />
 
+        {isRedirectedLanding && !redirectNoticeDismissed && (
+          <Alert
+            variant="info"
+            message={t('contentDetail.redirectedNotice')}
+            onDismiss={() => setRedirectNoticeDismissed(true)}
+          />
+        )}
+
+        {/* Stage 48: Admin visual placement slot above film detail header */}
+        <VisualElementSlot slot="content_detail_header" />
+
         {/* Film Hero Metadata Header */}
         <header className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-8 space-y-4">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs sm:text-sm text-[var(--color-muted)] tabular-nums-strict">
@@ -1195,6 +1321,14 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
                     ? t('offline.action.savedButton')
                     : t('offline.action.saveButton')}
                 </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsOfflineBundleModalOpen(true)}
+                  startIcon={<Archive className="w-4 h-4" />}
+                >
+                  {t('educator47.bundle.openButton')}
+                </Button>
               </div>
 
               {(shareFeedback || studyAndOffline.offlineNotice) && (
@@ -1238,6 +1372,7 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
         {/* Dedicated Cinema Player & Signed Member Download Bar */}
         <div className="space-y-3">
           <VideoPlayerBox
+            contentId={item.id}
             blobUrl={mainMedia?.blobUrl ?? null}
             externalUrl={primaryFile?.externalUrl ?? null}
             embedUrl={embedUrl}
@@ -1253,6 +1388,12 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
             timestampMarkers={studyAndOffline.timestampMarkers}
             onAddTimestampBookmark={studyAndOffline.handleAddTimestampBookmark}
             onTimeChange={studyAndOffline.setCurrentMediaSeconds}
+            initialSeekSeconds={effectiveInitialSeek.seconds}
+            initialSeekSource={effectiveInitialSeek.source}
+            resumePositionSeconds={resumePositionSeconds}
+            onRestartFromBeginning={handleRestartFromBeginning}
+            onPlaybackProgress={handlePlaybackProgress}
+            shareRouteHash={`/films/${encodeURIComponent(item.slug)}`}
           />
 
           {primaryFile &&
@@ -1551,6 +1692,9 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
           </section>
         )}
 
+        {/* Advisory Poll Box (Stage 46) */}
+        <ContentAdvisoryPollBox content={detail.item} />
+
         {/* Comments Section */}
         <ContentCommentsSection contentId={detail.item.id} contentSlug={detail.item.slug} />
 
@@ -1583,6 +1727,13 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
           siteTitle={siteTitle}
         />
       )}
+
+      <OfflineBundleModal
+        isOpen={isOfflineBundleModalOpen}
+        contentId={item.id}
+        contentTitle={item.title}
+        onClose={() => setIsOfflineBundleModalOpen(false)}
+      />
     </MainLayout>
   );
 }

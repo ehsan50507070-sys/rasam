@@ -17,6 +17,7 @@ import { toPersianDigits } from '../../resources/formatters';
 import { t } from '../../resources/i18n';
 import { navigateToHash } from '../../router/HashRouter';
 import { AdminLayout } from '../AdminLayout';
+import { DuplicateWarningCard } from '../components/DuplicateWarningCard';
 import { ContentFormModals } from './contentForm/ContentFormModals';
 import { type FormTabKey } from './contentForm/types';
 import { useAdminContentForm } from './contentForm/useAdminContentForm';
@@ -114,7 +115,12 @@ export function AdminContentFormPage({
 
             <Button
               variant="secondary"
-              disabled={form.isSaving || form.isPublishing || form.isLoading}
+              disabled={
+                form.isSaving ||
+                form.isPublishing ||
+                form.isLoading ||
+                form.isDuplicateSaveBlocked
+              }
               onClick={() => void form.handleSave()}
               startIcon={<Save className="w-4 h-4" />}
             >
@@ -128,7 +134,12 @@ export function AdminContentFormPage({
             {form.status !== ContentStatus.Published && (
               <Button
                 variant="primary"
-                disabled={form.isSaving || form.isPublishing || form.isLoading}
+                disabled={
+                  form.isSaving ||
+                  form.isPublishing ||
+                  form.isLoading ||
+                  form.isDuplicateSaveBlocked
+                }
                 onClick={() => void form.handlePublish()}
                 startIcon={<CheckCircle2 className="w-4 h-4" />}
               >
@@ -232,6 +243,21 @@ export function AdminContentFormPage({
                 </div>
               )}
           </div>
+        )}
+
+        {/* Stage 45 Duplicate Content Detection & SuperAdmin Override Card */}
+        {!form.isLoading && form.duplicateCheck?.isBlocked && (
+          <DuplicateWarningCard
+            duplicateCheck={form.duplicateCheck}
+            canOverride={form.canOverrideDuplicate}
+            overrideConfirmed={form.duplicateOverrideConfirmed}
+            onOverrideConfirmedChange={form.setDuplicateOverrideConfirmed}
+            overrideNote={form.duplicateOverrideNote}
+            onOverrideNoteChange={form.setDuplicateOverrideNote}
+            onRestoredFromTrash={() => {
+              void form.recheckDuplicates();
+            }}
+          />
         )}
 
         {/* Feedback & Validation Checklist Errors */}

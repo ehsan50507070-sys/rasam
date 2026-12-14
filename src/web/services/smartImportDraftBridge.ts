@@ -6,6 +6,8 @@ import type {
 export interface SmartImportDraftTransfer {
   draft: SmartImportParsedDraft;
   suggestions: SmartImportSuggestions;
+  duplicateOverrideConfirmed?: boolean;
+  duplicateOverrideNote?: string;
 }
 
 let pendingTransfer: SmartImportDraftTransfer | null = null;

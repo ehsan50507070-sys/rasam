@@ -17,6 +17,8 @@ import {
 import type { GameAgeGroup, GameItem } from '../domain/games';
 import type { AnnouncementItem, HeroSlide, HomeShelf, StaticPage } from '../domain/layout';
 import type { BookInfo, FilmInfo } from '../domain/portals';
+import type { AdvisoryPoll, PollResponse } from '../domain/polls';
+import type { ContentRedirect } from '../domain/redirects';
 import { ContentRequestStatus, type ContentRequestItem } from '../domain/requests';
 import type { FeatureFlag, SiteSetting } from '../domain/settings';
 import type { ContentSubtitle } from '../domain/subtitles';
@@ -81,6 +83,12 @@ export interface PortableSurvivalDataset {
   publicUsers: SafePublicUserRef[];
   /** Stage 44: Full UTF-8 WebVTT multilingual subtitles */
   subtitles?: ContentSubtitle[];
+  /** Stage 45: Safe HTTP 301 redirect rules for deleted/duplicate contents */
+  redirects?: ContentRedirect[];
+  /** Stage 46: Admin-configurable advisory polls */
+  polls?: AdvisoryPoll[];
+  /** Stage 46: Advisory poll responses (strictly advisory, zero PII) */
+  pollResponses?: PollResponse[];
 }
 
 export interface PortableSurvivalExportMeta {
@@ -256,6 +264,7 @@ export function computeSurvivalCounts(dataset: PortableSurvivalDataset): Surviva
     sources: dataset.sources.length,
     files: dataset.files.length,
     subtitles: (dataset.subtitles ?? []).length,
+    redirects: (dataset.redirects ?? []).length,
     films: dataset.filmInfos.length,
     books: dataset.bookInfos.length,
     collections: dataset.collections.length,
@@ -266,6 +275,8 @@ export function computeSurvivalCounts(dataset: PortableSurvivalDataset): Surviva
     games: dataset.games.length,
     comments: dataset.comments.length,
     requests: dataset.contentRequests.length,
+    polls: (dataset.polls ?? []).length,
+    pollResponses: (dataset.pollResponses ?? []).length,
   };
 }
 
@@ -600,6 +611,11 @@ export function buildSurvivalExcelXml(
         meta.counts.subtitles ?? (dataset.subtitles ?? []).length,
         'زیرنویس‌های کامل UTF-8 WebVTT (شیت زیرنویس‌ها با قطعه‌بندی امن ۳۰٬۰۰۰ کاراکتری)',
       ],
+      [
+        'تعداد قوانین ریدایرکت (۳۰۱)',
+        meta.counts.redirects ?? (dataset.redirects ?? []).length,
+        'قوانین هدایت لینک محتواهای تکراری حذف‌شده (شیت ریدایرکت‌ها — آماده انتقال HTTP 301)',
+      ],
       ['تعداد شناسنامه فیلم', meta.counts.films, 'اطلاعات تخصصی تالار فیلم'],
       ['تعداد شناسنامه کتاب', meta.counts.books, 'اطلاعات تخصصی تالار کتاب'],
       ['تعداد مجموعه‌ها و پرونده‌ها', meta.counts.collections, 'پرونده‌ها، دوره‌ها و سلسله‌مطالب'],
@@ -610,6 +626,16 @@ export function buildSurvivalExcelXml(
       ['تعداد بازی‌های آموزشی', meta.counts.games, 'بازی‌های منتشرشده و پیش‌نویس'],
       ['تعداد دیدگاه‌ها', meta.counts.comments, 'دیدگاه‌های کاربران (بدون اطلاعات محرمانه)'],
       ['تعداد درخواست‌های محتوا', meta.counts.requests, 'پیشنهادها و درخواست‌های مخاطبان'],
+      [
+        'تعداد نظرسنجی‌های مشورتی',
+        meta.counts.polls ?? (dataset.polls ?? []).length,
+        'نظرسنجی‌های مشورتی ادمین (شیت نظرسنجی‌ها)',
+      ],
+      [
+        'تعداد پاسخ‌های نظرسنجی',
+        meta.counts.pollResponses ?? (dataset.pollResponses ?? []).length,
+        'بازخوردهای مشورتی کاربران (شیت پاسخ‌های_نظرسنجی با محافظت فرمول)',
+      ],
       [
         'سیاست امنیت داده',
         'بدون اطلاعات محرمانه و PII',
@@ -659,6 +685,8 @@ export function buildSurvivalExcelXml(
       { header: 'سال ساخت', width: 85 },
       { header: 'گوینده', width: 150 },
       { header: 'تاریخ بازبینی', width: 120 },
+      { header: 'آخرین بررسی ناظر', width: 150 },
+      { header: 'بررسی‌کننده', width: 140 },
       { header: 'ویژه', width: 60 },
       { header: 'کلید تصویر شاخص', width: 180 },
       { header: 'بازدید', width: 75 },
@@ -736,6 +764,8 @@ export function buildSurvivalExcelXml(
         item.productionYear ?? null,
         item.speakerName ?? '',
         item.reviewDueDate ?? '',
+        item.lastReviewedAt ?? '',
+        item.lastReviewedBy ?? '',
         item.isFeatured,
         item.thumbnailKey ?? '',
         item.viewCount,
@@ -1195,12 +1225,179 @@ export function buildSurvivalExcelXml(
     ]),
   };
 
+  // Stage 45 dedicated RTL worksheet: ریدایرکت‌ها (HTTP 301 migration ready)
+  const sortedRedirects = [...(dataset.redirects ?? [])].sort((a, b) =>
+    a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+  );
+  const redirectsSheet: WorksheetDefinition = {
+    name: 'ریدایرکت‌ها',
+    columns: [
+      { header: 'شناسه ریدایرکت', width: 150 },
+      { header: 'شناسه مبدأ', width: 85 },
+      { header: 'نامک مبدأ', width: 170 },
+      { header: 'شناسه مقصد', width: 85 },
+      { header: 'عنوان مقصد', width: 220 },
+      { header: 'نامک مقصد', width: 170 },
+      { header: 'کد HTTP', width: 70 },
+      { header: 'دلیل', width: 200 },
+      { header: 'تعداد هدایت', width: 80 },
+      { header: 'آخرین هدایت', width: 150 },
+      { header: 'ایجادکننده', width: 130 },
+      { header: 'تاریخ ایجاد', width: 150 },
+    ],
+    rows: sortedRedirects.map((rule) => {
+      const targetNumId = Number.parseInt(rule.targetContentId, 10);
+      const targetContent = Number.isFinite(targetNumId)
+        ? maps.contentById.get(targetNumId)
+        : undefined;
+      return [
+        rule.id,
+        rule.sourceContentId,
+        rule.sourceSlug ?? '',
+        rule.targetContentId,
+        targetContent?.title ?? '',
+        targetContent?.slug ?? '',
+        301,
+        rule.reason ?? '',
+        rule.hitCount ?? 0,
+        rule.lastHitAt ?? '',
+        rule.createdBy,
+        rule.createdAt,
+      ];
+    }),
+  };
+
+  // Stage 46 dedicated RTL worksheets: نظرسنجی‌ها و پاسخ‌های_نظرسنجی
+  const sortedPolls = [...(dataset.polls ?? [])].sort(
+    (a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt),
+  );
+  const sortedPollResponses = [...(dataset.pollResponses ?? [])].sort((a, b) =>
+    a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+  );
+  const pollById = new Map<string, AdvisoryPoll>();
+  for (const poll of sortedPolls) {
+    pollById.set(poll.id, poll);
+  }
+  const pollStatsById = new Map<
+    string,
+    { total: number; yes: number; no: number; descriptive: number; unreviewed: number }
+  >();
+  for (const resp of sortedPollResponses) {
+    const bucket = pollStatsById.get(resp.pollId) ?? {
+      total: 0,
+      yes: 0,
+      no: 0,
+      descriptive: 0,
+      unreviewed: 0,
+    };
+    bucket.total += 1;
+    if (resp.choice === 'yes') bucket.yes += 1;
+    else if (resp.choice === 'no') bucket.no += 1;
+    if (typeof resp.text === 'string' && resp.text.trim().length > 0) bucket.descriptive += 1;
+    if (!resp.isReviewedByAdmin) bucket.unreviewed += 1;
+    pollStatsById.set(resp.pollId, bucket);
+  }
+
+  const pollsSheet: WorksheetDefinition = {
+    name: 'نظرسنجی‌ها',
+    columns: [
+      { header: 'شناسه نظرسنجی', width: 150 },
+      { header: 'عنوان', width: 180 },
+      { header: 'پرسش', width: 280 },
+      { header: 'نوع', width: 95 },
+      { header: 'فعال', width: 65 },
+      { header: 'دامنه نمایش', width: 120 },
+      { header: 'قالب هدف', width: 100 },
+      { header: 'محتوای هدف', width: 180 },
+      { header: 'کل پاسخ‌ها', width: 85 },
+      { header: 'تعداد بله', width: 80 },
+      { header: 'تعداد خیر', width: 80 },
+      { header: 'تعداد تشریحی', width: 90 },
+      { header: 'بررسی‌نشده', width: 85 },
+      { header: 'ترتیب', width: 65 },
+      { header: 'تاریخ ایجاد', width: 150 },
+    ],
+    rows: sortedPolls.map((poll) => {
+      const st = pollStatsById.get(poll.id) ?? {
+        total: 0,
+        yes: 0,
+        no: 0,
+        descriptive: 0,
+        unreviewed: 0,
+      };
+      const targetNumId = poll.targetContentId
+        ? Number.parseInt(poll.targetContentId, 10)
+        : NaN;
+      const targetContent = Number.isFinite(targetNumId)
+        ? maps.contentById.get(targetNumId)
+        : undefined;
+      return [
+        poll.id,
+        poll.title,
+        poll.question,
+        poll.type === 'yes_no' ? 'بله/خیر' : 'تشریحی',
+        Boolean(poll.isActive),
+        poll.scope === 'all' ? 'همه محتواها' : poll.scope === 'format' ? 'قالب خاص' : 'محتوای خاص',
+        poll.targetFormat ? (PERSIAN_FORMAT_LABELS[poll.targetFormat] ?? poll.targetFormat) : '',
+        targetContent ? `${targetContent.title} (#${targetContent.id})` : (poll.targetContentId ?? ''),
+        st.total,
+        st.yes,
+        st.no,
+        st.descriptive,
+        st.unreviewed,
+        poll.sortOrder,
+        poll.createdAt,
+      ];
+    }),
+  };
+
+  const pollResponsesSheet: WorksheetDefinition = {
+    name: 'پاسخ‌های_نظرسنجی',
+    columns: [
+      { header: 'شناسه پاسخ', width: 150 },
+      { header: 'شناسه نظرسنجی', width: 150 },
+      { header: 'عنوان نظرسنجی', width: 180 },
+      { header: 'شناسه محتوا', width: 85 },
+      { header: 'عنوان محتوا', width: 200 },
+      { header: 'گزینه', width: 80 },
+      { header: 'پاسخ تشریحی', width: 340 },
+      { header: 'بررسی‌شده توسط ناظر', width: 110 },
+      { header: 'تاریخ ثبت', width: 150 },
+    ],
+    rows: sortedPollResponses.map((resp, idx) => {
+      const poll = pollById.get(resp.pollId);
+      const cidNum = Number.parseInt(resp.contentId, 10);
+      const content = Number.isFinite(cidNum) ? maps.contentById.get(cidNum) : undefined;
+      const safeText = splitLongCellIfNeeded(
+        resp.text ?? '',
+        'pollResponse',
+        idx + 1,
+        'text',
+        overflowRows,
+      );
+      return [
+        resp.id,
+        resp.pollId,
+        poll?.title ?? '',
+        resp.contentId,
+        content?.title ?? '',
+        resp.choice === 'yes' ? 'بله' : resp.choice === 'no' ? 'خیر' : '',
+        safeText,
+        Boolean(resp.isReviewedByAdmin),
+        resp.createdAt,
+      ];
+    }),
+  };
+
   const sheets: WorksheetDefinition[] = [
     summarySheet,
     contentsSheet,
     sourcesSheet,
     filesSheet,
     subtitlesSheet,
+    redirectsSheet,
+    pollsSheet,
+    pollResponsesSheet,
     filmBookSheet,
     collectionsSheet,
     taxonomySheet,
@@ -1313,6 +1510,8 @@ export function buildSurvivalContentsCsv(dataset: PortableSurvivalDataset): stri
     'سال ساخت',
     'گوینده',
     'تاریخ بازبینی',
+    'آخرین بررسی ناظر',
+    'بررسی‌کننده',
     'منابع',
     'ویژه',
     'بازدید',
@@ -1384,6 +1583,8 @@ export function buildSurvivalContentsCsv(dataset: PortableSurvivalDataset): stri
       item.productionYear ?? null,
       item.speakerName ?? '',
       item.reviewDueDate ?? '',
+      item.lastReviewedAt ?? '',
+      item.lastReviewedBy ?? '',
       sourcesText,
       item.isFeatured,
       item.viewCount,

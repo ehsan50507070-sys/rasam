@@ -23,6 +23,7 @@ export interface IContentRepository {
   getContentItemBySlug(slug: string): Promise<ContentItem | null>;
   createContentItem(item: Omit<ContentItem, 'id'>): Promise<ContentItem>;
   updateContentItem(item: ContentItem): Promise<void>;
+  deleteContentItem?(id: number): Promise<void>;
 
   getSourcesByContentId(contentId: number): Promise<ContentSource[]>;
   getAllSources(): Promise<ContentSource[]>;

@@ -18,6 +18,7 @@ import {
 } from '../../core/domain/taxonomy';
 import { useAuth } from '../auth/AuthContext';
 import { Button } from '../components/ui';
+import { VisualElementSlot } from '../components/themes/VisualElementSlot';
 import { useAge } from '../context/AgeContext';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { MainLayout } from '../layouts/MainLayout';
@@ -344,6 +345,9 @@ export function GamesPortalPage({ currentRoute }: GamesPortalPageProps) {
             </p>
           </div>
         </header>
+
+        {/* Stage 48: Admin visual placement slot for Portals Header */}
+        <VisualElementSlot slot="portals_header" />
 
         {/* Filter Bar */}
         <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-4 sm:p-5 space-y-4">

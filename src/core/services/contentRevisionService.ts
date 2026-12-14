@@ -143,6 +143,13 @@ export function toContentRevisionSummary(
     changeNote: revision.changeNote,
     restoredFromVersion: revision.restoredFromVersion,
     createdAt: revision.createdAt,
+    isInternational: revision.isInternational,
+    targetGender: revision.targetGender,
+    audienceLevel: revision.audienceLevel,
+    impactTier: revision.impactTier,
+    reviewDueDate: revision.reviewDueDate,
+    lastReviewedAt: revision.lastReviewedAt,
+    lastReviewedBy: revision.lastReviewedBy,
   };
 }
 
@@ -169,7 +176,13 @@ function isSnapshotContentIdentical(
     sortedNumericKey(latest.topicIds) === sortedNumericKey(candidate.topicIds) &&
     sortedNumericKey(latest.tagIds) === sortedNumericKey(candidate.tagIds) &&
     sortedNumericKey(latest.personIds) === sortedNumericKey(candidate.personIds) &&
-    sortedNumericKey(latest.ageGroupIds) === sortedNumericKey(candidate.ageGroupIds)
+    sortedNumericKey(latest.ageGroupIds) === sortedNumericKey(candidate.ageGroupIds) &&
+    Boolean(latest.isInternational) === Boolean(candidate.isInternational) &&
+    (latest.targetGender ?? 'all') === (candidate.targetGender ?? 'all') &&
+    (latest.audienceLevel ?? 'public') === (candidate.audienceLevel ?? 'public') &&
+    (latest.impactTier ?? 'normal') === (candidate.impactTier ?? 'normal') &&
+    (latest.reviewDueDate ?? null) === (candidate.reviewDueDate ?? null) &&
+    (latest.lastReviewedAt ?? null) === (candidate.lastReviewedAt ?? null)
   );
 }
 
@@ -254,6 +267,14 @@ export class ContentRevisionService {
         tagIds,
         personIds,
         ageGroupIds,
+        isInternational: Boolean(item.isInternational),
+        targetGender: item.targetGender ?? 'all',
+        audienceLevel: item.audienceLevel ?? 'public',
+        impactTier: item.impactTier,
+        reviewDueDate: item.reviewDueDate ?? null,
+        lastReviewedAt: item.lastReviewedAt ?? null,
+        lastReviewedBy: item.lastReviewedBy,
+        lastReviewNote: item.lastReviewNote,
       })
     ) {
       return latest;
@@ -291,6 +312,14 @@ export class ContentRevisionService {
       restoredFromVersion:
         eventType === 'rollback' ? (params.restoredFromVersion ?? null) : null,
       createdAt: this.clock.nowUtcIso(),
+      isInternational: Boolean(item.isInternational),
+      targetGender: item.targetGender ?? 'all',
+      audienceLevel: item.audienceLevel ?? 'public',
+      impactTier: item.impactTier,
+      reviewDueDate: item.reviewDueDate ?? null,
+      lastReviewedAt: item.lastReviewedAt ?? null,
+      lastReviewedBy: item.lastReviewedBy,
+      lastReviewNote: item.lastReviewNote,
     });
 
     // Enforce retention cap by pruning the oldest revisions while preserving monotonic version numbers

@@ -1,4 +1,10 @@
-import type { ContentFormat, ContentStatus } from './content';
+import type {
+  AudienceLevel,
+  ContentFormat,
+  ContentImpactTier,
+  ContentStatus,
+  TargetGender,
+} from './content';
 
 export type ContentRevisionEventType =
   | 'created'
@@ -48,6 +54,15 @@ export interface ContentRevision {
   restoredFromVersion: number | null;
   /** ISO 8601 UTC timestamp */
   createdAt: string;
+  /** Stage 46: Optional snapshot of Stage 42/46 editorial metadata for 1-click quick-edit rollback */
+  isInternational?: boolean;
+  targetGender?: TargetGender;
+  audienceLevel?: AudienceLevel;
+  impactTier?: ContentImpactTier;
+  reviewDueDate?: string | null;
+  lastReviewedAt?: string | null;
+  lastReviewedBy?: string;
+  lastReviewNote?: string;
 }
 
 export interface ContentRevisionSummary {
@@ -75,4 +90,11 @@ export interface ContentRevisionSummary {
   changeNote: string | null;
   restoredFromVersion: number | null;
   createdAt: string;
+  isInternational?: boolean;
+  targetGender?: TargetGender;
+  audienceLevel?: AudienceLevel;
+  impactTier?: ContentImpactTier;
+  reviewDueDate?: string | null;
+  lastReviewedAt?: string | null;
+  lastReviewedBy?: string;
 }

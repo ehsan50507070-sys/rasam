@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { formatDurationSeconds } from '../../../core/services/contentIdentityService';
 import { formatNumber } from '../../resources/formatters';
 import { getActiveLanguage, t } from '../../resources/i18n';
+import { VisualElementSlot } from '../themes/VisualElementSlot';
 
 export interface ContentCardProps {
   title: string;
@@ -73,23 +74,26 @@ export function ContentCard({
               </span>
             )}
             {isElite && (
-              <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-semibold rounded-[var(--radius-control)] bg-[var(--color-surface)]/95 text-[var(--color-text)] border border-[var(--color-border-strong)] shadow-sm">
+              <span className="rassam-child-hide-dense inline-flex items-center px-2 py-0.5 text-[11px] font-semibold rounded-[var(--radius-control)] bg-[var(--color-surface)]/95 text-[var(--color-text)] border border-[var(--color-border-strong)] shadow-sm">
                 {t('ui.contentCard.eliteBadge')}
               </span>
             )}
             {isInternational && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded-[var(--radius-control)] bg-[var(--color-surface)]/95 text-[var(--color-primary)] border border-[var(--color-border-strong)] shadow-sm">
+              <span className="rassam-child-hide-dense inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded-[var(--radius-control)] bg-[var(--color-surface)]/95 text-[var(--color-primary)] border border-[var(--color-border-strong)] shadow-sm">
                 <Globe className="w-3 h-3 shrink-0" aria-hidden="true" />
                 <span>{t('ui.contentCard.internationalBadge')}</span>
               </span>
             )}
           </div>
         )}
+
+        {/* Stage 48: Optional admin corner sticker on content cards (non-blocking) */}
+        <VisualElementSlot slot="content_bank_card_corner" />
       </div>
 
       <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-3 text-start">
         <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--color-muted)]">
+          <div className="rassam-youth-meta-emphasis flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--color-muted)]">
             <span className="font-semibold text-[var(--color-text)]">{formatLabel}</span>
             <span aria-hidden="true">·</span>
             <span>{topicLabel}</span>
@@ -100,7 +104,7 @@ export function ContentCard({
           </h3>
 
           {summary && (
-            <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed line-clamp-2">
+            <p className="rassam-child-hide-dense text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed line-clamp-2">
               {summary}
             </p>
           )}
@@ -111,7 +115,7 @@ export function ContentCard({
             <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>{formattedDuration}</span>
           </span>
-          <span className="font-medium text-[var(--color-text)]">{topicLabel}</span>
+          <span className="rassam-child-hide-dense font-medium text-[var(--color-text)]">{topicLabel}</span>
         </div>
       </div>
     </>
@@ -122,7 +126,7 @@ export function ContentCard({
       <button
         type="button"
         onClick={onSelect}
-        className="group w-full h-full text-start bg-[var(--color-surface)] border border-[var(--color-border)] hover:border-[var(--color-border-strong)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] overflow-hidden flex flex-col transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+        className="rassam-content-card group w-full h-full text-start bg-[var(--color-surface)] border border-[var(--color-border)] hover:border-[var(--color-border-strong)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] overflow-hidden flex flex-col focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
       >
         {cardContent}
       </button>
@@ -130,7 +134,7 @@ export function ContentCard({
   }
 
   return (
-    <article className="group w-full h-full bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] overflow-hidden flex flex-col">
+    <article className="rassam-content-card group w-full h-full bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] overflow-hidden flex flex-col">
       {cardContent}
     </article>
   );

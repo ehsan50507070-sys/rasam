@@ -43,6 +43,22 @@ export const ADMIN_ROUTES: readonly AdminRouteSpec[] = [
     permissionDescKey: 'permissions.content.manage.desc',
   },
   {
+    id: 'moderation-desk',
+    path: '/admin/moderation-desk',
+    hash: '#/admin/moderation-desk',
+    labelKey: 'admin.nav.moderationDesk',
+    requirement: 'content.manage',
+    permissionDescKey: 'permissions.content.manage.desc',
+  },
+  {
+    id: 'polls',
+    path: '/admin/polls',
+    hash: '#/admin/polls',
+    labelKey: 'admin.nav.polls',
+    requirement: ['content.manage', 'settings.manage'],
+    permissionDescKey: 'permissions.content.manage.desc',
+  },
+  {
     id: 'collections',
     path: '/admin/collections',
     hash: '#/admin/collections',

@@ -9,10 +9,22 @@ import { LocaleProvider, useLocale } from './web/context/LocaleContext';
 import { HomePage } from './web/pages/HomePage';
 import { HashRouter, type HashRouteConfig } from './web/router/HashRouter';
 import { appContainer } from './web/services/appContainer';
+import { readDisplayPreferences } from './core/services/displayPreferencesService';
+import {
+  ThemeSyncController,
+  syncDisplayAndAgeDom,
+} from './web/components/themes/ThemeSyncController';
 import { ThemeManager } from './web/theme/ThemeManager';
 
-// Initialize age-adaptive theme tokens on <html>, record startup log, and ensure idempotent seed/bootstrap
+// Initialize display preferences (3 color themes, font family, scale) + age-adaptive tokens on <html> synchronously (zero FOUC)
 ThemeManager.initialize();
+const initialDisplayPrefs = readDisplayPreferences();
+syncDisplayAndAgeDom({
+  colorTheme: initialDisplayPrefs.colorTheme,
+  fontFamily: initialDisplayPrefs.fontFamily,
+  fontScale: initialDisplayPrefs.fontScale,
+  ageTheme: 'default',
+});
 appContainer.recordStartupLogOnce();
 void appContainer.ensureInitializedAtStartup();
 
@@ -204,7 +216,9 @@ export default function App() {
     <LocaleProvider>
       <AuthProvider>
         <AgeProvider>
-          <LocalizedAppShell />
+          <ThemeSyncController>
+            <LocalizedAppShell />
+          </ThemeSyncController>
         </AgeProvider>
       </AuthProvider>
     </LocaleProvider>

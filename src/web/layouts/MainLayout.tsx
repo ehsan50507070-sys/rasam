@@ -18,6 +18,8 @@ import { useAuth } from '../auth/AuthContext';
 import { HeaderSearchBox } from '../components/HeaderSearchBox';
 import { NewsTickerBar } from '../components/NewsTickerBar';
 import { TopicMegaMenu, TopicMobileAccordion } from '../components/TopicMegaMenu';
+import { DisplaySettingsPopover } from '../components/layout/DisplaySettingsPopover';
+import { VisualElementSlot } from '../components/themes/VisualElementSlot';
 import { useAge } from '../context/AgeContext';
 import { useLocale } from '../context/LocaleContext';
 import { formatNumber } from '../resources/formatters';
@@ -100,6 +102,21 @@ export function MainLayout({
       unsubPwa();
     };
   }, []);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [mobileMenuOpen]);
 
   useEffect(() => {
     if (lastSwitchNotice && effectiveAgeGroup) {
@@ -267,7 +284,7 @@ export function MainLayout({
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--color-bg)] text-[var(--color-text)] overflow-x-hidden">
+    <div className="min-h-screen flex flex-col bg-[var(--color-bg)] text-[var(--color-text)] overflow-x-clip">
       {/* Stage 26: Full-width Urgent News Ticker directly above sticky Header */}
       <NewsTickerBar currentRoute={currentRoute} />
 
@@ -305,8 +322,9 @@ export function MainLayout({
             className="hidden md:block flex-1 max-w-md"
           />
 
-          {/* Left (RTL End): Language switcher, Age switcher, personalization, favorites, account */}
+          {/* Left (RTL End): Display settings, Language switcher, personalization, favorites, account (NO age switcher — Stage 43 invariant) */}
           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+            <DisplaySettingsPopover />
             <div
               role="group"
               aria-label={t('layout.header.languageSwitchAria')}
@@ -587,201 +605,247 @@ export function MainLayout({
             </span>
           </div>
 
-          {/* Mobile Live Search + Compact Nav Links */}
-          <div className="md:hidden py-2.5 space-y-2.5">
+          {/* Mobile Live Search */}
+          <div className="md:hidden py-2.5">
             <HeaderSearchBox
               currentRoute={currentRoute}
               inputId="mobile-search-input"
               onNavigate={() => setMobileMenuOpen(false)}
             />
-
-            {mobileMenuOpen && (
-              <div className="pt-2 border-t border-[var(--color-border)] space-y-2.5">
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-                  <a
-                    href="#/"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={`py-1 whitespace-nowrap ${
-                      normalizedPath === '/'
-                        ? 'font-bold text-[var(--color-text)] underline underline-offset-4'
-                        : 'text-[var(--color-muted)]'
-                    }`}
-                  >
-                    {t('layout.nav.home')}
-                  </a>
-                  <a
-                    href="#/content"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={`py-1 whitespace-nowrap ${
-                      isContentBankActive
-                        ? 'font-bold text-[var(--color-text)] underline underline-offset-4'
-                        : 'text-[var(--color-muted)]'
-                    }`}
-                  >
-                    {t('layout.nav.contentBank')}
-                  </a>
-                  <a
-                    href="#/collections"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={`py-1 whitespace-nowrap ${
-                      isCollectionsActive
-                        ? 'font-bold text-[var(--color-text)] underline underline-offset-4'
-                        : 'text-[var(--color-muted)]'
-                    }`}
-                  >
-                    {t('layout.nav.collections')}
-                  </a>
-                  {isFilmsEnabled && (
-                    <a
-                      href="#/films"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={`py-1 whitespace-nowrap ${
-                        isFilmsActive
-                          ? 'font-bold text-[var(--color-text)] underline underline-offset-4'
-                          : 'text-[var(--color-muted)]'
-                      }`}
-                    >
-                      {t('layout.nav.films')}
-                    </a>
-                  )}
-                  {isBooksEnabled && (
-                    <a
-                      href="#/books"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={`py-1 whitespace-nowrap ${
-                        isBooksActive
-                          ? 'font-bold text-[var(--color-text)] underline underline-offset-4'
-                          : 'text-[var(--color-muted)]'
-                      }`}
-                    >
-                      {t('layout.nav.books')}
-                    </a>
-                  )}
-                  {isGamesEnabled && (
-                    <a
-                      href="#/games"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={`py-1 whitespace-nowrap ${
-                        isGamesActive
-                          ? 'font-bold text-[var(--color-text)] underline underline-offset-4'
-                          : 'text-[var(--color-muted)]'
-                      }`}
-                    >
-                      {t('layout.nav.games')}
-                    </a>
-                  )}
-                  {isContentRequestsEnabled && (
-                    <a
-                      href="#/requests"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={`py-1 whitespace-nowrap ${
-                        isRequestsActive
-                          ? 'font-bold text-[var(--color-text)] underline underline-offset-4'
-                          : 'text-[var(--color-muted)]'
-                      }`}
-                    >
-                      {t('layout.nav.requests')}
-                    </a>
-                  )}
-                  <a
-                    href="#/health"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={`py-1 whitespace-nowrap ${
-                      normalizedPath === '/health'
-                        ? 'font-bold text-[var(--color-text)] underline underline-offset-4'
-                        : 'text-[var(--color-muted)]'
-                    }`}
-                  >
-                    {t('layout.nav.health')}
-                  </a>
-                  {envConfig.isDevPreview && (
-                    <a
-                      href="#/dev/components"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={`py-1 whitespace-nowrap ${
-                        normalizedPath === '/dev/components'
-                          ? 'font-bold text-[var(--color-text)] underline underline-offset-4'
-                          : 'text-[var(--color-muted)]'
-                      }`}
-                    >
-                      {t('layout.nav.devComponents')}
-                    </a>
-                  )}
-                </div>
-
-                <TopicMobileAccordion onNavigate={() => setMobileMenuOpen(false)} />
-
-                <div className="pt-2 border-t border-[var(--color-border)] flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={personalizationState.effectiveEnabled}
-                    aria-label={t('layout.header.personalizeToggleAria')}
-                    disabled={!personalizationState.globalEnabled || isTogglingPersonalization}
-                    onClick={() => void handleTogglePersonalization()}
-                    className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-[var(--radius-control)] border transition-colors whitespace-nowrap ${
-                      !personalizationState.globalEnabled
-                        ? 'bg-[var(--color-surface-alt)] text-[var(--color-muted)] border-[var(--color-border)] opacity-60 cursor-not-allowed'
-                        : personalizationState.effectiveEnabled
-                          ? 'bg-[var(--color-accent)] text-[var(--color-on-accent)] border-transparent'
-                          : 'bg-[var(--color-surface)] text-[var(--color-text)] border-[var(--color-border)]'
-                    }`}
-                  >
-                    <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span>
-                      {!personalizationState.globalEnabled
-                        ? t('layout.header.personalizeDisabledByAdmin')
-                        : personalizationState.effectiveEnabled
-                          ? t('layout.header.personalizeActive')
-                          : t('layout.header.personalizeInactive')}
-                    </span>
-                  </button>
-                </div>
-
-                {currentUser && (
-                  <div className="pt-2 border-t border-[var(--color-border)] flex flex-wrap items-center gap-2">
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={() => {
-                        setMobileMenuOpen(false);
-                        navigateToHash('/account/profile');
-                      }}
-                      startIcon={<User className="w-3.5 h-3.5" />}
-                    >
-                      {t('layout.header.profileAction')}
-                    </Button>
-                    {currentUser.passwordHash !== null && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          setMobileMenuOpen(false);
-                          navigateToHash('/account/change-password');
-                        }}
-                        startIcon={<KeyRound className="w-3.5 h-3.5" />}
-                      >
-                        {t('layout.header.changePasswordAction')}
-                      </Button>
-                    )}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setMobileMenuOpen(false);
-                        void logout().then(() => navigateToHash('/'));
-                      }}
-                      startIcon={<LogOut className="w-3.5 h-3.5" />}
-                    >
-                      {t('layout.header.logoutAction')}
-                    </Button>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         </div>
       </nav>
+
+      {/* Stage 48: Real Slide-Over Mobile Drawer with dedicated Top & Bottom Visual Slots */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-50 md:hidden flex"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('layout.header.menuToggleAria')}
+        >
+          {/* Backdrop */}
+          <div
+            onClick={() => setMobileMenuOpen(false)}
+            className="fixed inset-0 bg-black/50 backdrop-blur-[1px]"
+            aria-hidden="true"
+          />
+
+          {/* Drawer Panel (RTL-start / LTR-start aligned via logical border & shadow) */}
+          <aside className="relative z-10 w-[84vw] max-w-[320px] h-full bg-[var(--color-surface)] border-e border-[var(--color-border-strong)] shadow-2xl flex flex-col overflow-y-auto overflow-x-clip">
+            {/* Drawer Header + Stage 48 mobile_drawer_top Visual Slot */}
+            <div className="p-4 border-b border-[var(--color-border)] space-y-2.5 shrink-0">
+              <div className="flex items-center justify-between gap-2">
+                <a
+                  href="#/"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="text-base font-bold text-[var(--color-text)] truncate"
+                >
+                  {siteTitle || t('app.name')}
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label={t('layout.header.menuToggleAria')}
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-[var(--radius-control)] border border-[var(--color-border)] text-[var(--color-text)] hover:bg-[var(--color-surface-alt)] shrink-0"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+              <VisualElementSlot slot="mobile_drawer_top" />
+            </div>
+
+            {/* Drawer Navigation Body */}
+            <div className="p-4 space-y-4 flex-1">
+              <div className="flex flex-col gap-1 text-sm">
+                <a
+                  href="#/"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`px-2.5 py-2 rounded-[var(--radius-control)] transition-colors ${
+                    normalizedPath === '/'
+                      ? 'font-bold bg-[var(--color-surface-alt)] text-[var(--color-primary)]'
+                      : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+                  }`}
+                >
+                  {t('layout.nav.home')}
+                </a>
+                <a
+                  href="#/content"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`px-2.5 py-2 rounded-[var(--radius-control)] transition-colors ${
+                    isContentBankActive
+                      ? 'font-bold bg-[var(--color-surface-alt)] text-[var(--color-primary)]'
+                      : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+                  }`}
+                >
+                  {t('layout.nav.contentBank')}
+                </a>
+                <a
+                  href="#/collections"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`px-2.5 py-2 rounded-[var(--radius-control)] transition-colors ${
+                    isCollectionsActive
+                      ? 'font-bold bg-[var(--color-surface-alt)] text-[var(--color-primary)]'
+                      : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+                  }`}
+                >
+                  {t('layout.nav.collections')}
+                </a>
+                {isFilmsEnabled && (
+                  <a
+                    href="#/films"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={`px-2.5 py-2 rounded-[var(--radius-control)] transition-colors ${
+                      isFilmsActive
+                        ? 'font-bold bg-[var(--color-surface-alt)] text-[var(--color-primary)]'
+                        : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+                    }`}
+                  >
+                    {t('layout.nav.films')}
+                  </a>
+                )}
+                {isBooksEnabled && (
+                  <a
+                    href="#/books"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={`px-2.5 py-2 rounded-[var(--radius-control)] transition-colors ${
+                      isBooksActive
+                        ? 'font-bold bg-[var(--color-surface-alt)] text-[var(--color-primary)]'
+                        : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+                    }`}
+                  >
+                    {t('layout.nav.books')}
+                  </a>
+                )}
+                {isGamesEnabled && (
+                  <a
+                    href="#/games"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={`px-2.5 py-2 rounded-[var(--radius-control)] transition-colors ${
+                      isGamesActive
+                        ? 'font-bold bg-[var(--color-surface-alt)] text-[var(--color-primary)]'
+                        : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+                    }`}
+                  >
+                    {t('layout.nav.games')}
+                  </a>
+                )}
+                {isContentRequestsEnabled && (
+                  <a
+                    href="#/requests"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={`px-2.5 py-2 rounded-[var(--radius-control)] transition-colors ${
+                      isRequestsActive
+                        ? 'font-bold bg-[var(--color-surface-alt)] text-[var(--color-primary)]'
+                        : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+                    }`}
+                  >
+                    {t('layout.nav.requests')}
+                  </a>
+                )}
+                <a
+                  href="#/health"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`px-2.5 py-2 rounded-[var(--radius-control)] transition-colors ${
+                    normalizedPath === '/health'
+                      ? 'font-bold bg-[var(--color-surface-alt)] text-[var(--color-primary)]'
+                      : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+                  }`}
+                >
+                  {t('layout.nav.health')}
+                </a>
+                {envConfig.isDevPreview && (
+                  <a
+                    href="#/dev/components"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={`px-2.5 py-2 rounded-[var(--radius-control)] transition-colors ${
+                      normalizedPath === '/dev/components'
+                        ? 'font-bold bg-[var(--color-surface-alt)] text-[var(--color-primary)]'
+                        : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+                    }`}
+                  >
+                    {t('layout.nav.devComponents')}
+                  </a>
+                )}
+              </div>
+
+              <TopicMobileAccordion onNavigate={() => setMobileMenuOpen(false)} />
+
+              <div className="pt-3 border-t border-[var(--color-border)] flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={personalizationState.effectiveEnabled}
+                  aria-label={t('layout.header.personalizeToggleAria')}
+                  disabled={!personalizationState.globalEnabled || isTogglingPersonalization}
+                  onClick={() => void handleTogglePersonalization()}
+                  className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-[var(--radius-control)] border transition-colors whitespace-nowrap ${
+                    !personalizationState.globalEnabled
+                      ? 'bg-[var(--color-surface-alt)] text-[var(--color-muted)] border-[var(--color-border)] opacity-60 cursor-not-allowed'
+                      : personalizationState.effectiveEnabled
+                        ? 'bg-[var(--color-accent)] text-[var(--color-on-accent)] border-transparent'
+                        : 'bg-[var(--color-surface)] text-[var(--color-text)] border-[var(--color-border)]'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {!personalizationState.globalEnabled
+                      ? t('layout.header.personalizeDisabledByAdmin')
+                      : personalizationState.effectiveEnabled
+                        ? t('layout.header.personalizeActive')
+                        : t('layout.header.personalizeInactive')}
+                  </span>
+                </button>
+              </div>
+
+              {currentUser && (
+                <div className="pt-3 border-t border-[var(--color-border)] flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      navigateToHash('/account/profile');
+                    }}
+                    startIcon={<User className="w-3.5 h-3.5" />}
+                  >
+                    {t('layout.header.profileAction')}
+                  </Button>
+                  {currentUser.passwordHash !== null && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        navigateToHash('/account/change-password');
+                      }}
+                      startIcon={<KeyRound className="w-3.5 h-3.5" />}
+                    >
+                      {t('layout.header.changePasswordAction')}
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      void logout().then(() => navigateToHash('/'));
+                    }}
+                    startIcon={<LogOut className="w-3.5 h-3.5" />}
+                  >
+                    {t('layout.header.logoutAction')}
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            {/* Drawer Floor: Stage 48 mobile_drawer_bottom Visual Slot */}
+            <div className="mt-auto px-4 pb-4 pt-2 shrink-0">
+              <VisualElementSlot slot="mobile_drawer_bottom" />
+            </div>
+          </aside>
+        </div>
+      )}
 
       {/* Optional Sample Notice Banner */}
       {noticeMessage && (
@@ -963,6 +1027,8 @@ export function MainLayout({
             </div>
           </div>
 
+          <VisualElementSlot slot="site_footer" className="mt-6" />
+
           <div className="mt-8 pt-5 border-t border-[var(--color-border)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-muted)]">
             <span>{t('app.footerNote')}</span>
             <span dir="ltr" className="font-mono">
@@ -971,6 +1037,9 @@ export function MainLayout({
           </div>
         </div>
       </footer>
+
+      {/* Stage 48: Non-blocking Floating Viewport Corner Character Slot (z-index: 25) */}
+      <VisualElementSlot slot="viewport_floating_corner" />
     </div>
   );
 }

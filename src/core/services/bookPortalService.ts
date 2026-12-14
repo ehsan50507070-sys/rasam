@@ -11,6 +11,7 @@ import {
   type ContentAgeGroup,
   type ContentItem,
   type ContentPerson,
+  isContentSoftDeleted,
   type ContentTag,
   type ContentTopic,
 } from '../domain/content';
@@ -574,7 +575,7 @@ export class BookPortalService {
     const availableRootTopicIds = new Set<number>();
 
     for (const item of allItems) {
-      if (item.status !== ContentStatus.Published || item.format !== 'Book') {
+      if (item.status !== ContentStatus.Published || item.format !== 'Book' || isContentSoftDeleted(item)) {
         continue;
       }
       const ageGroupIds = ageGroupsByContent.get(item.id) ?? [];
@@ -716,7 +717,7 @@ export class BookPortalService {
       item = await this.contentRepository.getContentItemBySlug(trimmedRaw);
     }
 
-    if (!item || item.status !== ContentStatus.Published || item.format !== 'Book') {
+    if (!item || item.status !== ContentStatus.Published || item.format !== 'Book' || isContentSoftDeleted(item)) {
       return { status: 'not_found' };
     }
 
@@ -809,7 +810,8 @@ export class BookPortalService {
       if (
         candidate.id === item.id ||
         candidate.status !== ContentStatus.Published ||
-        candidate.format !== 'Book'
+        candidate.format !== 'Book' ||
+        isContentSoftDeleted(candidate)
       ) {
         continue;
       }
@@ -946,7 +948,7 @@ export class BookPortalService {
     }
 
     const item = await this.contentRepository.getContentItemById(contentId);
-    if (!item || item.status !== ContentStatus.Published || item.format !== 'Book') {
+    if (!item || item.status !== ContentStatus.Published || item.format !== 'Book' || isContentSoftDeleted(item)) {
       return null;
     }
 

@@ -14,6 +14,7 @@ import {
   ContentFileKind,
   ContentStatus,
   FileStorageType,
+  isContentSoftDeleted,
   type AdaptiveStreamProtocol,
   type AudienceLevel,
   type ContentFile,
@@ -22,6 +23,7 @@ import {
   type ContentItem,
   type ContentLanguageCode,
   type ContentSource,
+  type DuplicateOverrideAudit,
   type TargetGender,
   type VideoQualityLabel,
 } from '../domain/content';
@@ -68,6 +70,16 @@ import {
   parseProductionYear,
   resolveImpactLevelIdForTier,
 } from './contentIdentityService';
+import {
+  buildDuplicateCorpus,
+  detectDuplicateContent,
+  type DuplicateCheckCandidate,
+  type DuplicateCheckResult,
+} from './duplicateDetectionService';
+
+export function canActorOverrideDuplicate(actor: AppUser | null): boolean {
+  return Boolean(actor && actor.isActive && actor.role === 'SuperAdmin');
+}
 
 export const CONTENT_ROUTE_PATH = '#/admin/content';
 export const CONTENT_PERMISSION_KEY: PermissionKey = 'content.manage';
@@ -83,15 +95,17 @@ export type ContentManagementErrorCode =
   | 'PUBLISH_VALIDATION_FAILED'
   | 'FILE_UPLOAD_FAILED'
   | 'REVISION_NOT_FOUND'
-  | 'REVISIONS_UNAVAILABLE';
+  | 'REVISIONS_UNAVAILABLE'
+  | 'DUPLICATE_CONTENT_BLOCKED';
 
 export interface ContentServiceResult<T = void> {
   ok: boolean;
-  statusCode: 200 | 400 | 403 | 404;
+  statusCode: 200 | 400 | 403 | 404 | 409;
   data?: T;
   errorCode?: ContentManagementErrorCode;
   messageKey?: string;
   validationErrors?: PublishValidationError[];
+  duplicateCheck?: DuplicateCheckResult;
 }
 
 export interface AdminContentListFilter {
@@ -173,6 +187,12 @@ export interface SaveContentDraftInput {
   reviewDueDate?: string | null;
   speakerName?: string | null;
   impactTier?: ContentImpactTier | string | null;
+  /** Stage 45: Fast SHA-256 fingerprints of uploaded media files */
+  mediaFingerprints?: string[];
+  /** Stage 45: SuperAdmin-only explicit duplicate override confirmation */
+  duplicateOverrideConfirmed?: boolean;
+  /** Stage 45: Optional SuperAdmin note explaining why duplicate was approved */
+  duplicateOverrideNote?: string | null;
 }
 
 export interface ContentTaxonomyOptions {
@@ -405,6 +425,9 @@ export class ContentManagementService {
 
     const filtered = allItems
       .filter((item) => {
+        if (isContentSoftDeleted(item)) {
+          return false;
+        }
         if (filter.status && filter.status !== 'all' && item.status !== filter.status) {
           return false;
         }
@@ -580,6 +603,27 @@ export class ContentManagementService {
     return {
       ok: true,
       statusCode: 200,
+    };
+  }
+
+  public async checkDuplicatesAsync(
+    actor: AppUser | null,
+    candidate: DuplicateCheckCandidate,
+  ): Promise<ContentServiceResult<DuplicateCheckResult>> {
+    const denied = await this.authorizeContent<DuplicateCheckResult>(actor);
+    if (denied) return denied;
+
+    const [allItems, allSources, allFiles] = await Promise.all([
+      this.contentRepository.getAllContentItems(),
+      this.contentRepository.getAllSources(),
+      this.contentRepository.getAllFiles(),
+    ]);
+    const corpus = buildDuplicateCorpus(allItems, allSources, allFiles);
+    const result = detectDuplicateContent(candidate, corpus, this.searchNormalizer);
+    return {
+      ok: true,
+      statusCode: 200,
+      data: result,
     };
   }
 
@@ -896,7 +940,87 @@ export class ContentManagementService {
       }
     }
 
-    const allItems = await this.contentRepository.getAllContentItems();
+    const [allItems, allSources, allFiles] = await Promise.all([
+      this.contentRepository.getAllContentItems(),
+      this.contentRepository.getAllSources(),
+      this.contentRepository.getAllFiles(),
+    ]);
+
+    const resolvedFingerprints = Array.from(
+      new Set(
+        (input.mediaFingerprints !== undefined
+          ? input.mediaFingerprints
+          : (existingItem?.mediaFingerprints ?? [])
+        )
+          .map((fp) => fp.trim())
+          .filter((fp) => fp.length > 0),
+      ),
+    );
+
+    const candidateSourceUrls: string[] = [
+      ...normalizedSources.map((s) => s.url).filter((u): u is string => Boolean(u)),
+      ...normalizedFiles.map((f) => f.externalUrl).filter((u): u is string => Boolean(u)),
+    ];
+
+    const duplicateCorpus = buildDuplicateCorpus(allItems, allSources, allFiles);
+    const duplicateCheck = detectDuplicateContent(
+      {
+        title: trimmedTitle,
+        summary: trimmedSummary,
+        body: cleanedBody,
+        sourceUrls: candidateSourceUrls,
+        mediaFingerprints: resolvedFingerprints,
+        excludeContentId: existingItem?.id ?? null,
+      },
+      duplicateCorpus,
+      this.searchNormalizer,
+    );
+
+    let duplicateOverrideAudit: DuplicateOverrideAudit | undefined = existingItem?.duplicateOverride;
+    if (duplicateCheck.isBlocked) {
+      const canOverride = canActorOverrideDuplicate(actor);
+      if (!canOverride || !input.duplicateOverrideConfirmed) {
+        this.logger.warn('CONTENT_DUPLICATE_BLOCKED', {
+          actorId: actor.id,
+          actorRole: actor.role,
+          title: trimmedTitle,
+          highestScore: duplicateCheck.highestScore,
+          matchedIds: duplicateCheck.matches
+            .map((m) => m.contentId)
+            .filter((id): id is number => id !== null),
+          canOverride,
+        });
+        return {
+          ok: false,
+          statusCode: 409,
+          errorCode: 'DUPLICATE_CONTENT_BLOCKED',
+          messageKey: 'admin.duplicates45.error.blocked',
+          duplicateCheck,
+        };
+      }
+
+      const overrideNow = this.clock.nowUtcIso();
+      const matchedIds = duplicateCheck.matches
+        .filter((m) => m.contentId !== null)
+        .map((m) => String(m.contentId));
+      const overrideNote = (input.duplicateOverrideNote ?? '').trim() || undefined;
+      duplicateOverrideAudit = {
+        approvedBy: actor.displayName?.trim() || actor.email || String(actor.id),
+        approvedAt: overrideNow,
+        matchedIds,
+        note: overrideNote,
+      };
+      this.logger.warn('ADMIN_DUPLICATE_OVERRIDE_APPROVED', {
+        actorId: actor.id,
+        actorRole: actor.role,
+        approvedBy: duplicateOverrideAudit.approvedBy,
+        title: trimmedTitle,
+        highestScore: duplicateCheck.highestScore,
+        matchedIds,
+        note: overrideNote ?? null,
+      });
+    }
+
     const otherSlugs = allItems
       .filter((item) => !existingItem || item.id !== existingItem.id)
       .map((item) => item.slug);
@@ -1020,6 +1144,8 @@ export class ContentManagementService {
         productionYear: resolvedProductionYear,
         reviewDueDate: resolvedReviewDueDate,
         speakerName: resolvedSpeakerName,
+        mediaFingerprints: resolvedFingerprints.length > 0 ? resolvedFingerprints : undefined,
+        duplicateOverride: duplicateOverrideAudit,
       });
     } else {
       savedItem = {
@@ -1045,6 +1171,8 @@ export class ContentManagementService {
         productionYear: resolvedProductionYear,
         reviewDueDate: resolvedReviewDueDate,
         speakerName: resolvedSpeakerName,
+        mediaFingerprints: resolvedFingerprints.length > 0 ? resolvedFingerprints : undefined,
+        duplicateOverride: duplicateOverrideAudit,
       };
       await this.contentRepository.updateContentItem(savedItem);
     }
@@ -1464,7 +1592,7 @@ export class ContentManagementService {
     }
 
     const item = await this.contentRepository.getContentItemBySlug(normalizedSlug);
-    if (!item || item.status !== ContentStatus.Published) {
+    if (!item || item.status !== ContentStatus.Published || isContentSoftDeleted(item)) {
       return null;
     }
 
@@ -1474,7 +1602,7 @@ export class ContentManagementService {
   public async listPublicPublished(): Promise<ContentItem[]> {
     const all = await this.contentRepository.getAllContentItems();
     return all
-      .filter((item) => item.status === ContentStatus.Published)
+      .filter((item) => item.status === ContentStatus.Published && !isContentSoftDeleted(item))
       .sort((a, b) => (b.publishedAt ?? b.createdAt).localeCompare(a.publishedAt ?? a.createdAt));
   }
 
@@ -1486,7 +1614,9 @@ export class ContentManagementService {
       this.taxonomyRepository.getAllTopics(),
     ]);
 
-    const publishedItems = allItems.filter((item) => item.status === ContentStatus.Published);
+    const publishedItems = allItems.filter(
+      (item) => item.status === ContentStatus.Published && !isContentSoftDeleted(item),
+    );
     const topicNameById = new Map<number, string>(allTopics.map((topic) => [topic.id, topic.name]));
 
     const ageGroupsByContent = new Map<number, number[]>();

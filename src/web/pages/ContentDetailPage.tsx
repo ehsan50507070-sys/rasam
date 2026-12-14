@@ -1,4 +1,5 @@
 import {
+  Archive,
   ArrowRight,
   Bookmark,
   BookMarked,
@@ -17,7 +18,7 @@ import {
   Lock,
   Share2,
 } from 'lucide-react';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CONTENT_LANGUAGE_LABELS,
   ContentFileKind,
@@ -40,6 +41,12 @@ import {
 import type { ContentDetailData } from '../../core/services/contentDetailService';
 import type { PublicContentTranslationItem } from '../../core/services/contentTranslationService';
 import { validateExternalUrl } from '../../core/services/externalLinkService';
+import { resolveViewerScope } from '../../core/domain/playbackProgress';
+import {
+  parseTimestampFromUrl,
+  resolveEffectiveInitialSeekSeconds,
+} from '../../core/services/mediaTimestampService';
+import { buildRedirectTargetHash } from '../../core/services/redirectService';
 import {
   normalizeContentLanguageCode,
   prepareSubtitleVttBlob,
@@ -51,8 +58,10 @@ import {
 import { useAuth } from '../auth/AuthContext';
 import { ContentCollectionBanner } from '../components/ContentCollectionBanner';
 import { ContentCommentsSection } from '../components/ContentCommentsSection';
+import { ContentAdvisoryPollBox } from '../components/polls/ContentAdvisoryPollBox';
 import { ContentIdentityCard } from '../components/ContentIdentityCard';
 import { ContentTranslationsBar } from '../components/ContentTranslationsBar';
+import { OfflineBundleModal } from '../components/educator/OfflineBundleModal';
 import { StoryGeneratorModal } from '../components/StoryGeneratorModal';
 import { AudioPlayerBox } from '../components/players/AudioPlayerBox';
 import { DocumentAttachmentCard } from '../components/players/DocumentAttachmentCard';
@@ -65,11 +74,14 @@ import {
   type VideoSubtitleTrack,
 } from '../components/players/VideoPlayerBox';
 import {
+  Alert,
   Breadcrumb,
   Button,
   ContentCard,
   type BreadcrumbItem,
 } from '../components/ui';
+import { VisualElementSlot } from '../components/themes/VisualElementSlot';
+import { useAgeVisualTheme } from '../components/themes/AgeThemeController';
 import { useAge } from '../context/AgeContext';
 import { useContentStudyAndOffline } from '../hooks/useContentStudyAndOffline';
 import { usePageMeta } from '../hooks/usePageMeta';
@@ -169,6 +181,98 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
     text: string;
   } | null>(null);
   const [isStoryModalOpen, setIsStoryModalOpen] = useState<boolean>(false);
+  const [isOfflineBundleModalOpen, setIsOfflineBundleModalOpen] = useState<boolean>(false);
+  const [resumePositionSeconds, setResumePositionSeconds] = useState<number | null>(null);
+  const [redirectNoticeDismissed, setRedirectNoticeDismissed] = useState<boolean>(false);
+  const isRedirectedLanding = useMemo(() => {
+    const qIdx = currentRoute.indexOf('?');
+    if (qIdx < 0) return false;
+    return new URLSearchParams(currentRoute.slice(qIdx + 1)).get('redirected') === '1';
+  }, [currentRoute]);
+
+  const urlTimestampSeconds = useMemo(() => {
+    const windowSearch = typeof window !== 'undefined' ? window.location.search : '';
+    return parseTimestampFromUrl(currentRoute, windowSearch);
+  }, [currentRoute]);
+
+  const effectiveInitialSeek = useMemo(
+    () => resolveEffectiveInitialSeekSeconds(urlTimestampSeconds, resumePositionSeconds),
+    [urlTimestampSeconds, resumePositionSeconds],
+  );
+
+  const { setDetailContentAgeKeys } = useAgeVisualTheme();
+
+  useEffect(() => {
+    const keys = detail?.targetAgeGroups?.map((g) => g.key) ?? [];
+    setDetailContentAgeKeys(keys);
+    return () => {
+      setDetailContentAgeKeys([]);
+    };
+  }, [detail?.targetAgeGroups, setDetailContentAgeKeys]);
+
+  useEffect(() => {
+    setRedirectNoticeDismissed(false);
+    setIsOfflineBundleModalOpen(false);
+  }, [slug]);
+
+  // Stage 47: Load saved playback progress for current content & viewerScope
+  useEffect(() => {
+    const contentId = detail?.item.id;
+    if (!contentId || !isAuthReady) {
+      setResumePositionSeconds(null);
+      return;
+    }
+    let active = true;
+    const viewerScope = resolveViewerScope(currentUser?.id ?? null);
+    void appContainer.playbackProgressService
+      .getProgressAsync(viewerScope, contentId)
+      .then((rec) => {
+        if (!active) return;
+        if (rec && !rec.completed && rec.positionSeconds >= 5) {
+          setResumePositionSeconds(rec.positionSeconds);
+        } else {
+          setResumePositionSeconds(null);
+        }
+      })
+      .catch(() => {
+        if (active) setResumePositionSeconds(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [detail?.item.id, currentUser?.id, isAuthReady]);
+
+  const handlePlaybackProgress = useCallback(
+    (
+      positionSeconds: number,
+      durationSeconds: number,
+      options?: { forceFlush?: boolean; ended?: boolean },
+    ) => {
+      const contentId = detailRef.current?.item.id;
+      if (!contentId) return;
+      const viewerScope = resolveViewerScope(currentUser?.id ?? null);
+      void appContainer.playbackProgressService.saveProgressAsync({
+        viewerScope,
+        contentId,
+        positionSeconds,
+        durationSeconds,
+        forceFlush: options?.forceFlush,
+        ended: options?.ended,
+      });
+      if (options?.ended) {
+        setResumePositionSeconds(null);
+      }
+    },
+    [currentUser?.id],
+  );
+
+  const handleRestartFromBeginning = useCallback(() => {
+    const contentId = detailRef.current?.item.id;
+    if (!contentId) return;
+    const viewerScope = resolveViewerScope(currentUser?.id ?? null);
+    setResumePositionSeconds(null);
+    void appContainer.playbackProgressService.resetProgressAsync(viewerScope, contentId);
+  }, [currentUser?.id]);
 
   // StrictMode & age-switch guards: ensures view tracking and primary media loading do not repeat unnecessarily on age switch
   const trackedKeyRef = useRef<string | null>(null);
@@ -212,6 +316,21 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
         loadedSlugRef.current = slug;
 
         if (res.status === 'not_found') {
+          const resolvedRedirect = await appContainer.redirectService.resolveRedirectAsync(slug);
+          if (!active) {
+            return;
+          }
+          if (resolvedRedirect) {
+            const targetHash = buildRedirectTargetHash(
+              resolvedRedirect.targetItem,
+              currentRoute,
+              undefined,
+              typeof window !== 'undefined' ? window.location.search : '',
+            );
+            navigateToHash(targetHash, { replace: true });
+            return;
+          }
+
           const fallbackPack =
             await appContainer.offlineReadingService.getOfflinePackBySlugAsync(
               slug,
@@ -1170,6 +1289,7 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
       return (
         <div className="space-y-3">
           <VideoPlayerBox
+            contentId={item.id}
             blobUrl={mainMedia?.blobUrl ?? null}
             externalUrl={primaryFile?.externalUrl ?? null}
             embedUrl={embedUrl}
@@ -1185,6 +1305,12 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
             timestampMarkers={studyAndOffline.timestampMarkers}
             onAddTimestampBookmark={studyAndOffline.handleAddTimestampBookmark}
             onTimeChange={studyAndOffline.setCurrentMediaSeconds}
+            initialSeekSeconds={effectiveInitialSeek.seconds}
+            initialSeekSource={effectiveInitialSeek.source}
+            resumePositionSeconds={resumePositionSeconds}
+            onRestartFromBeginning={handleRestartFromBeginning}
+            onPlaybackProgress={handlePlaybackProgress}
+            shareRouteHash={`/content/${encodeURIComponent(item.slug)}`}
           />
           {renderPrimaryDownloadBar(primaryFile)}
         </div>
@@ -1195,6 +1321,7 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
       return (
         <div className="space-y-3">
           <AudioPlayerBox
+            contentId={item.id}
             blobUrl={mainMedia?.blobUrl ?? null}
             externalUrl={primaryFile?.externalUrl ?? null}
             title={item.title}
@@ -1205,6 +1332,12 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
             timestampMarkers={studyAndOffline.timestampMarkers}
             onAddTimestampBookmark={studyAndOffline.handleAddTimestampBookmark}
             onTimeChange={studyAndOffline.setCurrentMediaSeconds}
+            initialSeekSeconds={effectiveInitialSeek.seconds}
+            initialSeekSource={effectiveInitialSeek.source}
+            resumePositionSeconds={resumePositionSeconds}
+            onRestartFromBeginning={handleRestartFromBeginning}
+            onPlaybackProgress={handlePlaybackProgress}
+            shareRouteHash={`/content/${encodeURIComponent(item.slug)}`}
           />
           {renderPrimaryDownloadBar(primaryFile)}
         </div>
@@ -1345,8 +1478,19 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
           ariaLabel={t('catalog.breadcrumb.ariaLabel')}
         />
 
+        {isRedirectedLanding && !redirectNoticeDismissed && (
+          <Alert
+            variant="info"
+            message={t('contentDetail.redirectedNotice')}
+            onDismiss={() => setRedirectNoticeDismissed(true)}
+          />
+        )}
+
         {/* Contextual Collection / Course Navigation Banner */}
         <ContentCollectionBanner contentId={item.id} />
+
+        {/* Stage 48: Admin visual placement slot above content detail header */}
+        <VisualElementSlot slot="content_detail_header" />
 
         {/* Hero Header Card */}
         <header className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-8 space-y-4">
@@ -1519,6 +1663,14 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
                   {studyAndOffline.isSavedOffline
                     ? t('offline.action.savedButton')
                     : t('offline.action.saveButton')}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsOfflineBundleModalOpen(true)}
+                  startIcon={<Archive className="w-4 h-4" />}
+                >
+                  {t('educator47.bundle.openButton')}
                 </Button>
               </div>
 
@@ -1875,6 +2027,9 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
           </section>
         )}
 
+        {/* Advisory Poll Box (Stage 46 — advisory only, never auto-mutates content) */}
+        <ContentAdvisoryPollBox content={detail.item} />
+
         {/* Comments Section (Automatically hidden when FeatureFlag('Comments') is disabled) */}
         <ContentCommentsSection
           contentId={detail.item.id}
@@ -1905,6 +2060,13 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
           siteTitle={siteTitle}
         />
       )}
+
+      <OfflineBundleModal
+        isOpen={isOfflineBundleModalOpen}
+        contentId={item.id}
+        contentTitle={item.title}
+        onClose={() => setIsOfflineBundleModalOpen(false)}
+      />
     </MainLayout>
   );
 }

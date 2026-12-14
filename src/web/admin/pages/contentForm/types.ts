@@ -30,6 +30,7 @@ import type {
   PublishValidationField,
 } from '../../../../core/services/contentPublishValidator';
 import type { ExternalLinkValidationResult } from '../../../../core/services/externalLinkService';
+import type { DuplicateCheckResult } from '../../../../core/services/duplicateDetectionService';
 import type { SmartImportSuggestions } from '../../../../core/services/smartImportParser';
 import type { TopicTreeNode } from '../../../../core/services/taxonomyService';
 import type { SelectOption } from '../../../components/ui';
@@ -365,6 +366,16 @@ export interface UseAdminContentFormResult {
   handleSave: () => Promise<number | null>;
   handlePublish: () => Promise<void>;
   handleRestore: () => Promise<void>;
+  // Stage 45 duplicate detection & SuperAdmin override
+  duplicateCheck: DuplicateCheckResult | null;
+  isCheckingDuplicate: boolean;
+  canOverrideDuplicate: boolean;
+  duplicateOverrideConfirmed: boolean;
+  setDuplicateOverrideConfirmed: Dispatch<SetStateAction<boolean>>;
+  duplicateOverrideNote: string;
+  setDuplicateOverrideNote: Dispatch<SetStateAction<string>>;
+  isDuplicateSaveBlocked: boolean;
+  recheckDuplicates: () => Promise<void>;
   basicTabProps: ContentFormBasicTabProps;
   filesTabProps: ContentFormFilesTabProps;
   subtitlesTabProps: AdminContentSubtitlesSectionProps;

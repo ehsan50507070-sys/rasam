@@ -56,6 +56,12 @@ export const STORE_NAMES = {
   SEARCH_SYNONYMS: 'searchSynonyms',
   ZERO_RESULT_SEARCHES: 'zeroResultSearches',
   CONTENT_SUBTITLES: 'contentSubtitles',
+  CONTENT_REDIRECTS: 'contentRedirects',
+  POLLS: 'polls',
+  POLL_RESPONSES: 'pollResponses',
+  PLAYBACK_PROGRESS: 'playbackProgress',
+  OTP_CHALLENGES: 'otpChallenges',
+  VISUAL_ELEMENTS: 'visualElements',
 } as const;
 
 export const STAGE3_OBJECT_STORES: readonly string[] = [
@@ -816,6 +822,82 @@ const STAGE44_STORE_SPECS: readonly StoreSpec[] = [
   },
 ];
 
+const STAGE45_STORE_SPECS: readonly StoreSpec[] = [
+  {
+    name: STORE_NAMES.CONTENT_REDIRECTS,
+    keyPath: 'id',
+    indexes: [
+      { name: 'by_sourceContentId', keyPath: 'sourceContentId' },
+      { name: 'by_targetContentId', keyPath: 'targetContentId' },
+      { name: 'by_sourceSlug', keyPath: 'sourceSlug' },
+    ],
+  },
+  {
+    name: STORE_NAMES.CONTENT_ITEMS,
+    keyPath: 'id',
+    indexes: [{ name: 'by_deletedAt', keyPath: 'deletedAt' }],
+  },
+];
+
+const STAGE46_STORE_SPECS: readonly StoreSpec[] = [
+  {
+    name: STORE_NAMES.POLLS,
+    keyPath: 'id',
+    indexes: [
+      { name: 'isActive', keyPath: 'isActive' },
+      { name: 'scope', keyPath: 'scope' },
+      { name: 'targetContentId', keyPath: 'targetContentId' },
+    ],
+  },
+  {
+    name: STORE_NAMES.POLL_RESPONSES,
+    keyPath: 'id',
+    indexes: [
+      { name: 'pollId', keyPath: 'pollId' },
+      { name: 'contentId', keyPath: 'contentId' },
+      { name: 'createdAt', keyPath: 'createdAt' },
+      {
+        name: 'by_poll_content_voter',
+        keyPath: ['pollId', 'contentId', 'voterKey'],
+        unique: true,
+      },
+    ],
+  },
+  {
+    name: STORE_NAMES.CONTENT_ITEMS,
+    keyPath: 'id',
+    indexes: [{ name: 'by_lastReviewedAt', keyPath: 'lastReviewedAt' }],
+  },
+];
+
+const STAGE47_STORE_SPECS: readonly StoreSpec[] = [
+  {
+    name: STORE_NAMES.PLAYBACK_PROGRESS,
+    keyPath: 'id',
+    indexes: [
+      { name: 'viewerScope', keyPath: 'viewerScope' },
+      { name: 'contentId', keyPath: 'contentId' },
+      { name: 'updatedAt', keyPath: 'updatedAt' },
+    ],
+  },
+  {
+    name: STORE_NAMES.OTP_CHALLENGES,
+    keyPath: 'phoneNormalized',
+  },
+];
+
+const STAGE48_STORE_SPECS: readonly StoreSpec[] = [
+  {
+    name: STORE_NAMES.VISUAL_ELEMENTS,
+    keyPath: 'id',
+    indexes: [
+      { name: 'slot', keyPath: 'slot' },
+      { name: 'isActive', keyPath: 'isActive' },
+      { name: 'sortOrder', keyPath: 'sortOrder' },
+    ],
+  },
+];
+
 const STAGE42_STORE_SPECS: readonly StoreSpec[] = [
   {
     name: STORE_NAMES.CONTENT_ITEMS,
@@ -1368,6 +1450,72 @@ export const DATABASE_MIGRATIONS: readonly MigrationStep[] = [
       }
     },
   },
+  {
+    version: 32,
+    up: (db, transaction) => {
+      for (const spec of STAGE45_STORE_SPECS) {
+        ensureStore(db, transaction, spec);
+      }
+      if (transaction && db.objectStoreNames.contains(STORE_NAMES.META)) {
+        transaction.objectStore(STORE_NAMES.META).put({
+          key: 'stage45_trash_and_redirects_v32',
+          value: '1',
+          updatedAtUtc: new Date().toISOString(),
+        });
+      }
+    },
+  },
+  {
+    version: 33,
+    up: (db, transaction) => {
+      for (const spec of STAGE46_STORE_SPECS) {
+        ensureStore(db, transaction, spec);
+      }
+      if (transaction && db.objectStoreNames.contains(STORE_NAMES.META)) {
+        transaction.objectStore(STORE_NAMES.META).put({
+          key: 'stage46_advisory_polls_and_moderation_v33',
+          value: '1',
+          updatedAtUtc: new Date().toISOString(),
+        });
+      }
+    },
+  },
+  {
+    version: 34,
+    up: (db, transaction) => {
+      for (const spec of STAGE47_STORE_SPECS) {
+        ensureStore(db, transaction, spec);
+      }
+      if (transaction && db.objectStoreNames.contains(STORE_NAMES.META)) {
+        transaction.objectStore(STORE_NAMES.META).put({
+          key: 'stage47_educator_ux_and_sms_otp_v34',
+          value: '1',
+          updatedAtUtc: new Date().toISOString(),
+        });
+      }
+    },
+  },
+  {
+    version: 35,
+    up: (db, transaction) => {
+      if (!db.objectStoreNames.contains(STORE_NAMES.VISUAL_ELEMENTS)) {
+        for (const spec of STAGE48_STORE_SPECS) {
+          ensureStore(db, transaction, spec);
+        }
+      } else {
+        for (const spec of STAGE48_STORE_SPECS) {
+          ensureStore(db, transaction, spec);
+        }
+      }
+      if (transaction && db.objectStoreNames.contains(STORE_NAMES.META)) {
+        transaction.objectStore(STORE_NAMES.META).put({
+          key: 'stage48_visual_elements_v35',
+          value: '1',
+          updatedAtUtc: new Date().toISOString(),
+        });
+      }
+    },
+  },
 ];
 
 export const STAGE43_MIGRATED_STORES: readonly string[] = [
@@ -1386,6 +1534,24 @@ export const STAGE43B_OBJECT_STORES: readonly string[] = [
 
 export const STAGE44_OBJECT_STORES: readonly string[] = [
   STORE_NAMES.CONTENT_SUBTITLES,
+] as const;
+
+export const STAGE45_OBJECT_STORES: readonly string[] = [
+  STORE_NAMES.CONTENT_REDIRECTS,
+] as const;
+
+export const STAGE46_OBJECT_STORES: readonly string[] = [
+  STORE_NAMES.POLLS,
+  STORE_NAMES.POLL_RESPONSES,
+] as const;
+
+export const STAGE47_OBJECT_STORES: readonly string[] = [
+  STORE_NAMES.PLAYBACK_PROGRESS,
+  STORE_NAMES.OTP_CHALLENGES,
+] as const;
+
+export const STAGE48_OBJECT_STORES: readonly string[] = [
+  STORE_NAMES.VISUAL_ELEMENTS,
 ] as const;
 
 export function applyMigrations(

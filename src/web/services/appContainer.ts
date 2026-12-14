@@ -48,6 +48,14 @@ import { SurvivalExportService } from '../../core/services/survivalExportService
 import { TaxonomyService } from '../../core/services/taxonomyService';
 import { UserManagementService } from '../../core/services/userManagementService';
 import { ViewTrackerService } from '../../core/services/viewTrackerService';
+import { ModerationDeskService } from '../../core/services/moderationDeskService';
+import { PollService } from '../../core/services/pollService';
+import { RedirectService } from '../../core/services/redirectService';
+import { TrashService } from '../../core/services/trashService';
+import { OfflineBundleService } from '../../core/services/offlineBundleService';
+import { OtpAuthService } from '../../core/services/otpAuthService';
+import { PlaybackProgressService } from '../../core/services/playbackProgressService';
+import { VisualElementsService } from '../../core/services/visualElementsService';
 import { ZeroResultRadarService } from '../../core/services/zeroResultRadarService';
 import { SystemClock } from '../../infrastructure/clock/SystemClock';
 import { envConfig } from '../../infrastructure/config/envConfig';
@@ -64,6 +72,7 @@ import { IndexedDbCommentRepository } from '../../infrastructure/data/IndexedDbC
 import { IndexedDbContentRepository } from '../../infrastructure/data/IndexedDbContentRepository';
 import { IndexedDbContentRequestRepository } from '../../infrastructure/data/IndexedDbContentRequestRepository';
 import { IndexedDbContentRevisionRepository } from '../../infrastructure/data/IndexedDbContentRevisionRepository';
+import { IndexedDbContentRedirectRepository } from '../../infrastructure/data/IndexedDbContentRedirectRepository';
 import { IndexedDbContentSubtitleRepository } from '../../infrastructure/data/IndexedDbContentSubtitleRepository';
 import { IndexedDbContentTranslationRepository } from '../../infrastructure/data/IndexedDbContentTranslationRepository';
 import { IndexedDbDailyStatRepository } from '../../infrastructure/data/IndexedDbDailyStatRepository';
@@ -80,6 +89,10 @@ import { IndexedDbSurvivalExportRepository } from '../../infrastructure/data/Ind
 import { IndexedDbTaxonomyRepository } from '../../infrastructure/data/IndexedDbTaxonomyRepository';
 import { IndexedDbUserTopicAffinityRepository } from '../../infrastructure/data/IndexedDbUserTopicAffinityRepository';
 import { IndexedDbViewEventRepository } from '../../infrastructure/data/IndexedDbViewEventRepository';
+import { IndexedDbOtpChallengeStore } from '../../infrastructure/data/IndexedDbOtpChallengeStore';
+import { IndexedDbPlaybackProgressRepository } from '../../infrastructure/data/IndexedDbPlaybackProgressRepository';
+import { IndexedDbPollRepository } from '../../infrastructure/data/IndexedDbPollRepository';
+import { IndexedDbVisualElementsRepository } from '../../infrastructure/data/IndexedDbVisualElementsRepository';
 import { IndexedDbZeroResultRadarRepository } from '../../infrastructure/data/IndexedDbZeroResultRadarRepository';
 import { STORE_NAMES } from '../../infrastructure/data/migrations';
 import { LocalSessionTokenStore } from '../../infrastructure/data/LocalSessionTokenStore';
@@ -144,6 +157,11 @@ export interface AppContainer {
   searchSynonymRepository: IndexedDbSearchSynonymRepository;
   zeroResultRadarRepository: IndexedDbZeroResultRadarRepository;
   contentSubtitleRepository: IndexedDbContentSubtitleRepository;
+  contentRedirectRepository: IndexedDbContentRedirectRepository;
+  pollRepository: IndexedDbPollRepository;
+  playbackProgressRepository: IndexedDbPlaybackProgressRepository;
+  otpChallengeStore: IndexedDbOtpChallengeStore;
+  visualElementsRepository: IndexedDbVisualElementsRepository;
   downloadTokenProtector: HmacDownloadTokenProtector;
   s3StorageConfigStore: IndexedDbS3StorageConfigStore;
   localFileStorage: LocalIndexedDbFileStorage;
@@ -204,11 +222,19 @@ export interface AppContainer {
   searchSynonymService: SearchSynonymService;
   zeroResultRadarService: ZeroResultRadarService;
   contentSubtitleService: ContentSubtitleService;
+  redirectService: RedirectService;
+  trashService: TrashService;
+  pollService: PollService;
+  moderationDeskService: ModerationDeskService;
   sitemapService: SitemapService;
   smartImportService: SmartImportService;
   storyService: StoryService;
   s3PresignedUrlService: S3PresignedUrlService;
   storageMigrationService: StorageMigrationService;
+  playbackProgressService: PlaybackProgressService;
+  offlineBundleService: OfflineBundleService;
+  otpAuthService: OtpAuthService;
+  visualElementsService: VisualElementsService;
   recordStartupLogOnce: () => void;
   ensureInitializedAtStartup: () => Promise<void>;
 }
@@ -253,6 +279,11 @@ const survivalExportRepository = new IndexedDbSurvivalExportRepository(dataStore
 const searchSynonymRepository = new IndexedDbSearchSynonymRepository(dataStore);
 const zeroResultRadarRepository = new IndexedDbZeroResultRadarRepository(dataStore);
 const contentSubtitleRepository = new IndexedDbContentSubtitleRepository(dataStore);
+const contentRedirectRepository = new IndexedDbContentRedirectRepository(dataStore);
+const pollRepository = new IndexedDbPollRepository(dataStore);
+const playbackProgressRepository = new IndexedDbPlaybackProgressRepository(dataStore);
+const otpChallengeStore = new IndexedDbOtpChallengeStore(dataStore);
+const visualElementsRepository = new IndexedDbVisualElementsRepository(dataStore);
 const downloadTokenProtector = new HmacDownloadTokenProtector();
 const s3StorageConfigStore = new IndexedDbS3StorageConfigStore(dataStore);
 const localFileStorage = new LocalIndexedDbFileStorage(dataStore, clock);
@@ -682,7 +713,41 @@ const smartImportService = new SmartImportService(
   permissionPolicyService,
   searchNormalizer,
   logger,
+  contentRepository,
 );
+const redirectService = new RedirectService({
+  redirectRepository: contentRedirectRepository,
+  contentRepository,
+  policyService: permissionPolicyService,
+  clock,
+  logger,
+});
+const trashService = new TrashService({
+  contentRepository,
+  redirectService,
+  policyService: permissionPolicyService,
+  clock,
+  logger,
+  subtitleRepository: contentSubtitleRepository,
+  fileStorage,
+});
+const pollService = new PollService({
+  pollRepository,
+  contentRepository,
+  policyService: permissionPolicyService,
+  clock,
+  logger,
+});
+const moderationDeskService = new ModerationDeskService({
+  contentRepository,
+  taxonomyRepository,
+  policyService: permissionPolicyService,
+  searchNormalizer,
+  clock,
+  logger,
+  revisionService: contentRevisionService,
+  pollService,
+});
 const storyService = new StoryService({
   contentRepository,
   adminRepository,
@@ -695,6 +760,36 @@ const storageMigrationService = new StorageMigrationService({
   localStorage: localFileStorage,
   s3Storage: s3FileStorage,
   contentRepository,
+  policyService: permissionPolicyService,
+  clock,
+  logger,
+});
+const playbackProgressService = new PlaybackProgressService({
+  repository: playbackProgressRepository,
+  contentRepository,
+  clock,
+  logger,
+});
+const offlineBundleService = new OfflineBundleService({
+  contentRepository,
+  taxonomyRepository,
+  subtitleRepository: contentSubtitleRepository,
+  fileStorage,
+  clock,
+  logger,
+});
+const otpAuthService = new OtpAuthService({
+  authRepository,
+  adminRepository,
+  challengeStore: otpChallengeStore,
+  passwordHasher,
+  sessionTokenStore,
+  policyService: permissionPolicyService,
+  clock,
+  logger,
+});
+const visualElementsService = new VisualElementsService({
+  repository: visualElementsRepository,
   policyService: permissionPolicyService,
   clock,
   logger,
@@ -904,6 +999,7 @@ function ensureInitializedAtStartup(): Promise<void> {
           studioExclusiveGameService,
         );
         await searchSynonymService.ensureDefaultSynonymsSeededAsync();
+        await trashService.purgeExpiredTrash();
         contentCatalogService.invalidateCache();
         await initialSuperAdminService.bootstrapFromEnvIfConfigured(
           envConfig.initialSuperAdminEmail,
@@ -956,6 +1052,11 @@ export const appContainer: AppContainer = {
   searchSynonymRepository,
   zeroResultRadarRepository,
   contentSubtitleRepository,
+  contentRedirectRepository,
+  pollRepository,
+  playbackProgressRepository,
+  otpChallengeStore,
+  visualElementsRepository,
   downloadTokenProtector,
   s3StorageConfigStore,
   localFileStorage,
@@ -1016,11 +1117,19 @@ export const appContainer: AppContainer = {
   searchSynonymService,
   zeroResultRadarService,
   contentSubtitleService,
+  redirectService,
+  trashService,
+  pollService,
+  moderationDeskService,
   sitemapService,
   smartImportService,
   storyService,
   s3PresignedUrlService,
   storageMigrationService,
+  playbackProgressService,
+  offlineBundleService,
+  otpAuthService,
+  visualElementsService,
   recordStartupLogOnce,
   ensureInitializedAtStartup,
 };

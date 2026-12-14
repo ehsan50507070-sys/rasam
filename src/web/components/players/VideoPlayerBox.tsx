@@ -1,8 +1,12 @@
 import {
   BookmarkPlus,
   Captions,
+  Check,
   ExternalLink,
   Film,
+  Link2,
+  Play,
+  RotateCcw,
   Settings2,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -21,6 +25,12 @@ import {
   type AdaptiveQualityLevel,
   type NetworkConnectionHint,
 } from '../../../core/services/adaptiveStreamService';
+import {
+  buildTimestampedContentUrl,
+  clampSeekTargetSeconds,
+  copyTextToClipboardSafe,
+  formatTimestampClock,
+} from '../../../core/services/mediaTimestampService';
 import { formatStudyTimestamp } from '../../../core/services/studyToolsService';
 import {
   applyBidiToVttText,
@@ -82,6 +92,18 @@ export interface VideoPlayerBoxProps {
   timestampMarkers?: readonly MediaTimestampMarker[];
   onAddTimestampBookmark?: (currentSeconds: number) => void;
   onTimeChange?: (currentSeconds: number) => void;
+  /** Stage 47: Educator deep-link, resume playback & copy timestamp link */
+  contentId?: number | string;
+  initialSeekSeconds?: number | null;
+  initialSeekSource?: 'url' | 'resume' | 'none';
+  resumePositionSeconds?: number | null;
+  onRestartFromBeginning?: () => void;
+  onPlaybackProgress?: (
+    positionSeconds: number,
+    durationSeconds: number,
+    options?: { forceFlush?: boolean; ended?: boolean },
+  ) => void;
+  shareRouteHash?: string;
 }
 
 const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 2] as const;
@@ -302,6 +324,13 @@ export function VideoPlayerBox({
   timestampMarkers = [],
   onAddTimestampBookmark,
   onTimeChange,
+  contentId,
+  initialSeekSeconds = null,
+  initialSeekSource = 'none',
+  resumePositionSeconds = null,
+  onRestartFromBeginning,
+  onPlaybackProgress,
+  shareRouteHash,
 }: VideoPlayerBoxProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const adaptiveControllerRef = useRef<AdaptiveStreamController | null>(null);
@@ -310,6 +339,10 @@ export function VideoPlayerBox({
     wasPlaying: boolean;
     rate: number;
   } | null>(null);
+  const initialSeekAppliedKeyRef = useRef<string | null>(null);
+  const latestProgressCallbackRef = useRef(onPlaybackProgress);
+  latestProgressCallbackRef.current = onPlaybackProgress;
+  const latestPlaybackSnapshotRef = useRef<{ pos: number; dur: number }>({ pos: 0, dur: 0 });
 
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [activeSubtitleId, setActiveSubtitleId] = useState<string>(() =>
@@ -329,6 +362,8 @@ export function VideoPlayerBox({
   const [activeAutoLabel, setActiveAutoLabel] = useState<string | null>(null);
   const [fellBackToProgressive, setFellBackToProgressive] = useState<boolean>(false);
   const [streamNoticeKey, setStreamNoticeKey] = useState<string | null>(null);
+  const [copiedTimestampFeedback, setCopiedTimestampFeedback] = useState<boolean>(false);
+  const [dismissedResumeBanner, setDismissedResumeBanner] = useState<boolean>(false);
 
   const resolvedProtocol = useMemo<AdaptiveStreamProtocol | null>(() => {
     if (!streamUrl) {
@@ -615,6 +650,81 @@ export function VideoPlayerBox({
     };
   }, [isAdaptiveActive, streamUrl, resolvedProtocol, hasProgressiveFallback]);
 
+  // Stage 47: Reset resume banner dismissal when content changes
+  useEffect(() => {
+    setDismissedResumeBanner(false);
+    initialSeekAppliedKeyRef.current = null;
+  }, [contentId, effectiveProgressiveSrc, streamUrl]);
+
+  const applyInitialSeekIfReady = useCallback(
+    (videoEl: HTMLVideoElement) => {
+      if (
+        typeof initialSeekSeconds !== 'number' ||
+        !Number.isFinite(initialSeekSeconds) ||
+        initialSeekSeconds <= 0
+      ) {
+        return;
+      }
+      if (videoEl.readyState < 1) {
+        return;
+      }
+      const seekKey = `${contentId ?? ''}:${initialSeekSeconds}:${effectiveProgressiveSrc ?? streamUrl ?? ''}`;
+      if (initialSeekAppliedKeyRef.current === seekKey) {
+        return;
+      }
+      initialSeekAppliedKeyRef.current = seekKey;
+      const clamped = clampSeekTargetSeconds(initialSeekSeconds, videoEl.duration);
+      if (clamped > 0) {
+        try {
+          videoEl.currentTime = clamped;
+          setCurrentTimeSec(clamped);
+          onTimeChange?.(Math.floor(clamped));
+        } catch {
+          // Ignore browser seek restriction before stream is seekable
+        }
+      }
+    },
+    [initialSeekSeconds, contentId, effectiveProgressiveSrc, streamUrl, onTimeChange],
+  );
+
+  // If metadata is already ready when initialSeekSeconds arrives asynchronously (e.g. IndexedDB resume load), apply once
+  useEffect(() => {
+    const videoEl = videoRef.current;
+    if (videoEl && videoEl.readyState >= 1) {
+      applyInitialSeekIfReady(videoEl);
+    }
+  }, [applyInitialSeekIfReady]);
+
+  // Stage 47: Flush playback progress on visibilitychange (hidden) and unmount
+  useEffect(() => {
+    const flushNow = () => {
+      const cb = latestProgressCallbackRef.current;
+      if (!cb) return;
+      const el = videoRef.current;
+      const pos = el ? el.currentTime || 0 : latestPlaybackSnapshotRef.current.pos;
+      const dur = el && Number.isFinite(el.duration) ? el.duration : latestPlaybackSnapshotRef.current.dur;
+      if (pos > 0 && dur > 0) {
+        cb(pos, dur, { forceFlush: true });
+      }
+    };
+
+    const handleVisibility = () => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        flushNow();
+      }
+    };
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibility);
+    }
+    return () => {
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibility);
+      }
+      flushNow();
+    };
+  }, [contentId]);
+
   const handleLoadedMetadata = useCallback(() => {
     const videoEl = videoRef.current;
     if (videoEl) {
@@ -638,10 +748,51 @@ export function VideoPlayerBox({
         }
       } else {
         videoEl.playbackRate = playbackRate;
+        applyInitialSeekIfReady(videoEl);
       }
     }
     applyTextTrackModes();
-  }, [applyTextTrackModes, playbackRate]);
+  }, [applyTextTrackModes, playbackRate, applyInitialSeekIfReady]);
+
+  const handleCopyTimestampLink = useCallback(async () => {
+    if (!shareRouteHash) return;
+    const sec = Math.floor(videoRef.current?.currentTime ?? currentTimeSec);
+    const fullUrl = buildTimestampedContentUrl(shareRouteHash, sec);
+    const copied = await copyTextToClipboardSafe(fullUrl);
+    if (copied) {
+      setCopiedTimestampFeedback(true);
+      window.setTimeout(() => setCopiedTimestampFeedback(false), 2400);
+    }
+  }, [shareRouteHash, currentTimeSec]);
+
+  const handleResumeFromSaved = useCallback(() => {
+    const videoEl = videoRef.current;
+    if (!videoEl || !resumePositionSeconds || resumePositionSeconds <= 0) return;
+    const target = clampSeekTargetSeconds(resumePositionSeconds, videoEl.duration);
+    try {
+      videoEl.currentTime = target;
+      setCurrentTimeSec(target);
+      void videoEl.play().catch(() => {});
+    } catch {
+      // Ignore seek error
+    }
+    setDismissedResumeBanner(true);
+  }, [resumePositionSeconds]);
+
+  const handleRestartVideo = useCallback(() => {
+    const videoEl = videoRef.current;
+    if (videoEl) {
+      try {
+        videoEl.currentTime = 0;
+        setCurrentTimeSec(0);
+        void videoEl.play().catch(() => {});
+      } catch {
+        // Ignore seek error
+      }
+    }
+    setDismissedResumeBanner(true);
+    onRestartFromBeginning?.();
+  }, [onRestartFromBeginning]);
 
   const handleSelectSubtitleOff = () => {
     setActiveSubtitleId('off');
@@ -752,15 +903,42 @@ export function VideoPlayerBox({
             onLoadedMetadata={handleLoadedMetadata}
             onSeeked={() => {
               if (videoRef.current) {
-                setCurrentTimeSec(videoRef.current.currentTime || 0);
+                const exact = videoRef.current.currentTime || 0;
+                const dur = Number.isFinite(videoRef.current.duration) ? videoRef.current.duration : 0;
+                setCurrentTimeSec(exact);
+                latestPlaybackSnapshotRef.current = { pos: exact, dur };
               }
             }}
             onTimeUpdate={() => {
               if (videoRef.current) {
                 const exact = videoRef.current.currentTime || 0;
+                const dur = Number.isFinite(videoRef.current.duration) ? videoRef.current.duration : 0;
                 setCurrentTimeSec(exact);
+                latestPlaybackSnapshotRef.current = { pos: exact, dur };
                 if (onTimeChange) {
                   onTimeChange(Math.floor(exact));
+                }
+                if (onPlaybackProgress && dur > 0) {
+                  onPlaybackProgress(exact, dur, { forceFlush: false });
+                }
+              }
+            }}
+            onPause={() => {
+              if (videoRef.current && onPlaybackProgress) {
+                const exact = videoRef.current.currentTime || 0;
+                const dur = Number.isFinite(videoRef.current.duration) ? videoRef.current.duration : 0;
+                if (dur > 0) {
+                  onPlaybackProgress(exact, dur, { forceFlush: true });
+                }
+              }
+            }}
+            onEnded={() => {
+              if (videoRef.current && onPlaybackProgress) {
+                const dur = Number.isFinite(videoRef.current.duration)
+                  ? videoRef.current.duration
+                  : videoRef.current.currentTime || 0;
+                if (dur > 0) {
+                  onPlaybackProgress(dur, dur, { forceFlush: true, ended: true });
                 }
               }
             }}
@@ -821,6 +999,45 @@ export function VideoPlayerBox({
             {t(streamNoticeKey as Parameters<typeof t>[0])}
           </div>
         )}
+
+        {!dismissedResumeBanner &&
+          typeof resumePositionSeconds === 'number' &&
+          resumePositionSeconds >= 5 &&
+          initialSeekSource !== 'url' && (
+            <div
+              role="region"
+              aria-label={t('educator47.resume.bannerAria')}
+              className="px-4 py-2.5 bg-[var(--color-surface)] border-t border-[var(--color-border)] flex flex-wrap items-center justify-between gap-2 text-xs"
+            >
+              <span className="font-medium text-[var(--color-text)] tabular-nums-strict">
+                {t('educator47.resume.availableLabel', {
+                  time: toPersianDigits(formatTimestampClock(resumePositionSeconds)),
+                })}
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleResumeFromSaved}
+                  className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 font-semibold rounded-[var(--radius-control)] bg-[var(--color-primary-button)] text-[var(--color-on-primary)] whitespace-nowrap"
+                >
+                  <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span className="tabular-nums-strict">
+                    {t('educator47.resume.continueFrom', {
+                      time: toPersianDigits(formatTimestampClock(resumePositionSeconds)),
+                    })}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRestartVideo}
+                  className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 font-medium rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] text-[var(--color-text)] border border-[var(--color-border)] hover:border-[var(--color-border-strong)] whitespace-nowrap"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{t('educator47.resume.playFromStart')}</span>
+                </button>
+              </div>
+            </div>
+          )}
 
         <div className="px-4 py-3 bg-[var(--color-surface-alt)] border-t border-[var(--color-border)] flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--color-muted)] min-w-0">
@@ -1018,6 +1235,32 @@ export function VideoPlayerBox({
                 );
               })}
             </div>
+
+            {shareRouteHash && (
+              <button
+                type="button"
+                onClick={() => void handleCopyTimestampLink()}
+                className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 text-xs font-semibold rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] border border-[var(--color-border)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] transition-colors whitespace-nowrap shrink-0 tabular-nums-strict"
+              >
+                {copiedTimestampFeedback ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-[var(--color-success-text)] shrink-0" aria-hidden="true" />
+                    <span className="text-[var(--color-success-text)]">
+                      {t('educator47.timestamp.copied')}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Link2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      {t('educator47.timestamp.copyAtMoment', {
+                        time: toPersianDigits(formatTimestampClock(currentTimeSec)),
+                      })}
+                    </span>
+                  </>
+                )}
+              </button>
+            )}
 
             {onAddTimestampBookmark && (
               <button

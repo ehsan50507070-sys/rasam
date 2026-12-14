@@ -1,6 +1,7 @@
 import {
   Archive,
   BarChart3,
+  ClipboardCheck,
   ExternalLink,
   FileText,
   FolderTree,
@@ -19,6 +20,7 @@ import {
   ShieldCheck,
   UserCog,
   Users,
+  Vote,
   X,
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -46,6 +48,10 @@ function renderNavIcon(id: string) {
       return <BarChart3 className={iconClass} aria-hidden="true" />;
     case 'content':
       return <FileText className={iconClass} aria-hidden="true" />;
+    case 'moderation-desk':
+      return <ClipboardCheck className={iconClass} aria-hidden="true" />;
+    case 'polls':
+      return <Vote className={iconClass} aria-hidden="true" />;
     case 'collections':
       return <Layers className={iconClass} aria-hidden="true" />;
     case 'link-health':

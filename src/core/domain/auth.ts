@@ -32,6 +32,8 @@ export interface AppUser {
   lastLoginAt: string | null;
   /** ISO 8601 UTC timestamp */
   deletedAt?: string | null;
+  /** Stage 47: Normalized Iranian mobile number (09xxxxxxxxx), optional for full backward compatibility */
+  mobile?: string;
 }
 
 export interface AuthToken {
