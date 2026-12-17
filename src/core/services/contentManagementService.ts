@@ -45,6 +45,7 @@ import {
 } from './contentPublishValidator';
 import { validateExternalUrl } from './externalLinkService';
 import { FileUploadService, type UploadFileInput } from './fileUploadService';
+import { validateFileCompatibilityWithContentFormat } from './fileValidationService';
 import { sanitizeHtml } from './htmlSanitizer';
 import { normalizeDigits } from './identifierService';
 import { PermissionPolicyService } from './permissionPolicyService';
@@ -94,6 +95,7 @@ export type ContentManagementErrorCode =
   | 'INVALID_CREATED_BY_USER'
   | 'PUBLISH_VALIDATION_FAILED'
   | 'FILE_UPLOAD_FAILED'
+  | 'FILE_FORMAT_MISMATCH'
   | 'REVISION_NOT_FOUND'
   | 'REVISIONS_UNAVAILABLE'
   | 'DUPLICATE_CONTENT_BLOCKED';
@@ -550,7 +552,28 @@ export class ContentManagementService {
   public async uploadContentFileAsync(
     actor: AppUser | null,
     fileInput: Omit<UploadFileInput, 'visibility'>,
+    compatibilityContext?: {
+      contentFormat?: ContentFormat;
+      fileKind?: ContentFileKind;
+    },
   ): Promise<ContentServiceResult<StoredFileMetadata>> {
+    if (compatibilityContext?.contentFormat) {
+      const targetKind = compatibilityContext.fileKind ?? ContentFileKind.Main;
+      const compat = validateFileCompatibilityWithContentFormat(
+        compatibilityContext.contentFormat,
+        targetKind,
+        fileInput.originalFileName,
+      );
+      if (!compat.isValid) {
+        return {
+          ok: false,
+          statusCode: 400,
+          errorCode: 'FILE_FORMAT_MISMATCH',
+          messageKey: 'admin.content.error.formatFileMismatch',
+        };
+      }
+    }
+
     const res = await this.fileUploadService.uploadFileAsync(
       actor,
       {

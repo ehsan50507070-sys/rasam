@@ -166,7 +166,12 @@ export function FilmsPortalPage({ currentRoute }: FilmsPortalPageProps) {
   const [selectedKind, setSelectedKind] = useState<KindFilterValue>('all');
   const [searchInput, setSearchInput] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
+  const [showAllAges, setShowAllAges] = useState(false);
   const [thumbUrls, setThumbUrls] = useState<Record<number, string>>({});
+
+  useEffect(() => {
+    setShowAllAges(false);
+  }, [effectiveAgeGroup?.id]);
 
   useEffect(() => {
     if (!isAgeReady || !isAuthReady) {
@@ -184,12 +189,13 @@ export function FilmsPortalPage({ currentRoute }: FilmsPortalPageProps) {
       setIsLoading(true);
       try {
         await appContainer.ensureInitializedAtStartup();
+        const activeAgeForQuery = showAllAges ? null : effectiveAgeGroup;
         const res = await appContainer.filmPortalService.getFilmPortalDataAsync(
-          effectiveAgeGroup,
+          activeAgeForQuery,
           {
             kind: selectedKind,
             query: appliedQuery,
-            strictAgeFilter: Boolean(effectiveAgeGroup),
+            strictAgeFilter: Boolean(activeAgeForQuery),
           },
         );
         if (!active) return;
@@ -213,7 +219,15 @@ export function FilmsPortalPage({ currentRoute }: FilmsPortalPageProps) {
     return () => {
       active = false;
     };
-  }, [appliedQuery, effectiveAgeGroup, isAgeReady, isAuthReady, isFilmsEnabled, selectedKind]);
+  }, [
+    appliedQuery,
+    effectiveAgeGroup,
+    isAgeReady,
+    isAuthReady,
+    isFilmsEnabled,
+    selectedKind,
+    showAllAges,
+  ]);
 
   const thumbLoadKey = useMemo(() => {
     if (!portalData) return '';
@@ -488,7 +502,7 @@ export function FilmsPortalPage({ currentRoute }: FilmsPortalPageProps) {
                   </label>
                   <div className="relative flex-1 min-w-[200px] sm:w-72">
                     <Search
-                      className="w-4 h-4 text-[var(--color-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                      className="w-4 h-4 text-[var(--color-muted)] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none"
                       aria-hidden="true"
                     />
                     <input
@@ -503,7 +517,7 @@ export function FilmsPortalPage({ currentRoute }: FilmsPortalPageProps) {
                         }
                       }}
                       placeholder={t('films.portal.searchPlaceholder')}
-                      className="w-full min-h-[42px] pr-9 pl-3 py-2 text-xs sm:text-sm rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] text-[var(--color-text)] focus:outline-2 focus:outline-[var(--color-primary)]"
+                      className="w-full min-h-[42px] ps-9 pe-3 py-2 text-xs sm:text-sm rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] text-[var(--color-text)] focus:outline-2 focus:outline-[var(--color-primary)]"
                     />
                   </div>
                   <Button type="submit" variant="secondary" size="sm">
@@ -523,11 +537,44 @@ export function FilmsPortalPage({ currentRoute }: FilmsPortalPageProps) {
                 </form>
               </div>
 
-              <p className="text-xs text-[var(--color-muted)] tabular-nums-strict">
-                {t('films.portal.resultsCount', {
-                  count: toPersianDigits(portalData?.items.length ?? 0),
-                })}
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-[var(--color-muted)] tabular-nums-strict">
+                  {t('films.portal.resultsCount', {
+                    count: toPersianDigits(portalData?.items.length ?? 0),
+                  })}
+                </p>
+
+                {effectiveAgeGroup && !showAllAges && (portalData?.hiddenByAgeCount ?? 0) > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs bg-[var(--color-info-bg)] text-[var(--color-info-text)] border border-[var(--color-info-border)] rounded-[var(--radius-control)] px-3 py-1.5">
+                    <span>
+                      {t('portals.ageFilter.hiddenNotice', {
+                        count: toPersianDigits(portalData?.hiddenByAgeCount ?? 0),
+                        age: effectiveAgeGroup.name,
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowAllAges(true)}
+                      className="font-bold underline underline-offset-2 hover:opacity-80"
+                    >
+                      {t('catalog.filters.showAllAges')}
+                    </button>
+                  </div>
+                )}
+
+                {effectiveAgeGroup && showAllAges && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs bg-[var(--color-surface-alt)] text-[var(--color-text)] border border-[var(--color-border)] rounded-[var(--radius-control)] px-3 py-1.5">
+                    <span>{t('portals.ageFilter.showingAllNotice')}</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowAllAges(false)}
+                      className="font-semibold text-[var(--color-primary)] hover:underline underline-offset-2"
+                    >
+                      {t('portals.ageFilter.backToAgeButton', { age: effectiveAgeGroup.name })}
+                    </button>
+                  </div>
+                )}
+              </div>
             </section>
 
             {/* Empty State or Categorized Shelves */}
@@ -543,6 +590,11 @@ export function FilmsPortalPage({ currentRoute }: FilmsPortalPageProps) {
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  {effectiveAgeGroup && !showAllAges && (portalData?.hiddenByAgeCount ?? 0) > 0 && (
+                    <Button variant="primary" size="sm" onClick={() => setShowAllAges(true)}>
+                      {t('catalog.filters.showAllAges')}
+                    </Button>
+                  )}
                   {(selectedKind !== 'all' || appliedQuery.length > 0) && (
                     <Button variant="secondary" size="sm" onClick={handleClearFilters}>
                       {t('films.portal.searchClear')}
@@ -555,30 +607,42 @@ export function FilmsPortalPage({ currentRoute }: FilmsPortalPageProps) {
               </section>
             ) : (
               <div className="space-y-8">
-                {portalData.shelves.map((shelf) => (
-                  <section key={shelf.id} className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--color-border)]">
-                      <h2 className="text-lg sm:text-xl font-bold text-[var(--color-text)]">
-                        {getShelfTitle(shelf)}
-                      </h2>
-                      <span className="text-xs font-medium text-[var(--color-muted)] tabular-nums-strict">
-                        {t('films.portal.shelf.countLabel', {
-                          count: toPersianDigits(shelf.items.length),
-                        })}
-                      </span>
-                    </div>
+                {portalData.shelves.length > 0 ? (
+                  portalData.shelves.map((shelf) => (
+                    <section key={shelf.id} className="space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--color-border)]">
+                        <h2 className="text-lg sm:text-xl font-bold text-[var(--color-text)]">
+                          {getShelfTitle(shelf)}
+                        </h2>
+                        <span className="text-xs font-medium text-[var(--color-muted)] tabular-nums-strict">
+                          {t('films.portal.shelf.countLabel', {
+                            count: toPersianDigits(shelf.items.length),
+                          })}
+                        </span>
+                      </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
-                      {shelf.items.map((entry) => (
-                        <FilmShowcaseCard
-                          key={`${shelf.id}-${entry.item.id}`}
-                          entry={entry}
-                          thumbnailUrl={thumbUrls[entry.item.id]}
-                        />
-                      ))}
-                    </div>
-                  </section>
-                ))}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
+                        {shelf.items.map((entry) => (
+                          <FilmShowcaseCard
+                            key={`${shelf.id}-${entry.item.id}`}
+                            entry={entry}
+                            thumbnailUrl={thumbUrls[entry.item.id]}
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  ))
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
+                    {portalData.items.map((entry) => (
+                      <FilmShowcaseCard
+                        key={`film-all-${entry.item.id}`}
+                        entry={entry}
+                        thumbnailUrl={thumbUrls[entry.item.id]}
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </>

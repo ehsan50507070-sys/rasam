@@ -1,6 +1,10 @@
 import type { ReactNode } from 'react';
 import type { BackupSnapshotFile } from '../../core/domain/backup';
-import { ContentStatus } from '../../core/domain/content';
+import {
+  ContentFileKind,
+  ContentStatus,
+  FileStorageType,
+} from '../../core/domain/content';
 import { ALL_PERMISSION_KEYS } from '../../core/domain/permissions';
 import { FEATURE_FLAG_KEYS } from '../../core/domain/settings';
 import {
@@ -40,6 +44,12 @@ import {
   type FontFamilyId,
   type FontScaleId,
 } from '../../core/services/displayPreferencesService';
+import { validateForPublish } from '../../core/services/contentPublishValidator';
+import {
+  getAcceptAttributeForContentFormat,
+  validateFileCompatibilityWithContentFormat,
+} from '../../core/services/fileValidationService';
+import { isFilmPortalFormat } from '../../core/services/filmPortalService';
 import { validateCspPolicy } from '../../core/services/securityAuditService';
 import {
   buildDefaultVisualElementForm,
@@ -57,6 +67,10 @@ import {
 } from '../../infrastructure/data/IndexedDbBackupSnapshotProvider';
 import type { IndexedDbDataStore } from '../../infrastructure/data/IndexedDbDataStore';
 import { DATABASE_MIGRATIONS, STORE_NAMES } from '../../infrastructure/data/migrations';
+import {
+  BackupScheduler,
+  WEEKLY_BACKUP_INTERVAL_MS,
+} from '../../infrastructure/jobs/BackupScheduler';
 import { syncDisplayAndAgeDom } from '../../web/components/themes/ThemeSyncController';
 import { enResources } from '../../web/resources/en';
 import { faAdminResources } from '../../web/resources/fa/admin';
@@ -1049,6 +1063,220 @@ export const stage48Tests: readonly UnitTestCase[] = [
       assert(
         Boolean(stage48Loader) && typeof stage48Loader?.load === 'function',
         'Stage 48 must be lazily registered in STAGE_TEST_LOADERS',
+      );
+    },
+  },
+  {
+    id: 'stage48.qaPolishPackRegressions',
+    nameKey: 'tests.stage48.qaPolishPackRegressions.name',
+    descriptionKey: 'tests.stage48.qaPolishPackRegressions.desc',
+    run: async () => {
+      // 1. Fix 4: Films portal accepts both 'Film' and 'Video' formats
+      assert(
+        isFilmPortalFormat('Film') &&
+          isFilmPortalFormat('Video') &&
+          !isFilmPortalFormat('Book') &&
+          !isFilmPortalFormat('Audio'),
+        'isFilmPortalFormat must accept Film and Video while rejecting Book and Audio',
+      );
+
+      // 2. Fix 7: ContentFormat vs Main/Preview/Attachment file compatibility + PublishValidator
+      const filmPdfMain = validateFileCompatibilityWithContentFormat(
+        'Film',
+        ContentFileKind.Main,
+        'guide.pdf',
+      );
+      assert(
+        !filmPdfMain.isValid && filmPdfMain.errorCode === 'FORMAT_FILE_MISMATCH',
+        'Uploading a PDF as Main file for Film format must be rejected',
+      );
+      const filmPdfAttachment = validateFileCompatibilityWithContentFormat(
+        'Film',
+        ContentFileKind.Attachment,
+        'guide.pdf',
+      );
+      assert(
+        filmPdfAttachment.isValid,
+        'Uploading a PDF as Attachment for Film format must remain allowed',
+      );
+      const filmMp4Main = validateFileCompatibilityWithContentFormat(
+        'Film',
+        ContentFileKind.Main,
+        'episode1.mp4',
+      );
+      assert(filmMp4Main.isValid, 'Uploading MP4 as Main file for Film format must pass');
+
+      const bookMp4Main = validateFileCompatibilityWithContentFormat(
+        'Book',
+        ContentFileKind.Main,
+        'trailer.mp4',
+      );
+      assert(
+        !bookMp4Main.isValid && bookMp4Main.errorCode === 'FORMAT_FILE_MISMATCH',
+        'Uploading MP4 as Main file for Book format must be rejected',
+      );
+      const bookEpubMain = validateFileCompatibilityWithContentFormat(
+        'Book',
+        ContentFileKind.Main,
+        'story.epub',
+      );
+      assert(bookEpubMain.isValid, 'Uploading EPUB as Main file for Book format must pass');
+
+      const audioPdfMain = validateFileCompatibilityWithContentFormat(
+        'Audio',
+        ContentFileKind.Main,
+        'slides.pdf',
+      );
+      assert(
+        !audioPdfMain.isValid,
+        'Uploading PDF as Main file for Audio format must be rejected',
+      );
+
+      const filmAccept = getAcceptAttributeForContentFormat('Film', ContentFileKind.Main);
+      assert(
+        filmAccept.includes('.mp4') && !filmAccept.includes('.pdf'),
+        `Film Main accept attribute must include .mp4 and exclude .pdf, got: ${filmAccept}`,
+      );
+
+      const publishMismatch = validateForPublish({
+        item: {
+          title: 'فیلم تستی',
+          summary: 'خلاصه فیلم تستی',
+          body: '',
+          thumbnailKey: 'thumb.jpg',
+          format: 'Film',
+        },
+        topicIds: [1],
+        sources: [{ title: 'منبع معتبر', url: 'https://example.org' }],
+        files: [
+          {
+            kind: ContentFileKind.Main,
+            storageType: FileStorageType.Local,
+            storageKey: 'uploads/manual.pdf',
+            originalFileName: 'manual.pdf',
+            externalUrl: null,
+          },
+        ],
+      });
+      assert(
+        !publishMismatch.isValid &&
+          publishMismatch.errors.some((e) => e.code === 'MAIN_FILE_FORMAT_MISMATCH'),
+        'validateForPublish must block publishing a Film whose Local Main file is a PDF',
+      );
+
+      const publishValidFilm = validateForPublish({
+        item: {
+          title: 'فیلم تستی',
+          summary: 'خلاصه فیلم تستی',
+          body: '',
+          thumbnailKey: 'thumb.jpg',
+          format: 'Film',
+        },
+        topicIds: [1],
+        sources: [{ title: 'منبع معتبر', url: 'https://example.org' }],
+        files: [
+          {
+            kind: ContentFileKind.Main,
+            storageType: FileStorageType.Local,
+            storageKey: 'uploads/film.mp4',
+            originalFileName: 'film.mp4',
+            externalUrl: null,
+          },
+          {
+            kind: ContentFileKind.Attachment,
+            storageType: FileStorageType.Local,
+            storageKey: 'uploads/guide.pdf',
+            originalFileName: 'guide.pdf',
+            externalUrl: null,
+          },
+        ],
+      });
+      assert(
+        publishValidFilm.isValid,
+        'validateForPublish must allow publishing a Film with Main MP4 and Attachment PDF',
+      );
+
+      // 3. Fix 8: English & Persian i18n completeness for public UI + omitted Stage 30 key intact
+      assert(
+        enResources['catalog.filters.ageGroup'] === 'Age Group' &&
+          typeof faPublicResources['catalog.filters.ageGroup'] === 'string' &&
+          faPublicResources['catalog.filters.ageGroup'].length > 0,
+        'catalog.filters.ageGroup must exist in both English and Persian resources',
+      );
+      const requiredQaEnKeys = [
+        'megaMenu.title',
+        'home.slider.nextAria',
+        'home.shelf.scrollNextAria',
+        'films.portal.title',
+        'books.portal.title',
+        'books.portal.uncategorizedTitle',
+        'games.portal.subtitle',
+        'portals.ageFilter.hiddenNotice',
+        'publish.error.mainFileFormatMismatch',
+        'admin.collections.quickPublishButton',
+      ] as const;
+      for (const key of requiredQaEnKeys) {
+        const value = enResources[key];
+        assert(
+          typeof value === 'string' && value.trim().length > 0,
+          `Missing QA Polish English translation key: ${key}`,
+        );
+      }
+      assert(
+        !Object.prototype.hasOwnProperty.call(enResources, 'health.card.logs.title'),
+        'health.card.logs.title must remain omitted in en.ts',
+      );
+
+      // 4. Fix 9: Deterministic BackupScheduler nextRunAtIso across reload/time drift
+      const lastBackupIso = '2026-08-10T10:00:00.000Z';
+      const expectedNextIso = new Date(
+        new Date(lastBackupIso).getTime() + WEEKLY_BACKUP_INTERVAL_MS,
+      ).toISOString();
+      const mockLogRepo = {
+        listBackupLogsAsync: async () => [
+          {
+            id: 1,
+            startedAt: lastBackupIso,
+            completedAt: lastBackupIso,
+            kind: 'Scheduled',
+            status: 'Succeeded',
+            filePath: 'backup-1.bak',
+            sizeBytes: 1024,
+            checksumSha256: 'a'.repeat(64),
+            isRetained: true,
+          },
+        ],
+      };
+      const mockBackupSvc = {
+        runBackupAsync: async () => ({ ok: true }),
+      };
+
+      const makeClock = (iso: string) => ({
+        now: () => new Date(iso),
+        nowUtcIso: () => iso,
+        nowJalali: () => '1405/05/21 10:00',
+        toJalali: () => '1405/05/21 10:00',
+      });
+
+      const sched1 = new BackupScheduler({
+        backupService: mockBackupSvc as never,
+        backupLogRepository: mockLogRepo as never,
+        clock: makeClock('2026-08-12T10:00:00.000Z'),
+        intervalMs: WEEKLY_BACKUP_INTERVAL_MS,
+      });
+      const sched2 = new BackupScheduler({
+        backupService: mockBackupSvc as never,
+        backupLogRepository: mockLogRepo as never,
+        clock: makeClock('2026-08-13T18:30:00.000Z'),
+        intervalMs: WEEKLY_BACKUP_INTERVAL_MS,
+      });
+      await sched1.tickAsync();
+      await sched2.tickAsync();
+      const status1 = sched1.getState();
+      const status2 = sched2.getState();
+      assert(
+        status1.nextRunAtIso === expectedNextIso && status2.nextRunAtIso === expectedNextIso,
+        `BackupScheduler nextRunAtIso must remain deterministic (${expectedNextIso}), got ${status1.nextRunAtIso} and ${status2.nextRunAtIso}`,
       );
     },
   },

@@ -85,7 +85,7 @@ export function TopicMegaMenu() {
         <div
           role="region"
           aria-label={t('megaMenu.title')}
-          className="absolute right-0 top-full pt-1.5 z-40 w-[min(92vw,760px)]"
+          className="absolute start-0 end-auto top-full pt-1.5 z-40 w-[min(720px,calc(100vw-24px))] max-w-[min(720px,calc(100vw-24px))]"
         >
           <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-modal)] p-5 space-y-4">
             <div className="flex items-center justify-between gap-3 pb-3 border-b border-[var(--color-border)]">
@@ -98,7 +98,7 @@ export function TopicMegaMenu() {
                 className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-primary)] hover:underline underline-offset-4 whitespace-nowrap"
               >
                 <span>{t('megaMenu.allCatalogLink')}</span>
-                <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                <ChevronLeft className="w-3.5 h-3.5 ltr:rotate-180" aria-hidden="true" />
               </a>
             </div>
 
@@ -107,37 +107,37 @@ export function TopicMegaMenu() {
             ) : tree.length === 0 ? (
               <p className="text-xs text-[var(--color-muted)] py-4">{t('megaMenu.empty')}</p>
             ) : (
-              <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-5 max-h-[60vh] overflow-y-auto pl-1">
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-5 max-h-[60vh] overflow-y-auto pe-1">
                 {tree.map((rootNode) => (
                   <div key={rootNode.topic.id} className="space-y-2 min-w-0">
                     <button
                       type="button"
                       onClick={() => handleSelectTopic(rootNode.topic.id)}
-                      className="text-sm font-bold text-[var(--color-text)] hover:text-[var(--color-primary)] text-right block w-full truncate transition-colors"
+                      className="text-sm font-bold text-[var(--color-text)] hover:text-[var(--color-primary)] text-start block w-full truncate transition-colors"
                     >
                       {rootNode.topic.name}
                     </button>
 
                     {rootNode.children.length > 0 && (
-                      <ul className="space-y-1.5 pr-2 border-r border-[var(--color-border)]">
+                      <ul className="space-y-1.5 ps-2 border-s border-[var(--color-border)]">
                         {rootNode.children.map((level2Node) => (
                           <li key={level2Node.topic.id} className="space-y-1">
                             <button
                               type="button"
                               onClick={() => handleSelectTopic(level2Node.topic.id)}
-                              className="text-xs font-medium text-[var(--color-muted)] hover:text-[var(--color-text)] text-right block w-full truncate transition-colors py-0.5"
+                              className="text-xs font-medium text-[var(--color-muted)] hover:text-[var(--color-text)] text-start block w-full truncate transition-colors py-0.5"
                             >
                               {level2Node.topic.name}
                             </button>
 
                             {level2Node.children.length > 0 && (
-                              <ul className="space-y-0.5 pr-2.5">
+                              <ul className="space-y-0.5 ps-2.5">
                                 {level2Node.children.map((level3Node) => (
                                   <li key={level3Node.topic.id}>
                                     <button
                                       type="button"
                                       onClick={() => handleSelectTopic(level3Node.topic.id)}
-                                      className="text-[11px] text-[var(--color-muted)] hover:text-[var(--color-primary)] text-right block w-full truncate transition-colors py-0.5"
+                                      className="text-[11px] text-[var(--color-muted)] hover:text-[var(--color-primary)] text-start block w-full truncate transition-colors py-0.5"
                                     >
                                       {level3Node.topic.name}
                                     </button>
@@ -221,7 +221,7 @@ export function TopicMobileAccordion({ onNavigate }: TopicMobileAccordionProps) 
                 <button
                   type="button"
                   onClick={() => handleSelect(rootNode.topic.id)}
-                  className="text-xs font-semibold text-[var(--color-text)] text-right flex-1 py-2 truncate"
+                  className="text-xs font-semibold text-[var(--color-text)] text-start flex-1 py-2 truncate"
                 >
                   {rootNode.topic.name}
                 </button>
@@ -251,19 +251,19 @@ export function TopicMobileAccordion({ onNavigate }: TopicMobileAccordionProps) 
                       <button
                         type="button"
                         onClick={() => handleSelect(level2Node.topic.id)}
-                        className="text-xs text-[var(--color-text)] hover:text-[var(--color-primary)] text-right block w-full py-1 truncate"
+                        className="text-xs text-[var(--color-text)] hover:text-[var(--color-primary)] text-start block w-full py-1 truncate"
                       >
                         {level2Node.topic.name}
                       </button>
 
                       {level2Node.children.length > 0 && (
-                        <ul className="pr-3 space-y-0.5 border-r border-[var(--color-border)]">
+                        <ul className="ps-3 space-y-0.5 border-s border-[var(--color-border)]">
                           {level2Node.children.map((level3Node) => (
                             <li key={level3Node.topic.id}>
                               <button
                                 type="button"
                                 onClick={() => handleSelect(level3Node.topic.id)}
-                                className="text-[11px] text-[var(--color-muted)] hover:text-[var(--color-primary)] text-right block w-full py-1 truncate"
+                                className="text-[11px] text-[var(--color-muted)] hover:text-[var(--color-primary)] text-start block w-full py-1 truncate"
                               >
                                 {level3Node.topic.name}
                               </button>

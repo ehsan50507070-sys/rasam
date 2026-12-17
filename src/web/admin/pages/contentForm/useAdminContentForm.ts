@@ -44,6 +44,7 @@ import {
   SOURCE_TITLE_MAX_LENGTH,
   type PublishValidationError,
 } from '../../../../core/services/contentPublishValidator';
+import { validateFileCompatibilityWithContentFormat } from '../../../../core/services/fileValidationService';
 import {
   computeFastFileFingerprint,
   type DuplicateCheckResult,
@@ -799,6 +800,25 @@ export function useAdminContentForm({
     event.target.value = '';
     if (!file) return;
 
+    const compat = validateFileCompatibilityWithContentFormat(
+      format,
+      newFileKind,
+      file.name,
+      file.type,
+    );
+    if (!compat.isValid) {
+      const formatLabel = t(`content.format.${format}` as ResourceKey);
+      const allowedList = compat.allowedExtensions.map((ext) => `.${ext}`).join('، ');
+      setFeedback({
+        variant: 'error',
+        message: t('admin.content.error.formatFileMismatchDetailed', {
+          format: formatLabel,
+          allowed: allowedList,
+        }),
+      });
+      return;
+    }
+
     setIsUploadingFile(true);
     setFeedback(null);
     try {
@@ -815,6 +835,10 @@ export function useAdminContentForm({
         {
           originalFileName: file.name,
           bytes: new Uint8Array(buffer),
+        },
+        {
+          contentFormat: format,
+          fileKind: newFileKind,
         },
       );
       if (!isMountedRef.current) return;

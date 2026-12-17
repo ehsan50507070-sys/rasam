@@ -345,7 +345,7 @@ export function SanitizedArticleBody({
       onMouseUp={inspectSelection}
       onKeyUp={inspectSelection}
       onTouchEnd={inspectSelection}
-      className={`relative max-w-prose text-start break-words transition-colors ${
+      className={`relative w-full max-w-full box-border text-start break-words transition-colors ${
         isDeepReadingActive
           ? 'p-5 sm:p-7 rounded-[var(--radius-card)] border border-[var(--color-border)]'
           : ''
@@ -361,7 +361,7 @@ export function SanitizedArticleBody({
           <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           <span>{t('theme48.deepReading.label')}</span>
         </span>
-        <div className="inline-flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           {(['none', 'light', 'sepia', 'dark'] as const).map((mode) => {
             const active = readingTheme === mode;
             return (

@@ -2113,6 +2113,13 @@ export const faAdminResources = {
   "admin.visualElements.error.invalidTitle": "عنوان المان بصری باید بین ۲ تا ۱۲۰ کاراکتر باشد.",
   "admin.visualElements.error.forbidden": "شما مجوز لازم برای مدیریت المان‌های بصری را ندارید.",
   "admin.visualElements.error.generic": "در ذخیره‌سازی المان بصری خطایی رخ داد.",
+  "admin.content.error.formatFileMismatch": "نوع فایل اصلی با قالب محتوا مطابقت ندارد.",
+  "admin.content.error.formatFileMismatchDetailed": "فایل انتخاب‌شده با قالب «{format}» سازگار نیست. پسوندهای مجاز برای این قالب: {allowed}",
+  "admin.content.files.allowedExtensionsHint": "پسوندهای مجاز برای «{format}»: {allowed}",
+  "admin.content.files.allowedAnySafe": "همه فایل‌های مجاز و ایمن (ضمیمه)",
+  "admin.collections.editor.statusPublishHint": "تنها مجموعه‌هایی با وضعیت «منتشرشده» (دارای حداقل یک محتوای منتشرشده) در صفحه عمومی مجموعه‌ها نمایش داده می‌شوند.",
+  "admin.collections.quickPublishButton": "انتشار",
+  "admin.collections.feedback.published": "مجموعه با موفقیت منتشر شد و اکنون در صفحه عمومی مجموعه‌ها قابل مشاهده است.",
 } as const;
 
 

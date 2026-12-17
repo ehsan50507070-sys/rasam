@@ -288,17 +288,17 @@ export function MainLayout({
       {/* Stage 26: Full-width Urgent News Ticker directly above sticky Header */}
       <NewsTickerBar currentRoute={currentRoute} />
 
-      {/* Sticky Top Header (compact for mobile <= 15% viewport height) */}
+      {/* Sticky Top Header (compact for mobile <= 15% viewport height, zero horizontal overflow) */}
       <header className="sticky top-0 z-40 bg-[var(--color-surface)] border-b border-[var(--color-border)]">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
-          {/* Right (RTL Start): Simple text logo + brand name */}
-          <div className="flex items-center gap-2 shrink-0">
+        <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 min-h-14 sm:min-h-16 py-1 flex items-center justify-between gap-2 sm:gap-4">
+          {/* Start: Hamburger + truncated brand title */}
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 md:flex-initial">
             <button
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-expanded={mobileMenuOpen}
               aria-label={t('layout.header.menuToggleAria')}
-              className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-[var(--radius-control)] text-[var(--color-text)] hover:bg-[var(--color-surface-alt)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
+              className="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-[var(--radius-control)] text-[var(--color-text)] hover:bg-[var(--color-surface-alt)] transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
             >
               {mobileMenuOpen ? (
                 <X className="w-5 h-5" aria-hidden="true" />
@@ -309,7 +309,7 @@ export function MainLayout({
 
             <a
               href="#/"
-              className="text-base sm:text-lg font-bold tracking-tight text-[var(--color-text)] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-primary)] rounded-sm"
+              className="text-sm sm:text-lg font-bold tracking-tight text-[var(--color-text)] truncate min-w-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-primary)] rounded-sm"
             >
               {siteTitle || t('app.name')}
             </a>
@@ -401,7 +401,7 @@ export function MainLayout({
                   : t('layout.header.favoritesAriaLabel')
               }
               title={t('layout.header.favoritesAriaLabel')}
-              className="inline-flex items-center justify-center gap-1 min-w-[38px] min-h-[38px] px-2 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-alt)] transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
+              className="hidden md:inline-flex items-center justify-center gap-1 min-w-[38px] min-h-[38px] px-2 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-alt)] transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
             >
               <Heart
                 className={`w-4 h-4 shrink-0 ${favoritesCount > 0 ? 'fill-current text-[var(--color-primary)]' : ''}`}
@@ -415,7 +415,7 @@ export function MainLayout({
             </button>
 
             {currentUser ? (
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="hidden md:flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => navigateToHash('/account/profile')}
@@ -424,10 +424,10 @@ export function MainLayout({
                   className="inline-flex items-center gap-1.5 min-h-[38px] px-2.5 py-1.5 text-xs font-semibold rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] text-[var(--color-text)] hover:border-[var(--color-primary)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
                 >
                   <User className="w-3.5 h-3.5 text-[var(--color-primary)] shrink-0" aria-hidden="true" />
-                  <span className="max-w-[84px] sm:max-w-[140px] truncate">
+                  <span className="max-w-[110px] lg:max-w-[140px] truncate">
                     {currentUser.displayName}
                   </span>
-                  <span className="hidden lg:inline text-[var(--color-muted)] font-normal">
+                  <span className="hidden xl:inline text-[var(--color-muted)] font-normal">
                     ({t('layout.header.profileAction')})
                   </span>
                 </button>
@@ -438,7 +438,7 @@ export function MainLayout({
                     size="sm"
                     onClick={() => navigateToHash('/account/change-password')}
                     startIcon={<KeyRound className="w-3.5 h-3.5" />}
-                    className="hidden sm:inline-flex px-2.5"
+                    className="hidden lg:inline-flex px-2.5"
                   >
                     <span>{t('layout.header.changePasswordAction')}</span>
                   </Button>
@@ -454,7 +454,7 @@ export function MainLayout({
                   startIcon={<LogOut className="w-3.5 h-3.5" />}
                   className="px-2 sm:px-2.5"
                 >
-                  <span className="hidden sm:inline">{t('layout.header.logoutAction')}</span>
+                  <span className="hidden lg:inline">{t('layout.header.logoutAction')}</span>
                 </Button>
               </div>
             ) : (
@@ -463,10 +463,9 @@ export function MainLayout({
                 size="sm"
                 onClick={() => navigateToHash('/account/login')}
                 startIcon={<User className="w-3.5 h-3.5" />}
-                className="px-2.5 sm:px-3.5"
+                className="hidden md:inline-flex px-3"
               >
-                <span className="hidden sm:inline">{t('layout.header.accountAction')}</span>
-                <span className="sm:hidden">{t('layout.header.accountAction').split(' ')[0]}</span>
+                <span>{t('layout.header.accountAction')}</span>
               </Button>
             )}
           </div>
@@ -774,6 +773,26 @@ export function MainLayout({
               <div className="pt-3 border-t border-[var(--color-border)] flex flex-wrap items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    handleOpenFavorites();
+                  }}
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-alt)] transition-colors whitespace-nowrap"
+                >
+                  <Heart
+                    className={`w-3.5 h-3.5 shrink-0 ${favoritesCount > 0 ? 'fill-current text-[var(--color-primary)]' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>{t('layout.header.favoritesAriaLabel')}</span>
+                  {favoritesCount > 0 && (
+                    <span className="text-[11px] font-bold tabular-nums-strict">
+                      ({formatNumber(favoritesCount)})
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
                   role="switch"
                   aria-checked={personalizationState.effectiveEnabled}
                   aria-label={t('layout.header.personalizeToggleAria')}
@@ -798,42 +817,63 @@ export function MainLayout({
                 </button>
               </div>
 
-              {currentUser && (
-                <div className="pt-3 border-t border-[var(--color-border)] flex flex-wrap items-center gap-2">
+              {currentUser ? (
+                <div className="pt-3 border-t border-[var(--color-border)] space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[var(--color-text)] px-1">
+                    <User className="w-3.5 h-3.5 text-[var(--color-primary)] shrink-0" aria-hidden="true" />
+                    <span className="truncate">{currentUser.displayName}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        navigateToHash('/account/profile');
+                      }}
+                      startIcon={<User className="w-3.5 h-3.5" />}
+                    >
+                      {t('layout.header.profileAction')}
+                    </Button>
+                    {currentUser.passwordHash !== null && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setMobileMenuOpen(false);
+                          navigateToHash('/account/change-password');
+                        }}
+                        startIcon={<KeyRound className="w-3.5 h-3.5" />}
+                      >
+                        {t('layout.header.changePasswordAction')}
+                      </Button>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        void logout().then(() => navigateToHash('/'));
+                      }}
+                      startIcon={<LogOut className="w-3.5 h-3.5" />}
+                    >
+                      {t('layout.header.logoutAction')}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="pt-3 border-t border-[var(--color-border)]">
                   <Button
                     variant="primary"
                     size="sm"
                     onClick={() => {
                       setMobileMenuOpen(false);
-                      navigateToHash('/account/profile');
+                      navigateToHash('/account/login');
                     }}
                     startIcon={<User className="w-3.5 h-3.5" />}
+                    className="w-full justify-center"
                   >
-                    {t('layout.header.profileAction')}
-                  </Button>
-                  {currentUser.passwordHash !== null && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setMobileMenuOpen(false);
-                        navigateToHash('/account/change-password');
-                      }}
-                      startIcon={<KeyRound className="w-3.5 h-3.5" />}
-                    >
-                      {t('layout.header.changePasswordAction')}
-                    </Button>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      void logout().then(() => navigateToHash('/'));
-                    }}
-                    startIcon={<LogOut className="w-3.5 h-3.5" />}
-                  >
-                    {t('layout.header.logoutAction')}
+                    {t('layout.header.accountAction')}
                   </Button>
                 </div>
               )}

@@ -844,6 +844,8 @@ export const faHealthTestsResources = {
   "tests.stage48.backupBlobRoundTripAndBackwardRestore.desc": "تأیید می‌کند رکورد دارای Blob واقعی در جدول visualElements با Base64 در .bak ذخیره و پس از بازیابی روی سندباکس/اصلی با size و type و بایت‌های دقیق بازمی‌گردد و بکاپ‌های قدیمی پیش از مرحله ۴۸ بدون خطا بازیابی می‌شوند.",
   "tests.stage48.guardrailsCspDeepReadingAndRegistry.name": "قفل‌های مرحله ۴۸ (IDB v35، CSP، مطالعه عمیق ۳۵، معافیت پاک‌سازی ۴۰، کلیدهای قفل‌شده و رجیستری ۱ تا ۴۸)",
   "tests.stage48.guardrailsCspDeepReadingAndRegistry.desc": "تأیید می‌کند DB_VERSION=35، validateCspPolicy، ایزوله‌سازی مطالعه عمیق و چاپ، نبود تغییر نقش در هدر، معافیت visualElements از پاک‌سازی ۱۴روزه مرحله ۴۰، ثابت‌بودن پرچم‌ها (۷) و مجوزها (۱۰)، ۳وضعیتی، حذف health.card.logs.title در en.ts، هم‌ترازی ترجمه و ثبت تنبل مرحله ۴۸ برقرار است.",
+  "tests.stage48.qaPolishPackRegressions.name": "رگرسیون بسته اصلاحات جامع پس از مرحله ۴۸ (مقیاس فونت، پرتال فیلم/ویدیو، تطابق فایل با قالب، i18n انگلیسی و زمان‌بند قطعی بکاپ)",
+  "tests.stage48.qaPolishPackRegressions.desc": "تأیید می‌کند Video و Film در پرتال فیلم پذیرفته می‌شوند، آپلود/انتشار PDF به‌عنوان فایل اصلی فیلم رد (ولی به‌عنوان پیوست مجاز) است، کلیدهای انگلیسی عمومی از جمله catalog.filters.ageGroup کامل‌اند و زمان‌بند بکاپ با رفرش صفحه جابه‌جا نمی‌شود.",
 } as const;
 
 

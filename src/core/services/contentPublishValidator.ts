@@ -7,6 +7,10 @@ import {
   type ContentItem,
   type ContentSource,
 } from '../domain/content';
+import {
+  extractNormalizedExtension,
+  validateFileCompatibilityWithContentFormat,
+} from './fileValidationService';
 
 export const CONTENT_TITLE_MAX_LENGTH = 200;
 export const CONTENT_SUMMARY_MAX_LENGTH = 600;
@@ -34,7 +38,13 @@ export interface PublishValidationInput {
   };
   topicIds: readonly number[];
   sources: readonly Pick<ContentSource, 'title' | 'url'>[];
-  files: readonly Pick<ContentFile, 'kind' | 'storageType' | 'storageKey' | 'externalUrl'>[];
+  files: readonly (Pick<
+    ContentFile,
+    'kind' | 'storageType' | 'storageKey' | 'externalUrl'
+  > & {
+    originalFileName?: string | null;
+    mimeType?: string | null;
+  })[];
 }
 
 export interface PublishValidationResult {
@@ -170,6 +180,36 @@ export function validateForPublish(input: PublishValidationInput): PublishValida
         code: 'MAIN_FILE_REQUIRED',
         messageKey: 'publish.error.mainFileRequired',
       });
+    }
+
+    // Verify local Main files match the declared content format when an extension is present
+    const targetFormat = input.item.format as ContentFormat;
+    for (const file of input.files) {
+      if (
+        file.kind !== ContentFileKind.Main ||
+        file.storageType !== FileStorageType.Local
+      ) {
+        continue;
+      }
+      const candidateName = (file.originalFileName ?? file.storageKey ?? '').trim();
+      const detectedExt = extractNormalizedExtension(candidateName);
+      if (!detectedExt) {
+        continue;
+      }
+      const compat = validateFileCompatibilityWithContentFormat(
+        targetFormat,
+        file.kind,
+        candidateName,
+        file.mimeType,
+      );
+      if (!compat.isValid) {
+        errors.push({
+          field: 'files',
+          code: 'MAIN_FILE_FORMAT_MISMATCH',
+          messageKey: 'publish.error.mainFileFormatMismatch',
+        });
+        break;
+      }
     }
   }
 

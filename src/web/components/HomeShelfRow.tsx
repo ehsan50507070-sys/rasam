@@ -1,4 +1,5 @@
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { HomeShelfViewModel } from '../../core/services/homePageService';
 import { ContentCard } from './ui';
 import { formatNumber } from '../resources/formatters';
@@ -12,6 +13,47 @@ export interface HomeShelfRowProps {
 }
 
 export function HomeShelfRow({ shelfModel, thumbnailUrls }: HomeShelfRowProps) {
+  const railRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollPrev, setCanScrollPrev] = useState(false);
+  const [canScrollNext, setCanScrollNext] = useState(false);
+  const [hasOverflow, setHasOverflow] = useState(false);
+
+  const updateScrollState = useCallback(() => {
+    const el = railRef.current;
+    if (!el) return;
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    const overflow = maxScroll > 4;
+    setHasOverflow(overflow);
+    if (!overflow) {
+      setCanScrollPrev(false);
+      setCanScrollNext(false);
+      return;
+    }
+    const distanceFromStart = Math.abs(el.scrollLeft);
+    setCanScrollPrev(distanceFromStart > 4);
+    setCanScrollNext(distanceFromStart < maxScroll - 4);
+  }, []);
+
+  useEffect(() => {
+    updateScrollState();
+    const handleResize = () => updateScrollState();
+    window.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [shelfModel.items.length, updateScrollState]);
+
+  const handleScrollRail = (direction: 'prev' | 'next') => {
+    const el = railRef.current;
+    if (!el) return;
+    const isRtl =
+      typeof window !== 'undefined' && window.getComputedStyle(el).direction === 'rtl';
+    const step = Math.max(280, Math.round(el.clientWidth * 0.78));
+    const delta =
+      direction === 'next' ? (isRtl ? -step : step) : isRtl ? step : -step;
+    el.scrollBy({ left: delta, behavior: 'smooth' });
+  };
+
   if (shelfModel.items.length === 0) {
     return null;
   }
@@ -36,16 +78,45 @@ export function HomeShelfRow({ shelfModel, thumbnailUrls }: HomeShelfRowProps) {
             )}
         </div>
 
-        <a
-          href={shelfModel.viewAllHref}
-          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[var(--color-primary)] hover:underline underline-offset-4 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] rounded-sm"
-        >
-          <span>{t('home.page.viewAllShelf')}</span>
-          <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-        </a>
+        <div className="flex items-center gap-2 shrink-0">
+          {hasOverflow && (
+            <div className="hidden md:inline-flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleScrollRail('prev')}
+                disabled={!canScrollPrev}
+                aria-label={t('home.shelf.scrollPrevAria')}
+                className="inline-flex items-center justify-center w-8 h-8 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-alt)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
+              >
+                <ChevronRight className="w-4 h-4 ltr:rotate-180" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleScrollRail('next')}
+                disabled={!canScrollNext}
+                aria-label={t('home.shelf.scrollNextAria')}
+                className="inline-flex items-center justify-center w-8 h-8 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-alt)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
+              >
+                <ChevronLeft className="w-4 h-4 ltr:rotate-180" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+
+          <a
+            href={shelfModel.viewAllHref}
+            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[var(--color-primary)] hover:underline underline-offset-4 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] rounded-sm"
+          >
+            <span>{t('home.page.viewAllShelf')}</span>
+            <ArrowLeft className="w-3.5 h-3.5 shrink-0 ltr:rotate-180" aria-hidden="true" />
+          </a>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 items-stretch">
+      <div
+        ref={railRef}
+        onScroll={updateScrollState}
+        className="rassam-shelf-rail flex flex-nowrap items-stretch gap-4 sm:gap-5 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-2"
+      >
         {shelfModel.items.map((entry) => {
           const { item, primaryTopicName } = entry;
           const formatKey = `content.format.${item.format}` as ResourceKey;
@@ -53,7 +124,10 @@ export function HomeShelfRow({ shelfModel, thumbnailUrls }: HomeShelfRowProps) {
             shelfModel.trendingCountsByContentId?.[item.id] ?? undefined;
 
           return (
-            <div key={item.id} className="flex flex-col gap-1.5">
+            <div
+              key={item.id}
+              className="shrink-0 snap-start w-[82vw] max-w-[300px] sm:w-[288px] lg:w-[296px] flex flex-col gap-1.5"
+            >
               {trendingViews7d !== undefined && (
                 <div className="px-0.5 text-xs font-medium text-[var(--color-primary)] tabular-nums-strict">
                   {t('home.page.trendingViewsBadge', {
@@ -62,7 +136,7 @@ export function HomeShelfRow({ shelfModel, thumbnailUrls }: HomeShelfRowProps) {
                 </div>
               )}
 
-              <div className="flex-1">
+              <div className="flex-1 flex flex-col">
                 <ContentCard
                   title={item.title}
                   formatLabel={t(formatKey)}

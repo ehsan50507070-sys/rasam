@@ -15,6 +15,7 @@ import {
 } from '../domain/collections';
 import {
   ContentStatus,
+  isContentSoftDeleted,
   type ContentFormat,
   type ContentItem,
 } from '../domain/content';
@@ -69,6 +70,8 @@ export interface ListPublicCollectionsInput {
 export interface ListPublicCollectionsResult {
   items: PublicCollectionListItem[];
   totalCount: number;
+  totalPublishedCount?: number;
+  hiddenByAgeCount?: number;
   page: number;
   pageSize: number;
   totalPages: number;
@@ -385,7 +388,7 @@ export class CollectionService {
     const visible: PublicCollectionStep[] = [];
     for (const item of sorted) {
       const content = contentMap.get(item.contentId);
-      if (!content || content.status !== ContentStatus.Published) {
+      if (!content || content.status !== ContentStatus.Published || isContentSoftDeleted(content)) {
         continue;
       }
       const contentAgeIds = contentAgeGroupMap.get(content.id) ?? [];
@@ -521,6 +524,8 @@ export class CollectionService {
     return {
       items,
       totalCount,
+      totalPublishedCount: published.length,
+      hiddenByAgeCount: Math.max(0, published.length - prioritized.length),
       page,
       pageSize,
       totalPages,
@@ -974,7 +979,11 @@ export class CollectionService {
     if (isPublishing) {
       const hasPublishedItem = effectiveContentIds.some((cid) => {
         const content = contentMap.get(cid);
-        return Boolean(content && content.status === ContentStatus.Published);
+        return Boolean(
+          content &&
+            content.status === ContentStatus.Published &&
+            !isContentSoftDeleted(content),
+        );
       });
       if (!hasPublishedItem) {
         validationErrors.push('PUBLISH_REQUIRES_ITEM');

@@ -288,31 +288,53 @@ html[data-lang="en"][data-font-family="system"] {
 
 html[data-font-scale="sm"] {
   --rassam-user-font-scale: 0.92;
+  font-size: calc(16px * var(--font-scale, 1) * 0.92);
 }
 
 html[data-font-scale="md"] {
   --rassam-user-font-scale: 1;
+  font-size: calc(16px * var(--font-scale, 1) * 1);
 }
 
 html[data-font-scale="lg"] {
   --rassam-user-font-scale: 1.1;
+  font-size: calc(16px * var(--font-scale, 1) * 1.1);
 }
 
 html[data-font-scale="xl"] {
   --rassam-user-font-scale: 1.2;
+  font-size: calc(16px * var(--font-scale, 1) * 1.2);
 }
 
-/* Selective font scaling on main reading/catalog content without inflating sticky header */
+/* Base readable line-height on main without double-scaling rem utilities */
 main {
-  font-size: calc(1rem * var(--rassam-user-font-scale, 1));
   line-height: var(--rassam-line-height, 1.68);
 }
 
-main article p,
-main .rassam-scalable-text,
-main .rassam-content-card h3,
-main .rassam-content-card p {
-  font-size: calc(1em * var(--rassam-user-font-scale, 1));
+/* Single-row horizontal shelf rail scrollbar polish (HomePage shelves) */
+.rassam-shelf-rail {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+}
+
+.rassam-shelf-rail::-webkit-scrollbar {
+  height: 6px;
+}
+
+.rassam-shelf-rail::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.rassam-shelf-rail::-webkit-scrollbar-thumb {
+  background-color: var(--color-border-strong);
+  border-radius: 9999px;
+}
+
+/* Hero Slider smooth crossfade + directional slide transitions */
+.rassam-hero-slide {
+  transition: opacity 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 560ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
 }
 
 /* Subtle featured card halo for light_warm & dark_emerald */
@@ -451,6 +473,10 @@ html[data-color-theme] [data-deep-reading="true"],
 html[data-age-theme] [data-deep-reading="true"] {
   --rassam-radius-card: 12px;
   --rassam-font-scale: 1;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  font-size: 16px;
   transition: background-color 180ms ease, color 180ms ease;
 }
 
@@ -496,6 +522,7 @@ html[data-age-theme] [data-deep-reading="true"][data-reading-theme="dark"] {
 @media (prefers-reduced-motion: reduce) {
   .rassam-theme-banner,
   .rassam-content-card,
+  .rassam-hero-slide,
   .rassam-theme-svg,
   .rassam-theme-svg * {
     animation: none !important;

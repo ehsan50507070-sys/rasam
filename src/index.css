@@ -10,7 +10,7 @@
 @layer base {
   html {
     font-family: var(--font-sans);
-    font-size: calc(16px * var(--font-scale, 1));
+    font-size: calc(16px * var(--font-scale, 1) * var(--rassam-user-font-scale, 1));
     direction: rtl;
     overflow-x: clip;
     background-color: var(--color-bg);

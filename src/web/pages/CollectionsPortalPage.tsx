@@ -62,10 +62,16 @@ export function CollectionsPortalPage({
 
   const [items, setItems] = useState<PublicCollectionListItem[]>([]);
   const [totalCount, setTotalCount] = useState<number>(0);
+  const [hiddenByAgeCount, setHiddenByAgeCount] = useState<number>(0);
+  const [showAllAges, setShowAllAges] = useState<boolean>(false);
   const [totalPages, setTotalPages] = useState<number>(1);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [coverUrls, setCoverUrls] = useState<Record<number, string>>({});
   const coverUrlsRef = useRef<Record<number, string>>({});
+
+  useEffect(() => {
+    setShowAllAges(false);
+  }, [effectiveAgeGroup?.id]);
 
   usePageMeta({
     currentRoute,
@@ -87,7 +93,7 @@ export function CollectionsPortalPage({
     try {
       await appContainer.ensureInitializedAtStartup();
       const res = await appContainer.collectionService.listPublicCollectionsAsync({
-        activeAgeGroup: effectiveAgeGroup,
+        activeAgeGroup: showAllAges ? null : effectiveAgeGroup,
         kind: kindFilter,
         search: appliedSearch,
         page,
@@ -96,6 +102,7 @@ export function CollectionsPortalPage({
       });
       setItems(res.items);
       setTotalCount(res.totalCount);
+      setHiddenByAgeCount(res.hiddenByAgeCount ?? 0);
       setTotalPages(res.totalPages);
     } finally {
       setIsLoading(false);
@@ -104,6 +111,7 @@ export function CollectionsPortalPage({
     isAgeReady,
     isAuthReady,
     effectiveAgeGroup,
+    showAllAges,
     kindFilter,
     appliedSearch,
     page,
@@ -113,6 +121,16 @@ export function CollectionsPortalPage({
   useEffect(() => {
     void loadCollections();
   }, [loadCollections, language]);
+
+  useEffect(() => {
+    const onMutated = () => {
+      void loadCollections();
+    };
+    window.addEventListener('meraj:collections-changed', onMutated);
+    return () => {
+      window.removeEventListener('meraj:collections-changed', onMutated);
+    };
+  }, [loadCollections]);
 
   // Resolve cover image blob URLs cleanly and revoke previous URLs on change/unmount
   useEffect(() => {
@@ -291,6 +309,43 @@ export function CollectionsPortalPage({
               </Button>
             </form>
           </div>
+
+          {effectiveAgeGroup && !showAllAges && hiddenByAgeCount > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-[var(--color-info-bg)] text-[var(--color-info-text)] border border-[var(--color-info-border)] rounded-[var(--radius-control)] px-3.5 py-2">
+              <span>
+                {t('portals.ageFilter.hiddenNotice', {
+                  count: formatNumber(hiddenByAgeCount),
+                  age: effectiveAgeGroup.name,
+                })}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setPage(1);
+                  setShowAllAges(true);
+                }}
+                className="font-bold underline underline-offset-2 hover:opacity-80"
+              >
+                {t('catalog.filters.showAllAges')}
+              </button>
+            </div>
+          )}
+
+          {effectiveAgeGroup && showAllAges && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-[var(--color-surface-alt)] text-[var(--color-text)] border border-[var(--color-border)] rounded-[var(--radius-control)] px-3.5 py-2">
+              <span>{t('portals.ageFilter.showingAllNotice')}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setPage(1);
+                  setShowAllAges(false);
+                }}
+                className="font-semibold text-[var(--color-primary)] hover:underline underline-offset-2"
+              >
+                {t('portals.ageFilter.backToAgeButton', { age: effectiveAgeGroup.name })}
+              </button>
+            </div>
+          )}
         </header>
 
         {/* Results Grid */}
@@ -320,6 +375,18 @@ export function CollectionsPortalPage({
               {t('collections.portal.emptyBody')}
             </p>
             <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+              {effectiveAgeGroup && !showAllAges && hiddenByAgeCount > 0 && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    setPage(1);
+                    setShowAllAges(true);
+                  }}
+                >
+                  {t('catalog.filters.showAllAges')}
+                </Button>
+              )}
               {(appliedSearch || kindFilter !== 'all') && (
                 <Button
                   variant="secondary"

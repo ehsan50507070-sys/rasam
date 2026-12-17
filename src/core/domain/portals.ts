@@ -56,6 +56,8 @@ export interface FilmPortalShelf {
 export interface FilmPortalData {
   items: FilmPortalItem[];
   allAllowedFilmsCount: number;
+  totalPublishedFilmsCount?: number;
+  hiddenByAgeCount?: number;
   weeklyPick: FilmPortalItem | null;
   shelves: FilmPortalShelf[];
   countsByKind: Record<FilmKind, number>;
@@ -146,6 +148,8 @@ export interface BookPortalData {
   items: BookPortalItem[];
   featuredBooks: BookPortalItem[];
   allAllowedBooksCount: number;
+  totalPublishedBooksCount?: number;
+  hiddenByAgeCount?: number;
   shelves: BookPortalShelf[];
   availableTopics: Topic[];
 }

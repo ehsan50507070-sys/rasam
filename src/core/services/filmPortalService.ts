@@ -111,6 +111,10 @@ function buildLinkMap<T extends { contentId: number }>(
   return map;
 }
 
+export function isFilmPortalFormat(format: unknown): boolean {
+  return format === 'Film' || format === 'Video';
+}
+
 export function isValidFilmKind(value: unknown): value is FilmKind {
   return typeof value === 'string' && (FILM_KINDS as readonly string[]).includes(value);
 }
@@ -298,7 +302,7 @@ export class FilmPortalService {
         messageKey: 'admin.portals.film.error.contentNotFound',
       };
     }
-    if (content.format !== 'Film') {
+    if (!isFilmPortalFormat(content.format)) {
       return {
         ok: false,
         statusCode: 400,
@@ -397,7 +401,7 @@ export class FilmPortalService {
         messageKey: 'admin.portals.film.error.contentNotFound',
       };
     }
-    if (content.format !== 'Film') {
+    if (!isFilmPortalFormat(content.format)) {
       return {
         ok: false,
         statusCode: 400,
@@ -468,7 +472,7 @@ export class FilmPortalService {
     const rows: AdminFilmListItem[] = [];
 
     for (const item of allItems) {
-      if (item.format !== 'Film') {
+      if (!isFilmPortalFormat(item.format)) {
         continue;
       }
       const storedInfo = filmInfoById.get(item.id) ?? null;
@@ -572,11 +576,17 @@ export class FilmPortalService {
     };
 
     const allowedFilms: FilmPortalItem[] = [];
+    let totalPublishedFilmsCount = 0;
 
     for (const item of allItems) {
-      if (item.status !== ContentStatus.Published || item.format !== 'Film' || isContentSoftDeleted(item)) {
+      if (
+        item.status !== ContentStatus.Published ||
+        !isFilmPortalFormat(item.format) ||
+        isContentSoftDeleted(item)
+      ) {
         continue;
       }
+      totalPublishedFilmsCount += 1;
       const ageGroupIds = ageGroupsByContent.get(item.id) ?? [];
       const ageMatch = evaluatePortalAgeMatch(ageGroupIds, activeAgeGroup, allAgeGroups, {
         strictAgeFilter: filter?.strictAgeFilter,
@@ -688,6 +698,8 @@ export class FilmPortalService {
       data: {
         items: filteredItems,
         allAllowedFilmsCount: sortedAllAllowed.length,
+        totalPublishedFilmsCount,
+        hiddenByAgeCount: Math.max(0, totalPublishedFilmsCount - sortedAllAllowed.length),
         weeklyPick,
         shelves,
         countsByKind,
@@ -721,7 +733,12 @@ export class FilmPortalService {
       item = await this.contentRepository.getContentItemBySlug(trimmedRaw);
     }
 
-    if (!item || item.status !== ContentStatus.Published || item.format !== 'Film' || isContentSoftDeleted(item)) {
+    if (
+      !item ||
+      item.status !== ContentStatus.Published ||
+      !isFilmPortalFormat(item.format) ||
+      isContentSoftDeleted(item)
+    ) {
       return { status: 'not_found' };
     }
 
@@ -813,7 +830,7 @@ export class FilmPortalService {
       if (
         candidate.id === item.id ||
         candidate.status !== ContentStatus.Published ||
-        candidate.format !== 'Film' ||
+        !isFilmPortalFormat(candidate.format) ||
         isContentSoftDeleted(candidate)
       ) {
         continue;
@@ -948,7 +965,12 @@ export class FilmPortalService {
     }
 
     const item = await this.contentRepository.getContentItemById(contentId);
-    if (!item || item.status !== ContentStatus.Published || item.format !== 'Film' || isContentSoftDeleted(item)) {
+    if (
+      !item ||
+      item.status !== ContentStatus.Published ||
+      !isFilmPortalFormat(item.format) ||
+      isContentSoftDeleted(item)
+    ) {
       return null;
     }
 

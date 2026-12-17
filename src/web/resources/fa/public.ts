@@ -1297,6 +1297,14 @@ export const faPublicResources = {
   "display48.section.fontScale": "اندازه کلمات",
   "display48.scale.decreaseAria": "کوچک‌تر کردن اندازه کلمات",
   "display48.scale.increaseAria": "بزرگ‌تر کردن اندازه کلمات",
+  "catalog.filters.ageGroup": "رده سنی",
+  "portals.ageFilter.hiddenNotice": "{count} اثر منتشرشده دیگر برای سایر رده‌های سنی موجود است (فیلتر فعلی: {age}).",
+  "portals.ageFilter.showingAllNotice": "در حال نمایش آثار همه رده‌های سنی",
+  "portals.ageFilter.backToAgeButton": "بازگشت به رده {age}",
+  "books.portal.uncategorizedTitle": "سایر کتاب‌های منتشرشده",
+  "home.shelf.scrollPrevAria": "اسکرول به موارد قبلی قفسه",
+  "home.shelf.scrollNextAria": "اسکرول به موارد بعدی قفسه",
+  "publish.error.mainFileFormatMismatch": "نوع فایل اصلی با قالب انتخاب‌شده محتوا سازگار نیست. لطفاً فایل متناسب با قالب محتوا آپلود کنید.",
 } as const;
 
 

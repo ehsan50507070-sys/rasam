@@ -1,3 +1,4 @@
+import { ContentFileKind, type ContentFormat } from '../domain/content';
 import type {
   FileCategory,
   FileValidationErrorCode,
@@ -17,14 +18,20 @@ interface ExtensionSpec {
 const ALLOWED_EXTENSION_SPECS: Readonly<Record<string, ExtensionSpec>> = {
   mp4: { category: 'video', mimeType: 'video/mp4' },
   webm: { category: 'video', mimeType: 'video/webm' },
+  mov: { category: 'video', mimeType: 'video/quicktime' },
+  mkv: { category: 'video', mimeType: 'video/x-matroska' },
   mp3: { category: 'audio', mimeType: 'audio/mpeg' },
+  wav: { category: 'audio', mimeType: 'audio/wav' },
   m4a: { category: 'audio', mimeType: 'audio/mp4' },
+  aac: { category: 'audio', mimeType: 'audio/aac' },
   ogg: { category: 'audio', mimeType: 'audio/ogg' },
   png: { category: 'image', mimeType: 'image/png' },
   jpg: { category: 'image', mimeType: 'image/jpeg' },
   jpeg: { category: 'image', mimeType: 'image/jpeg' },
   webp: { category: 'image', mimeType: 'image/webp' },
   pdf: { category: 'document', mimeType: 'application/pdf' },
+  epub: { category: 'document', mimeType: 'application/epub+zip' },
+  txt: { category: 'document', mimeType: 'text/plain' },
   doc: { category: 'document', mimeType: 'application/msword' },
   docx: {
     category: 'document',
@@ -38,6 +45,10 @@ const ALLOWED_EXTENSION_SPECS: Readonly<Record<string, ExtensionSpec>> = {
   pptx: {
     category: 'presentation',
     mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  },
+  odp: {
+    category: 'presentation',
+    mimeType: 'application/vnd.oasis.opendocument.presentation',
   },
   zip: { category: 'archive', mimeType: 'application/zip' },
   vtt: { category: 'subtitle', mimeType: 'text/vtt' },
@@ -168,14 +179,32 @@ export function matchesExtensionMagicBytes(extension: string, bytes: Uint8Array)
       );
     case 'mp4':
     case 'm4a':
-      // ....ftyp
-      return bytes.length >= 8 && startsWithBytes(bytes, [0x66, 0x74, 0x79, 0x70], 4);
+    case 'mov':
+      // ....ftyp / moov / wide
+      return (
+        bytes.length >= 8 &&
+        (startsWithBytes(bytes, [0x66, 0x74, 0x79, 0x70], 4) ||
+          startsWithBytes(bytes, [0x6d, 0x6f, 0x6f, 0x76], 4) ||
+          startsWithBytes(bytes, [0x77, 0x69, 0x64, 0x65], 4))
+      );
     case 'webm':
+    case 'mkv':
       return startsWithBytes(bytes, [0x1a, 0x45, 0xdf, 0xa3]);
     case 'mp3':
       return (
         startsWithBytes(bytes, [0x49, 0x44, 0x33]) || // ID3
         (bytes.length >= 2 && bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) // MPEG frame sync
+      );
+    case 'wav':
+      return (
+        bytes.length >= 12 &&
+        startsWithBytes(bytes, [0x52, 0x49, 0x46, 0x46], 0) &&
+        startsWithBytes(bytes, [0x57, 0x41, 0x56, 0x45], 8)
+      );
+    case 'aac':
+      return (
+        startsWithBytes(bytes, [0x49, 0x44, 0x33]) ||
+        (bytes.length >= 2 && bytes[0] === 0xff && (bytes[1] & 0xf0) === 0xf0)
       );
     case 'ogg':
       // OggS
@@ -184,11 +213,21 @@ export function matchesExtensionMagicBytes(extension: string, bytes: Uint8Array)
     case 'docx':
     case 'xlsx':
     case 'pptx':
+    case 'epub':
+    case 'odp':
       return (
         startsWithBytes(bytes, [0x50, 0x4b, 0x03, 0x04]) ||
         startsWithBytes(bytes, [0x50, 0x4b, 0x05, 0x06]) ||
         startsWithBytes(bytes, [0x50, 0x4b, 0x07, 0x08])
       );
+    case 'txt': {
+      for (let i = 0; i < bytes.length; i += 1) {
+        if (bytes[i] === 0x00) {
+          return false;
+        }
+      }
+      return true;
+    }
     case 'doc':
     case 'ppt':
       return startsWithBytes(bytes, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
@@ -370,5 +409,112 @@ export function validateUploadedFile(input: FileValidationInput): FileValidation
     normalizedExtension: ext,
     detectedMimeType: spec.mimeType,
     maxAllowedBytes,
+  };
+}
+
+export const CONTENT_FORMAT_MAIN_ALLOWED_EXTENSIONS: Readonly<
+  Record<ContentFormat, readonly string[]>
+> = {
+  Film: ['mp4', 'webm', 'ogg', 'mov', 'mkv'],
+  Video: ['mp4', 'webm', 'ogg', 'mov', 'mkv'],
+  Audio: ['mp3', 'wav', 'ogg', 'm4a', 'aac'],
+  Book: ['pdf', 'epub', 'docx', 'doc', 'txt'],
+  Pdf: ['pdf'],
+  Presentation: ['pdf', 'pptx', 'ppt', 'odp'],
+  Image: ['png', 'jpg', 'jpeg', 'webp'],
+  Article: [
+    'pdf',
+    'epub',
+    'docx',
+    'doc',
+    'txt',
+    'png',
+    'jpg',
+    'jpeg',
+    'webp',
+    'mp4',
+    'webm',
+    'mp3',
+    'wav',
+    'm4a',
+    'ogg',
+    'pptx',
+    'ppt',
+    'zip',
+  ],
+};
+
+export interface ContentFormatFileCompatibilityResult {
+  isValid: boolean;
+  allowedExtensions: readonly string[];
+  detectedExtension: string | null;
+  errorCode?: 'FORMAT_FILE_MISMATCH';
+}
+
+export function getAllowedExtensionsForContentFormat(
+  format: ContentFormat,
+  fileKind: ContentFileKind,
+): readonly string[] {
+  if (fileKind === ContentFileKind.Subtitle) {
+    return ['vtt', 'srt'];
+  }
+  if (fileKind === ContentFileKind.StreamManifest) {
+    return ['m3u8', 'mpd'];
+  }
+  if (fileKind === ContentFileKind.Attachment) {
+    return ALLOWED_FILE_EXTENSIONS;
+  }
+  return CONTENT_FORMAT_MAIN_ALLOWED_EXTENSIONS[format] ?? ALLOWED_FILE_EXTENSIONS;
+}
+
+export function getAcceptAttributeForContentFormat(
+  format: ContentFormat,
+  fileKind: ContentFileKind,
+): string {
+  const exts = getAllowedExtensionsForContentFormat(format, fileKind);
+  return exts.map((ext) => `.${ext}`).join(',');
+}
+
+export function validateFileCompatibilityWithContentFormat(
+  format: ContentFormat,
+  fileKind: ContentFileKind,
+  originalFileName: string,
+  mimeType?: string | null,
+): ContentFormatFileCompatibilityResult {
+  const allowedExtensions = getAllowedExtensionsForContentFormat(format, fileKind);
+
+  // Companion attachments (e.g., PDF worksheet for a Film) are always allowed if generally safe
+  if (fileKind === ContentFileKind.Attachment) {
+    return {
+      isValid: true,
+      allowedExtensions,
+      detectedExtension: extractNormalizedExtension(originalFileName),
+    };
+  }
+
+  let ext = extractNormalizedExtension(originalFileName);
+  if (!ext && mimeType) {
+    const cleanMime = mimeType.trim().toLowerCase();
+    for (const [candidateExt, spec] of Object.entries(ALLOWED_EXTENSION_SPECS)) {
+      if (spec.mimeType === cleanMime) {
+        ext = candidateExt;
+        break;
+      }
+    }
+  }
+
+  if (!ext || !allowedExtensions.includes(ext)) {
+    return {
+      isValid: false,
+      allowedExtensions,
+      detectedExtension: ext,
+      errorCode: 'FORMAT_FILE_MISMATCH',
+    };
+  }
+
+  return {
+    isValid: true,
+    allowedExtensions,
+    detectedExtension: ext,
   };
 }

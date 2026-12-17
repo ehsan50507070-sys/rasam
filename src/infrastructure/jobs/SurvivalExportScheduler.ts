@@ -43,6 +43,41 @@ export interface SurvivalExportSchedulerOptions {
   intervalMs?: number;
 }
 
+export const SURVIVAL_SCHEDULER_ANCHOR_STORAGE_KEY =
+  'rassam_survival_scheduler_anchor_v1' as const;
+
+function readPersistedSurvivalAnchorMs(): number | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return null;
+    }
+    const raw = window.localStorage.getItem(SURVIVAL_SCHEDULER_ANCHOR_STORAGE_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedSurvivalAnchorMs(ms: number): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return;
+    }
+    if (Number.isFinite(ms) && ms > 0) {
+      window.localStorage.setItem(
+        SURVIVAL_SCHEDULER_ANCHOR_STORAGE_KEY,
+        String(Math.floor(ms)),
+      );
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export class SurvivalExportScheduler {
   private readonly survivalExportService: SurvivalExportService;
   private readonly repository: ISurvivalExportRepository;
@@ -51,6 +86,7 @@ export class SurvivalExportScheduler {
   private readonly logger: ILogger;
 
   private intervalMs: number;
+  private initialAnchorMs: number;
   private isDevOneMinuteModeFlag = false;
   private timerHandle: ReturnType<typeof setInterval> | null = null;
   private isTickInProgress = false;
@@ -66,6 +102,14 @@ export class SurvivalExportScheduler {
     this.clock = options.clock;
     this.logger = options.logger;
     this.intervalMs = options.intervalMs ?? DEFAULT_SURVIVAL_INTERVAL_MS;
+
+    const persisted = readPersistedSurvivalAnchorMs();
+    if (persisted !== null) {
+      this.initialAnchorMs = persisted;
+    } else {
+      this.initialAnchorMs = this.clock.now().getTime();
+      writePersistedSurvivalAnchorMs(this.initialAnchorMs);
+    }
   }
 
   public subscribe(listener: () => void): () => void {
@@ -97,7 +141,7 @@ export class SurvivalExportScheduler {
         nextAutoExportAt = new Date(lastMs + this.intervalMs).toISOString();
       }
     } else {
-      nextAutoExportAt = this.clock.nowUtcIso();
+      nextAutoExportAt = new Date(this.initialAnchorMs + this.intervalMs).toISOString();
     }
 
     return {

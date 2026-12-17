@@ -432,6 +432,60 @@ export function AdminCollectionsPage({
         type: 'success',
         text: t('admin.collections.feedback.saved'),
       });
+      window.dispatchEvent(new CustomEvent('meraj:collections-changed'));
+      await loadData();
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleQuickPublish = async (entry: AdminCollectionListEntry) => {
+    if (!currentUser || isSaving) {
+      return;
+    }
+    setIsSaving(true);
+    try {
+      const detailRes = await appContainer.collectionService.getAdminCollectionDetailAsync(
+        currentUser,
+        entry.collection.id,
+      );
+      if (!detailRes.ok) {
+        setFeedback({
+          type: 'error',
+          text: t('admin.collections.error.COLLECTION_NOT_FOUND'),
+        });
+        return;
+      }
+      const { collection, steps } = detailRes.data;
+      const res = await appContainer.collectionService.saveCollectionAsync(currentUser, {
+        id: collection.id,
+        title: collection.title,
+        slug: collection.slug,
+        summary: collection.summary,
+        editorialIntro: collection.editorialIntro,
+        kind: collection.kind,
+        status: ContentStatus.Published,
+        coverImageKey: collection.coverImageKey,
+        isFeatured: collection.isFeatured,
+        ageGroupIds: collection.ageGroupIds,
+        items: steps.map((step) => ({
+          contentId: step.item.contentId,
+          sectionTitle: step.item.sectionTitle,
+          stepNote: step.item.stepNote,
+        })),
+      });
+      if (!res.ok) {
+        setFeedback({
+          type: 'error',
+          text: mapErrorCodeToMessage(res.errorCode),
+        });
+        return;
+      }
+      setFeedback({
+        type: 'success',
+        text: t('admin.collections.feedback.published'),
+      });
+      window.dispatchEvent(new CustomEvent('meraj:collections-changed'));
       await loadData();
     } finally {
       setIsSaving(false);
@@ -454,6 +508,7 @@ export function AdminCollectionsPage({
           text: t('admin.collections.feedback.deleted'),
         });
         setDeleteTarget(null);
+        window.dispatchEvent(new CustomEvent('meraj:collections-changed'));
         await loadData();
       }
     } finally {
@@ -638,6 +693,9 @@ export function AdminCollectionsPage({
                       {t('collections.status.3')}
                     </option>
                   </select>
+                  <p className="text-xs text-[var(--color-muted)]">
+                    {t('admin.collections.editor.statusPublishHint')}
+                  </p>
                 </div>
               </div>
 
@@ -1161,6 +1219,17 @@ export function AdminCollectionsPage({
                           </td>
                           <td className="py-3.5 ps-3">
                             <div className="flex items-center justify-end gap-1.5">
+                              {collection.status !== ContentStatus.Published && (
+                                <Button
+                                  variant="primary"
+                                  size="sm"
+                                  disabled={isSaving}
+                                  onClick={() => void handleQuickPublish(entry)}
+                                >
+                                  {t('admin.collections.quickPublishButton')}
+                                </Button>
+                              )}
+
                               <Button
                                 variant="outline"
                                 size="sm"

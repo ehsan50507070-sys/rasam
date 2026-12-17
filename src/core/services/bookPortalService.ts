@@ -573,11 +573,13 @@ export class BookPortalService {
 
     const allowedBooks: BookPortalItem[] = [];
     const availableRootTopicIds = new Set<number>();
+    let totalPublishedBooksCount = 0;
 
     for (const item of allItems) {
       if (item.status !== ContentStatus.Published || item.format !== 'Book' || isContentSoftDeleted(item)) {
         continue;
       }
+      totalPublishedBooksCount += 1;
       const ageGroupIds = ageGroupsByContent.get(item.id) ?? [];
       const ageMatch = evaluatePortalAgeMatch(ageGroupIds, activeAgeGroup, allAgeGroups, {
         strictAgeFilter: filter?.strictAgeFilter,
@@ -685,6 +687,8 @@ export class BookPortalService {
         items: filteredItems,
         featuredBooks,
         allAllowedBooksCount: sortedAllAllowed.length,
+        totalPublishedBooksCount,
+        hiddenByAgeCount: Math.max(0, totalPublishedBooksCount - sortedAllAllowed.length),
         shelves,
         availableTopics,
       },
