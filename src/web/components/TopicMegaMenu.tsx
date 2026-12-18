@@ -202,10 +202,20 @@ export function TopicMobileAccordion({ onNavigate }: TopicMobileAccordionProps) 
   }
 
   return (
-    <div className="pt-2 border-t border-[var(--color-border)] space-y-1.5">
-      <p className="text-xs font-semibold text-[var(--color-muted)]">
-        {t('megaMenu.title')}
-      </p>
+    <div className="pt-2 border-t border-[var(--color-border)] space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-semibold text-[var(--color-muted)]">
+          {t('megaMenu.title')}
+        </p>
+        <a
+          href="#/content"
+          onClick={onNavigate}
+          className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-primary)] hover:underline underline-offset-4 whitespace-nowrap"
+        >
+          <span>{t('megaMenu.allCatalogLink')}</span>
+          <ChevronLeft className="w-3.5 h-3.5 ltr:rotate-180" aria-hidden="true" />
+        </a>
+      </div>
 
       <ul className="space-y-1">
         {tree.map((rootNode) => {

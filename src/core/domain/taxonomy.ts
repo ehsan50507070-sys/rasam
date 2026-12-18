@@ -45,8 +45,8 @@ export const CANONICAL_AGE_GROUP_DEFS: readonly CanonicalAgeGroupDefinition[] = 
   },
   {
     key: 'youth',
-    defaultNameFa: 'جوان',
-    defaultNameEn: 'Youth & Adults',
+    defaultNameFa: 'جوان و بزرگسال',
+    defaultNameEn: 'Youth & Adult',
     minAge: 16,
     maxAge: null,
     sortOrder: 3,
@@ -105,10 +105,17 @@ export function getCanonicalDisplayAgeGroups(ageGroups: readonly AgeGroup[]): Ag
     if (!source) {
       continue;
     }
+    const trimmedSourceName = source.name.trim();
+    const shouldNormalizeYouthLabel =
+      def.key === 'youth' &&
+      (source.key === 'adult' ||
+        trimmedSourceName === 'جوان' ||
+        trimmedSourceName === 'بزرگسال' ||
+        trimmedSourceName.startsWith('بزرگسال'));
     out.push({
       ...source,
       key: def.key,
-      name: def.key === 'youth' && source.key === 'adult' ? def.defaultNameFa : source.name,
+      name: shouldNormalizeYouthLabel ? def.defaultNameFa : source.name,
       minAge: def.minAge,
       maxAge: def.maxAge,
       sortOrder: def.sortOrder,

@@ -35,7 +35,6 @@ import {
 } from '../../core/services/adaptiveStreamService';
 import {
   formatDurationSeconds,
-  normalizeAudienceLevel,
   normalizeImpactTier,
 } from '../../core/services/contentIdentityService';
 import type { ContentDetailData } from '../../core/services/contentDetailService';
@@ -73,11 +72,11 @@ import {
   type VideoQualityRendition,
   type VideoSubtitleTrack,
 } from '../components/players/VideoPlayerBox';
+import { SeeAlsoSection } from '../components/SeeAlsoSection';
 import {
   Alert,
   Breadcrumb,
   Button,
-  ContentCard,
   type BreadcrumbItem,
 } from '../components/ui';
 import { VisualElementSlot } from '../components/themes/VisualElementSlot';
@@ -161,7 +160,6 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
     [],
   );
   const [isLoadingMedia, setIsLoadingMedia] = useState<boolean>(false);
-  const [relatedThumbUrls, setRelatedThumbUrls] = useState<Record<number, string>>({});
 
   const [displayViewCount, setDisplayViewCount] = useState<number>(0);
   const [displayDownloadCount, setDisplayDownloadCount] = useState<number>(0);
@@ -830,62 +828,6 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
       active = false;
     };
   }, [detailItemId, effectiveAgeGroup, isAgeReady]);
-
-  const relatedThumbSignature = useMemo(() => {
-    if (!detail || detail.relatedContents.length === 0) {
-      return '';
-    }
-    return detail.relatedContents
-      .map((rel) => `${rel.item.id}:${rel.item.thumbnailKey ?? ''}`)
-      .join('|');
-  }, [detail]);
-
-  // Load related item thumbnails independently so primary media playback is preserved across age switches
-  useEffect(() => {
-    const relatedItems = detailRef.current?.relatedContents ?? [];
-    if (!relatedThumbSignature || relatedItems.length === 0) {
-      setRelatedThumbUrls({});
-      return;
-    }
-
-    let active = true;
-    const createdUrls: string[] = [];
-
-    const loadRelatedThumbs = async () => {
-      const nextThumbs: Record<number, string> = {};
-      await Promise.all(
-        relatedItems.map(async (rel) => {
-          if (!rel.item.thumbnailKey) {
-            return;
-          }
-          const media = await appContainer.fileUploadService.openPublicMediaAsync(
-            rel.item.thumbnailKey,
-          );
-          if (!active || !media.ok || !media.bytes || !media.metadata) {
-            return;
-          }
-          const copy = new Uint8Array(media.bytes.byteLength);
-          copy.set(media.bytes);
-          const blob = new Blob([copy.buffer], { type: media.metadata.mimeType });
-          const url = URL.createObjectURL(blob);
-          createdUrls.push(url);
-          nextThumbs[rel.item.id] = url;
-        }),
-      );
-      if (active) {
-        setRelatedThumbUrls(nextThumbs);
-      }
-    };
-
-    void loadRelatedThumbs();
-
-    return () => {
-      active = false;
-      for (const url of createdUrls) {
-        URL.revokeObjectURL(url);
-      }
-    };
-  }, [relatedThumbSignature]);
 
   const handleCopyLink = async () => {
     const shareUrl = typeof window !== 'undefined' ? window.location.href : currentRoute;
@@ -1985,47 +1927,11 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
           </section>
         )}
 
-        {/* Related Contents (Max 6; completely hidden when empty per Section 4) */}
-        {detail.relatedContents.length > 0 && (
-          <section className="space-y-4 pt-2">
-            <div className="flex items-center gap-2">
-              <BookOpen className="w-5 h-5 text-[var(--color-primary)] shrink-0" aria-hidden="true" />
-              <div>
-                <h2 className="text-lg sm:text-xl font-bold text-[var(--color-text)]">
-                  {t('contentDetail.related.title')}
-                </h2>
-                <p className="text-xs sm:text-sm text-[var(--color-muted)]">
-                  {t('contentDetail.related.subtitle')}
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
-              {detail.relatedContents.map((rel) => {
-                const relFormatKey = `catalog.format.${rel.item.format}` as ResourceKey;
-                return (
-                  <ContentCard
-                    key={rel.item.id}
-                    title={rel.item.title}
-                    formatLabel={t(relFormatKey)}
-                    durationMinutes={rel.item.readWatchMinutes ?? 0}
-                    durationSeconds={rel.item.durationSeconds ?? null}
-                    topicLabel={rel.primaryTopicName ?? t('catalog.generalTopic')}
-                    summary={rel.item.summary}
-                    thumbnailUrl={relatedThumbUrls[rel.item.id]}
-                    thumbnailAlt={rel.item.title}
-                    isNab={normalizeImpactTier(rel.item) === 'nab'}
-                    isElite={normalizeAudienceLevel(rel.item.audienceLevel) === 'elite'}
-                    isInternational={Boolean(rel.item.isInternational)}
-                    onSelect={() =>
-                      navigateToHash(`/content/${encodeURIComponent(rel.item.slug)}`)
-                    }
-                  />
-                );
-              })}
-            </div>
-          </section>
-        )}
+        {/* UX Pack 1: Smart "See Also" Recommendations (strict zero-leak child safety, hidden when empty) */}
+        <SeeAlsoSection
+          currentContentId={detail.item.id}
+          activeAgeGroup={effectiveAgeGroup}
+        />
 
         {/* Advisory Poll Box (Stage 46 — advisory only, never auto-mutates content) */}
         <ContentAdvisoryPollBox content={detail.item} />

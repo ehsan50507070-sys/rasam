@@ -48,7 +48,7 @@ export const INITIAL_AGE_GROUPS: readonly AgeGroup[] = [
   {
     id: 3,
     key: 'youth',
-    name: 'جوان',
+    name: 'جوان و بزرگسال',
     minAge: 16,
     maxAge: 20,
     themeKey: 'modern',

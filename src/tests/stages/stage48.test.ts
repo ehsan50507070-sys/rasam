@@ -4,12 +4,16 @@ import {
   ContentFileKind,
   ContentStatus,
   FileStorageType,
+  type ContentItem,
 } from '../../core/domain/content';
 import { ALL_PERMISSION_KEYS } from '../../core/domain/permissions';
 import { FEATURE_FLAG_KEYS } from '../../core/domain/settings';
 import {
   CANONICAL_AGE_GROUP_KEYS,
+  getCanonicalDisplayAgeGroups,
   normalizeToCanonicalAgeKey,
+  type AgeGroup,
+  type Topic,
 } from '../../core/domain/taxonomy';
 import {
   ALL_VISUAL_PLACEMENT_SLOTS,
@@ -50,6 +54,18 @@ import {
   validateFileCompatibilityWithContentFormat,
 } from '../../core/services/fileValidationService';
 import { isFilmPortalFormat } from '../../core/services/filmPortalService';
+import {
+  OFFICIAL_CHANNELS_SETTING_KEY,
+  parseOfficialChannelsJson,
+  serializeOfficialChannels,
+  validateOfficialChannelUrl,
+} from '../../core/services/officialChannelsService';
+import {
+  computeRelatedTopics,
+  computeSeeAlsoRecommendations,
+  resolveContentRouteHash,
+  type RecommendationContentSnapshot,
+} from '../../core/services/recommendationService';
 import { validateCspPolicy } from '../../core/services/securityAuditService';
 import {
   buildDefaultVisualElementForm,
@@ -1277,6 +1293,340 @@ export const stage48Tests: readonly UnitTestCase[] = [
       assert(
         status1.nextRunAtIso === expectedNextIso && status2.nextRunAtIso === expectedNextIso,
         `BackupScheduler nextRunAtIso must remain deterministic (${expectedNextIso}), got ${status1.nextRunAtIso} and ${status2.nextRunAtIso}`,
+      );
+    },
+  },
+  {
+    id: 'stage48.uxPack1Regressions',
+    nameKey: 'tests.stage48.uxPack1Regressions.name',
+    descriptionKey: 'tests.stage48.uxPack1Regressions.desc',
+    run: async () => {
+      // 1. DB_VERSION must remain untouched at 35
+      assert(
+        envConfig.databaseVersion === 35,
+        `UX Pack 1 must NOT bump DB_VERSION (expected 35, got ${envConfig.databaseVersion})`,
+      );
+
+      // 2. Unified display labels & immutable Stage 30 / Stage 38 guardrails
+      const sampleAgeGroups: AgeGroup[] = [
+        {
+          id: 1,
+          key: 'child',
+          name: 'کودک',
+          minAge: 4,
+          maxAge: 9,
+          themeKey: 'playful',
+          sortOrder: 1,
+          isActive: true,
+        },
+        {
+          id: 2,
+          key: 'teen',
+          name: 'نوجوان',
+          minAge: 10,
+          maxAge: 15,
+          themeKey: 'modern',
+          sortOrder: 2,
+          isActive: true,
+        },
+        {
+          id: 3,
+          key: 'youth',
+          name: 'جوان',
+          minAge: 16,
+          maxAge: null,
+          themeKey: 'editorial',
+          sortOrder: 3,
+          isActive: true,
+        },
+      ];
+      const canonicalGroups = getCanonicalDisplayAgeGroups(sampleAgeGroups);
+      const youthCanonical = canonicalGroups.find((g) => g.key === 'youth');
+      assert(
+        youthCanonical?.name === 'جوان و بزرگسال',
+        `Canonical youth display name must normalize to "جوان و بزرگسال", got "${youthCanonical?.name}"`,
+      );
+      assert(
+        faPublicResources['layout.nav.collections'] === 'سیر محتوایی' &&
+          enResources['layout.nav.collections'] === 'Content Pathways',
+        'Collections nav label must be unified to "سیر محتوایی" / "Content Pathways"',
+      );
+      assert(
+        faPublicResources['megaMenu.allCatalogLink'] === 'مشاهده همه محتواها' &&
+          enResources['megaMenu.allCatalogLink'] === 'View All Content',
+        'MegaMenu all-catalog link must be unified to "مشاهده همه محتواها" / "View All Content"',
+      );
+      assert(
+        enResources['layout.nav.contentBank'] === 'Content Bank',
+        'Stage 30 invariant: en.ts layout.nav.contentBank must remain "Content Bank"',
+      );
+      assert(
+        !Object.prototype.hasOwnProperty.call(enResources, 'health.card.logs.title'),
+        'Stage 30 invariant: health.card.logs.title must remain omitted in en.ts',
+      );
+      const requiredUxPack1Keys = [
+        'layout.footer.officialChannelsTitle',
+        'catalog.relatedTopics.title',
+        'recommendations.seeAlso.title',
+        'channels.platform.eitaa',
+        'channels.platform.bale',
+        'channels.platform.aparat',
+        'admin.officialChannels.title',
+        'tests.stage48.uxPack1Regressions.name',
+        'tests.stage48.uxPack1Regressions.desc',
+      ] as const;
+      for (const key of requiredUxPack1Keys) {
+        assert(
+          typeof enResources[key] === 'string' && enResources[key].trim().length > 0,
+          `Missing UX Pack 1 English translation key: ${key}`,
+        );
+      }
+
+      // 3. Official Channels strict HTTPS-only validation & JSON round-trip
+      assert(
+        OFFICIAL_CHANNELS_SETTING_KEY === 'Site.OfficialChannels',
+        'Official channels setting key must be Site.OfficialChannels',
+      );
+      const validHttps = validateOfficialChannelUrl('https://eitaa.com/rassam_official');
+      assert(
+        validHttps.valid && validHttps.normalizedUrl === 'https://eitaa.com/rassam_official',
+        'Valid HTTPS official channel URL must pass validation',
+      );
+      const forbiddenUrls = [
+        'javascript:alert(1)',
+        'data:text/html,<script>alert(1)</script>',
+        'http://eitaa.com/rassam',
+        'ftp://eitaa.com/rassam',
+        '/channels/rassam',
+        'https://user:pass@eitaa.com/rassam',
+        'https://localhost/rassam',
+        'https://eitaa.com/rassam\nmalicious',
+      ];
+      for (const badUrl of forbiddenUrls) {
+        const res = validateOfficialChannelUrl(badUrl);
+        assert(!res.valid, `Forbidden URL must be strictly rejected: ${badUrl}`);
+      }
+
+      const serialized = serializeOfficialChannels([
+        {
+          id: 'ch_1',
+          platform: 'eitaa',
+          title: 'کانال ایتا رسام',
+          url: 'https://eitaa.com/rassam',
+          isActive: true,
+          sortOrder: 0,
+        },
+        {
+          id: 'ch_2',
+          platform: 'aparat',
+          title: 'کانال آپارات رسام',
+          url: 'https://www.aparat.com/rassam',
+          isActive: false,
+          sortOrder: 1,
+        },
+      ]);
+      const roundTripped = parseOfficialChannelsJson(serialized);
+      assert(
+        roundTripped.length === 2 &&
+          roundTripped[0].platform === 'eitaa' &&
+          roundTripped[0].isActive === true &&
+          roundTripped[1].isActive === false,
+        'Official channels JSON serialization/parsing must round-trip cleanly',
+      );
+
+      // Malicious payload injection inside stored JSON must be stripped on read
+      const tamperedJson = JSON.stringify([
+        {
+          id: 'ok_1',
+          platform: 'bale',
+          title: 'بله رسام',
+          url: 'https://ble.ir/rassam',
+          isActive: true,
+          sortOrder: 0,
+        },
+        {
+          id: 'xss_1',
+          platform: 'eitaa',
+          title: 'مخرب',
+          url: 'javascript:alert(1)',
+          isActive: true,
+          sortOrder: 1,
+        },
+        {
+          id: 'http_1',
+          platform: 'telegram',
+          title: 'غیرامن',
+          url: 'http://t.me/rassam',
+          isActive: true,
+          sortOrder: 2,
+        },
+      ]);
+      const sanitizedChannels = parseOfficialChannelsJson(tamperedJson);
+      assert(
+        sanitizedChannels.length === 1 && sanitizedChannels[0].id === 'ok_1',
+        'parseOfficialChannelsJson must strip injected non-HTTPS URLs',
+      );
+
+      // 4. Smart Recommendations: Related Topics (anti-dead-end + tree/co-occurrence + child isolation)
+      const mockTopics: Topic[] = [
+        { id: 10, parentId: null, name: 'اخلاق', slug: 'ethics', icon: null, sortOrder: 1, isActive: true },
+        { id: 11, parentId: 10, name: 'راستگویی', slug: 'honesty', icon: null, sortOrder: 2, isActive: true },
+        { id: 12, parentId: 10, name: 'صبر', slug: 'patience', icon: null, sortOrder: 3, isActive: true },
+        { id: 13, parentId: 10, name: 'موضوع خالی بدون محتوا', slug: 'empty-topic', icon: null, sortOrder: 4, isActive: true },
+        { id: 20, parentId: null, name: 'تاریخ اسلام', slug: 'history', icon: null, sortOrder: 5, isActive: true },
+      ];
+
+      const makeItem = (
+        id: number,
+        overrides: Partial<ContentItem> = {},
+      ): ContentItem => ({
+        id,
+        title: `محتوا ${id}`,
+        slug: `item-${id}`,
+        summary: `خلاصه محتوا ${id}`,
+        body: null,
+        format: 'Article',
+        impactLevelId: null,
+        status: ContentStatus.Published,
+        publishedAt: `2026-08-0${Math.min(9, id)}T10:00:00.000Z`,
+        readWatchMinutes: 5,
+        thumbnailKey: null,
+        isFeatured: false,
+        languageCode: 'fa',
+        searchText: `محتوا ${id}`,
+        viewCount: 10 * id,
+        downloadCount: 0,
+        likeCount: 0,
+        createdById: 1,
+        createdAt: '2026-08-01T00:00:00.000Z',
+        updatedAt: '2026-08-01T00:00:00.000Z',
+        ...overrides,
+      });
+
+      const snapshots: RecommendationContentSnapshot[] = [
+        // Child-only content in ethics/honesty
+        {
+          item: makeItem(1, { title: 'قصه راستگویی کودک', format: 'Book', speakerName: 'استاد الف' }),
+          topicIds: [11],
+          tagIds: [101],
+          personIds: [201],
+          ageGroupIds: [1], // exclusively child
+        },
+        // Child content in ethics/honesty + history co-occurrence
+        {
+          item: makeItem(2, { title: 'داستان کودکانه راستگویی و تاریخ', format: 'Book', speakerName: 'استاد الف' }),
+          topicIds: [11, 20],
+          tagIds: [101],
+          personIds: [201],
+          ageGroupIds: [1], // child
+        },
+        // Child content in patience (sibling topic)
+        {
+          item: makeItem(3, { title: 'قصه صبر برای کودکان', format: 'Article' }),
+          topicIds: [12],
+          tagIds: [102],
+          personIds: [],
+          ageGroupIds: [1], // child
+        },
+        // Youth-only content sharing IDENTICAL topic, tag, person, speaker & format with item 1!
+        {
+          item: makeItem(4, { title: 'تحلیل تخصصی راستگویی ویژه جوان و بزرگسال', format: 'Book', speakerName: 'استاد الف', isInternational: true }),
+          topicIds: [11, 12],
+          tagIds: [101],
+          personIds: [201],
+          ageGroupIds: [3], // youth only
+        },
+        // Untagged (no ageGroupIds) content sharing identical topic/tag/person with item 1!
+        {
+          item: makeItem(5, { title: 'مقاله بدون رده سنی در راستگویی', format: 'Book', speakerName: 'استاد الف' }),
+          topicIds: [11],
+          tagIds: [101],
+          personIds: [201],
+          ageGroupIds: [], // untagged
+        },
+        // Teen-only content in history
+        {
+          item: makeItem(6, { title: 'فیلم تاریخی نوجوانان', format: 'Film' }),
+          topicIds: [20],
+          tagIds: [101],
+          personIds: [],
+          ageGroupIds: [2], // teen
+        },
+        // Draft child content in empty-topic (must NEVER count as published!)
+        {
+          item: makeItem(7, { title: 'پیش‌نویس کودک', status: ContentStatus.Draft }),
+          topicIds: [13],
+          tagIds: [101],
+          personIds: [],
+          ageGroupIds: [1],
+        },
+      ];
+
+      const relatedChild = computeRelatedTopics({
+        topics: mockTopics,
+        snapshots,
+        allAgeGroups: sampleAgeGroups,
+        selectedTopicIds: [11],
+        activeAgeGroup: sampleAgeGroups[0], // child
+      });
+      assert(
+        relatedChild.length >= 2 &&
+          relatedChild.every((s) => s.topic.id !== 13 && s.contentCount > 0),
+        'computeRelatedTopics must strictly exclude empty/draft-only topics (anti-dead-end)',
+      );
+      assert(
+        relatedChild.some((s) => s.topic.id === 10 || s.topic.id === 12) &&
+          relatedChild.some((s) => s.topic.id === 20),
+        'computeRelatedTopics must surface both tree-family and co-occurring topics with published child items',
+      );
+
+      // 5. Smart Recommendations: "See Also" scoring & STRICT CHILD RED LINE (ZERO LEAK)
+      // Case A: Current item is exclusively child (item 1) with NO active age filter (activeAgeGroup: null)
+      const seeAlsoFromChildNoFilter = computeSeeAlsoRecommendations({
+        currentSnapshot: snapshots[0],
+        allSnapshots: snapshots,
+        topics: mockTopics,
+        allAgeGroups: sampleAgeGroups,
+        activeAgeGroup: null,
+        locale: 'fa',
+      });
+      assert(
+        seeAlsoFromChildNoFilter.length === 2 &&
+          seeAlsoFromChildNoFilter[0].item.id === 2 &&
+          seeAlsoFromChildNoFilter[1].item.id === 3,
+        `See Also from exclusively-child content must rank child matches (2 then 3) and NEVER leak youth (4), untagged (5), teen (6), or draft (7); got IDs: ${seeAlsoFromChildNoFilter.map((r) => r.item.id).join(',')}`,
+      );
+
+      // Case B: Active age filter is child even when viewing a multi-age or youth item
+      const seeAlsoActiveChild = computeSeeAlsoRecommendations({
+        currentSnapshot: snapshots[3], // youth item 4
+        allSnapshots: snapshots,
+        topics: mockTopics,
+        allAgeGroups: sampleAgeGroups,
+        activeAgeGroup: sampleAgeGroups[0], // child filter active
+        locale: 'en',
+      });
+      assert(
+        seeAlsoActiveChild.every((rec) => rec.ageGroupIds.includes(1)) &&
+          !seeAlsoActiveChild.some((rec) => rec.item.id === 5 || rec.item.id === 6),
+        'See Also in active child mode must strictly enforce Child Red Line with ZERO non-child or untagged leak',
+      );
+
+      // Case C: Non-child mode (youth item 4, no child filter) allows international EN bonus & route hashes
+      const seeAlsoEn = computeSeeAlsoRecommendations({
+        currentSnapshot: snapshots[5], // teen film item 6
+        allSnapshots: snapshots,
+        topics: mockTopics,
+        allAgeGroups: sampleAgeGroups,
+        activeAgeGroup: null,
+        locale: 'en',
+      });
+      assert(
+        seeAlsoEn.some((r) => r.item.id === 4) &&
+          resolveContentRouteHash(snapshots[5].item) === '#/films/item-6' &&
+          resolveContentRouteHash(snapshots[0].item) === '#/books/item-1' &&
+          resolveContentRouteHash(snapshots[2].item) === '#/content/item-3',
+        'See Also route resolver must map Film -> #/films/, Book -> #/books/, and others -> #/content/',
       );
     },
   },

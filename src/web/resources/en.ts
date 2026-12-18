@@ -160,13 +160,13 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
   'health.card.i18n.tableKeyHeader': 'Resource Key',
   'health.card.i18n.tableFaHeader': 'Persian Reference',
 
-  // Stage 32: Collections, Courses & Thematic Dossiers
-  'meta.title.collections': 'Collections, Courses & Thematic Dossiers',
-  'layout.nav.collections': 'Collections & Dossiers',
-  'layout.footer.linkCollections': 'Collections & Dossiers',
-  'admin.nav.collections': 'Collections & Courses',
+  // Stage 32: Collections -> Content Pathways
+  'meta.title.collections': 'Content Pathways',
+  'layout.nav.collections': 'Content Pathways',
+  'layout.footer.linkCollections': 'Content Pathways',
+  'admin.nav.collections': 'Content Pathways',
 
-  'collections.kind.all': 'All Collections',
+  'collections.kind.all': 'All Pathways',
   'collections.kind.Dossier': 'Thematic Dossier',
   'collections.kind.Course': 'Course & Learning Path',
   'collections.kind.Series': 'Multi-Part Series',
@@ -174,7 +174,7 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
   'collections.status.2': 'Published',
   'collections.status.3': 'Archived',
 
-  'collections.portal.title': 'Collections, Courses & Thematic Dossiers',
+  'collections.portal.title': 'Content Pathways',
   'collections.portal.subtitle':
     'Structured learning paths, curated editorial dossiers, and multi-part series assembled from Meraj Andisheh content.',
   'collections.portal.searchLabel': 'Search collections',
@@ -194,7 +194,7 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
   'collections.portal.resultsCount': '{count} collections',
 
   'collections.detail.breadcrumbHome': 'Home',
-  'collections.detail.breadcrumbCollections': 'Collections & Dossiers',
+  'collections.detail.breadcrumbCollections': 'Content Pathways',
   'collections.detail.loading': 'Loading curriculum and steps...',
   'collections.detail.backToPortal': 'Back to Collections',
   'collections.detail.progressLabel': '{completed} of {total} steps completed',
@@ -225,7 +225,7 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
   'collections.banner.viewCollection': 'View All Steps',
   'collections.banner.switchCollection': 'Other collections ({count})',
 
-  'admin.collections.title': 'Manage Collections, Courses & Dossiers',
+  'admin.collections.title': 'Manage Content Pathways',
   'admin.collections.subtitle':
     'Organize existing content items into curated dossiers, courses, and multi-part series without duplicating media files.',
   'admin.collections.newButton': 'New Collection',
@@ -1097,7 +1097,7 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
   'admin.radar.scope.any': 'All recorded scopes',
   'admin.radar.scope.child': 'Child (4–9)',
   'admin.radar.scope.teen': 'Teen (10–15)',
-  'admin.radar.scope.youth': 'Youth (16+)',
+  'admin.radar.scope.youth': 'Youth & Adult (16+)',
   'admin.radar.scope.all': 'All Ages / General',
   'admin.radar.status.all': 'All statuses',
   'admin.radar.status.unaddressed': 'Needs content',
@@ -1525,7 +1525,7 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
   'admin.moderation46.gender.female': 'Girls',
   'admin.moderation46.age.child': 'Child',
   'admin.moderation46.age.teen': 'Teen',
-  'admin.moderation46.age.youth': 'Youth',
+  'admin.moderation46.age.youth': 'Youth & Adult',
   'admin.moderation46.markReviewedButton': 'Reviewed',
   'admin.moderation46.extendSixMonthsButton': 'Review + 6m',
   'admin.moderation46.undoButton': 'Undo',
@@ -1730,7 +1730,7 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
   'theme48.banner.teen.title': 'Skills, Dialogue & Creative Exploration',
   'theme48.banner.teen.subtitle':
     'A dynamic, structured layout with crisp format distinction for purposeful teenage learning.',
-  'theme48.banner.youth.label': 'Youth Space (Ages 16+)',
+  'theme48.banner.youth.label': 'Youth & Adult Space (Ages 16+)',
   'theme48.banner.youth.title': 'Editorial Library & Deep Inquiry',
   'theme48.banner.youth.subtitle':
     'A serene paper-like reading environment with full metadata and elevated typographic contrast.',
@@ -1810,7 +1810,7 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
   'admin.visualElements.age.all': 'All Ages',
   'admin.visualElements.age.child': 'Child Only',
   'admin.visualElements.age.teen': 'Teen Only',
-  'admin.visualElements.age.youth': 'Youth Only',
+  'admin.visualElements.age.youth': 'Youth & Adult Only',
   'admin.visualElements.age.defaultOnly': 'Default Theme Only',
   'admin.visualElements.themeScope.all': 'All Themes',
   'admin.visualElements.themeScope.light': 'Light Theme Only',
@@ -1920,7 +1920,7 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
   'layout.header.personalizeToggledOn': 'Personalization enabled',
   'layout.header.personalizeToggledOff': 'Personalization disabled',
   'megaMenu.title': 'Browse Topics',
-  'megaMenu.allCatalogLink': 'View all in Content Bank',
+  'megaMenu.allCatalogLink': 'View All Content',
   'megaMenu.loading': 'Loading topics...',
   'megaMenu.empty': 'No active topics available.',
   'liveSearch.button': 'Search',
@@ -2054,6 +2054,61 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
     'Post-Stage 48 QA Polish Pack regressions (font scaling, Film/Video portal, format-file validation, English i18n & deterministic backup schedule)',
   'tests.stage48.qaPolishPackRegressions.desc':
     'Verifies Video+Film portal eligibility, blocking mismatched Main files (e.g. PDF for Film) while allowing Attachments, English i18n completeness incl. catalog.filters.ageGroup, and deterministic BackupScheduler nextRunAtIso across reloads.',
+  // UX Pack 1 (Post-Stage 48): Age formatting, Official Channels & Smart Recommendations
+  'ageGroup.rangeBounded': '{min}–{max}',
+  'ageGroup.rangeOpenEnded': '{min}+',
+  'ageGroup.withRange': '{name} ({range})',
+  'layout.footer.officialChannelsTitle': 'Official Channels',
+  'layout.footer.officialChannelsAria': 'Official Rassam channels on messengers and social platforms',
+  'channels.platform.eitaa': 'Eitaa',
+  'channels.platform.bale': 'Bale',
+  'channels.platform.rubika': 'Rubika',
+  'channels.platform.soroush': 'Soroush+',
+  'channels.platform.aparat': 'Aparat',
+  'channels.platform.telegram': 'Telegram',
+  'channels.platform.instagram': 'Instagram',
+  'channels.platform.youtube': 'YouTube',
+  'channels.platform.website': 'Website',
+  'admin.officialChannels.title': 'Official Rassam Channels (Site Footer)',
+  'admin.officialChannels.subtitle':
+    'Manage official messenger and social channel links. Only active channels appear in the footer; when none are active, the footer section stays hidden.',
+  'admin.officialChannels.addButton': 'Add Official Channel',
+  'admin.officialChannels.saveChannelButton': 'Save Channel Changes',
+  'admin.officialChannels.cancelEditButton': 'Cancel',
+  'admin.officialChannels.field.platform': 'Platform / Messenger',
+  'admin.officialChannels.field.title': 'Display Title',
+  'admin.officialChannels.field.titlePlaceholder': 'e.g. Official Rassam on Eitaa',
+  'admin.officialChannels.field.url': 'URL (https:// only)',
+  'admin.officialChannels.field.urlPlaceholder': 'https://eitaa.com/rassam_official',
+  'admin.officialChannels.field.isActive': 'Show actively in site footer',
+  'admin.officialChannels.statusActive': 'Active',
+  'admin.officialChannels.statusInactive': 'Inactive',
+  'admin.officialChannels.action.edit': 'Edit',
+  'admin.officialChannels.action.delete': 'Delete',
+  'admin.officialChannels.action.activate': 'Activate',
+  'admin.officialChannels.action.deactivate': 'Deactivate',
+  'admin.officialChannels.empty':
+    'No official channels configured yet. Add and activate a channel to display the Official Channels section in the footer.',
+  'admin.officialChannels.feedback.saved': 'Official channels saved and applied to the site footer.',
+  'admin.officialChannels.feedback.deleted': 'Official channel removed.',
+  'admin.officialChannels.error.invalidTitle': 'Channel title must be between 2 and 80 characters.',
+  'admin.officialChannels.error.invalidUrl':
+    'Invalid URL; only secure links starting with https:// are permitted.',
+  'admin.officialChannels.error.invalidPlatform': 'Selected platform is not valid.',
+  'admin.officialChannels.error.forbidden': 'You do not have permission to manage official channels.',
+  'admin.officialChannels.error.generic': 'Failed to save official channels.',
+  'catalog.relatedTopics.title': 'Related Topics',
+  'catalog.relatedTopics.ariaLabel': 'Related and similar topics to continue exploring',
+  'catalog.relatedTopics.countLabel': '{count} items',
+  'recommendations.seeAlso.title': 'See Also',
+  'recommendations.seeAlso.subtitle': 'Recommended alongside this item',
+  'recommendations.seeAlso.ariaLabel': 'Recommended content items related to this entry',
+  'recommendations.seeAlso.scrollPrevAria': 'Previous recommendation',
+  'recommendations.seeAlso.scrollNextAria': 'Next recommendation',
+  'tests.stage48.uxPack1Regressions.name':
+    'UX Pack 1 regressions (unified labels, HTTPS official channels, related topics & child-safe See Also)',
+  'tests.stage48.uxPack1Regressions.desc':
+    'Verifies DB_VERSION=35 lock, unified Youth & Adult / Content Pathways labels, strict https:// validation for official channels, anti-dead-end related topics, and zero-leak child safety in See Also.',
 };
 
 

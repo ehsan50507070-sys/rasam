@@ -36,10 +36,12 @@ import {
   type BreadcrumbItem,
 } from '../components/ui';
 import { ContinueWatchingSection } from '../components/educator/ContinueWatchingSection';
+import { RelatedTopicsBar } from '../components/RelatedTopicsBar';
 import { useAgeVisualTheme } from '../components/themes/AgeThemeController';
 import { AgeThemeHeroBanner } from '../components/themes/AgeThemeHeroBanner';
 import { VisualElementSlot } from '../components/themes/VisualElementSlot';
 import { MainLayout } from '../layouts/MainLayout';
+import { formatAgeGroupDisplayName } from '../resources/ageGroupFormatters';
 import { formatNumber } from '../resources/formatters';
 import type { ResourceKey } from '../resources/fa';
 import { t } from '../resources/i18n';
@@ -233,11 +235,11 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
   }, [effectiveCanonicalAge, effectiveAgeFilterCleared, effectiveFilterAgeGroupIds]);
 
   const selectedCanonicalAgeNames = useMemo<string[]>(() => {
-    const byId = new Map(canonicalAgeGroups.map((g) => [g.id, g.name]));
+    const byId = new Map(canonicalAgeGroups.map((g) => [g.id, formatAgeGroupDisplayName(g)]));
     return effectiveFilterAgeGroupIds
       .map((id) => byId.get(id))
       .filter((name): name is string => Boolean(name));
-  }, [canonicalAgeGroups, effectiveFilterAgeGroupIds]);
+  }, [canonicalAgeGroups, effectiveFilterAgeGroupIds, language]);
 
   // Stage 48: Synchronize checked age checkboxes (Single Source of Truth) into AgeThemeController
   useEffect(() => {
@@ -409,6 +411,16 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
       topicIds: toggleArrayItem(filterState.topicIds, topicId),
       page: 1,
     });
+  };
+
+  const handleSelectRelatedTopic = (topicId: number) => {
+    const hash = buildCatalogHash('/content', {
+      ...sidebarFilterState,
+      query: '',
+      topicIds: [topicId],
+      page: 1,
+    });
+    navigateToHash(hash.slice(1));
   };
 
   const handleToggleFormat = (format: ContentFormat) => {
@@ -623,7 +635,7 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
     const tagById = new Map(taxonomy.tags.map((x) => [x.id, x.name]));
     const personById = new Map(taxonomy.persons.map((x) => [x.id, x.name]));
     const impactById = new Map(taxonomy.impactLevels.map((x) => [x.id, x.name]));
-    const ageById = new Map(canonicalAgeGroups.map((x) => [x.id, x.name]));
+    const ageById = new Map(canonicalAgeGroups.map((x) => [x.id, formatAgeGroupDisplayName(x)]));
 
     const chips: Array<{ key: string; label: string; onRemove: () => void }> = [];
 
@@ -940,7 +952,7 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
                 >
                   {effectiveCanonicalAge
                     ? t('catalog.tempAgeBanner.resetToMyAge', {
-                        age: effectiveCanonicalAge.name,
+                        age: formatAgeGroupDisplayName(effectiveCanonicalAge),
                       })
                     : t('catalog.tempAgeBanner.resetDefault')}
                 </Button>
@@ -954,6 +966,15 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
                 <span>{t('catalog.internationalPriorityNotice')}</span>
               </div>
             )}
+
+            {/* UX Pack 1: Clickable Related Topics Suggestions (anti-dead-end & child-safe) */}
+            <RelatedTopicsBar
+              selectedTopicIds={filterState.topicIds}
+              searchQuery={filterState.query}
+              activeAgeGroup={effectiveAgeFilterCleared ? null : effectiveCanonicalAge}
+              selectedAgeGroupIds={effectiveFilterAgeGroupIds}
+              onSelectTopic={handleSelectRelatedTopic}
+            />
 
             {/* Results Grid */}
             {isLoading ? (

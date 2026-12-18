@@ -36,7 +36,6 @@ import {
 } from '../../core/services/adaptiveStreamService';
 import {
   formatDurationSeconds,
-  normalizeAudienceLevel,
   normalizeImpactTier,
 } from '../../core/services/contentIdentityService';
 import type { PublicContentTranslationItem } from '../../core/services/contentTranslationService';
@@ -69,7 +68,8 @@ import {
   type VideoQualityRendition,
   type VideoSubtitleTrack,
 } from '../components/players/VideoPlayerBox';
-import { Alert, Breadcrumb, Button, ContentCard, type BreadcrumbItem } from '../components/ui';
+import { SeeAlsoSection } from '../components/SeeAlsoSection';
+import { Alert, Breadcrumb, Button, type BreadcrumbItem } from '../components/ui';
 import { useAgeVisualTheme } from '../components/themes/AgeThemeController';
 import { VisualElementSlot } from '../components/themes/VisualElementSlot';
 import { useAge } from '../context/AgeContext';
@@ -143,7 +143,6 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
     [],
   );
   const [isLoadingMedia, setIsLoadingMedia] = useState(false);
-  const [relatedThumbUrls, setRelatedThumbUrls] = useState<Record<number, string>>({});
 
   const [displayViewCount, setDisplayViewCount] = useState(0);
   const [displayDownloadCount, setDisplayDownloadCount] = useState(0);
@@ -738,54 +737,6 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
       active = false;
     };
   }, [detailItemId, effectiveAgeGroup, isAgeReady]);
-
-  const relatedThumbSignature = useMemo(() => {
-    if (!detail || detail.relatedFilms.length === 0) return '';
-    return detail.relatedFilms
-      .map((rel) => `${rel.item.id}:${rel.item.thumbnailKey ?? ''}`)
-      .join('|');
-  }, [detail]);
-
-  useEffect(() => {
-    const relatedItems = detailRef.current?.relatedFilms ?? [];
-    if (!relatedThumbSignature || relatedItems.length === 0) {
-      setRelatedThumbUrls({});
-      return;
-    }
-
-    let active = true;
-    const createdUrls: string[] = [];
-
-    const loadRelatedThumbs = async () => {
-      const next: Record<number, string> = {};
-      await Promise.all(
-        relatedItems.map(async (rel) => {
-          if (!rel.item.thumbnailKey) return;
-          const media = await appContainer.fileUploadService.openPublicMediaAsync(
-            rel.item.thumbnailKey,
-          );
-          if (!active || !media.ok || !media.bytes || !media.metadata) return;
-          const copy = new Uint8Array(media.bytes.byteLength);
-          copy.set(media.bytes);
-          const blob = new Blob([copy.buffer], { type: media.metadata.mimeType });
-          const url = URL.createObjectURL(blob);
-          createdUrls.push(url);
-          next[rel.item.id] = url;
-        }),
-      );
-      if (active) {
-        setRelatedThumbUrls(next);
-      }
-    };
-
-    void loadRelatedThumbs();
-    return () => {
-      active = false;
-      for (const url of createdUrls) {
-        URL.revokeObjectURL(url);
-      }
-    };
-  }, [relatedThumbSignature]);
 
   useEffect(() => {
     if (!detailItemId || !isAuthReady) {
@@ -1653,44 +1604,11 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
           </section>
         )}
 
-        {/* Related Films (Max 6, strictly age-filtered & hidden when empty) */}
-        {detail.relatedFilms.length > 0 && (
-          <section className="space-y-4 pt-2">
-            <div className="flex items-center gap-2">
-              <FilmIcon className="w-5 h-5 text-[var(--color-primary)] shrink-0" aria-hidden="true" />
-              <div>
-                <h2 className="text-lg sm:text-xl font-bold text-[var(--color-text)]">
-                  {t('filmDetail.related.title')}
-                </h2>
-                <p className="text-xs sm:text-sm text-[var(--color-muted)]">
-                  {t('filmDetail.related.subtitle')}
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
-              {detail.relatedFilms.map((rel) => (
-                <ContentCard
-                  key={rel.item.id}
-                  title={rel.item.title}
-                  formatLabel={t(getKindLabelKey(rel.filmInfo.kind))}
-                  durationMinutes={rel.filmInfo.runtimeMinutes ?? rel.item.readWatchMinutes ?? 0}
-                  durationSeconds={rel.item.durationSeconds ?? null}
-                  topicLabel={rel.primaryTopicName ?? t('catalog.generalTopic')}
-                  summary={rel.item.summary}
-                  thumbnailUrl={relatedThumbUrls[rel.item.id]}
-                  thumbnailAlt={rel.item.title}
-                  isNab={normalizeImpactTier(rel.item) === 'nab'}
-                  isElite={normalizeAudienceLevel(rel.item.audienceLevel) === 'elite'}
-                  isInternational={Boolean(rel.item.isInternational)}
-                  onSelect={() =>
-                    navigateToHash(`/films/${encodeURIComponent(rel.item.slug)}`)
-                  }
-                />
-              ))}
-            </div>
-          </section>
-        )}
+        {/* UX Pack 1: Smart "See Also" Recommendations (strict zero-leak child safety, hidden when empty) */}
+        <SeeAlsoSection
+          currentContentId={detail.item.id}
+          activeAgeGroup={effectiveAgeGroup}
+        />
 
         {/* Advisory Poll Box (Stage 46) */}
         <ContentAdvisoryPollBox content={detail.item} />

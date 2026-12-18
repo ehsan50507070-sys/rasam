@@ -12,16 +12,19 @@ import {
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { StaticPage } from '../../core/domain/layout';
+import type { OfficialChannelItem } from '../../core/services/officialChannelsService';
 import { resolveThemeKey, type ThemeKey } from '../../core/services/themeService';
 import { envConfig } from '../../infrastructure/config/envConfig';
 import { useAuth } from '../auth/AuthContext';
 import { HeaderSearchBox } from '../components/HeaderSearchBox';
 import { NewsTickerBar } from '../components/NewsTickerBar';
+import { OfficialChannelIcon } from '../components/OfficialChannelIcon';
 import { TopicMegaMenu, TopicMobileAccordion } from '../components/TopicMegaMenu';
 import { DisplaySettingsPopover } from '../components/layout/DisplaySettingsPopover';
 import { VisualElementSlot } from '../components/themes/VisualElementSlot';
 import { useAge } from '../context/AgeContext';
 import { useLocale } from '../context/LocaleContext';
+import { formatAgeGroupDisplayName } from '../resources/ageGroupFormatters';
 import { formatNumber } from '../resources/formatters';
 import type { ResourceKey } from '../resources/fa';
 import { t } from '../resources/i18n';
@@ -87,6 +90,7 @@ export function MainLayout({
   const [isTogglingPersonalization, setIsTogglingPersonalization] = useState(false);
   const [favoritesCount, setFavoritesCount] = useState(0);
   const [footerPages, setFooterPages] = useState<StaticPage[]>([]);
+  const [officialChannels, setOfficialChannels] = useState<OfficialChannelItem[]>([]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() => isBrowserOnline());
@@ -123,7 +127,7 @@ export function MainLayout({
       const themeName = t(getThemeNameKey(resolveThemeKey(effectiveAgeGroup.themeKey)));
       setNoticeMessage(
         t('ageGate.switchedNotice', {
-          name: effectiveAgeGroup.name,
+          name: formatAgeGroupDisplayName(effectiveAgeGroup),
           theme: themeName,
         }),
       );
@@ -132,8 +136,6 @@ export function MainLayout({
   }, [lastSwitchNotice, effectiveAgeGroup, clearLastSwitchNotice]);
 
   const normalizedPath = currentRoute.split('?')[0].replace(/^#/, '') || '/';
-  const isContentBankActive =
-    normalizedPath === '/content' || normalizedPath.startsWith('/content/');
   const isCollectionsActive =
     normalizedPath === '/collections' || normalizedPath.startsWith('/collections/');
   const isFilmsActive =
@@ -196,6 +198,30 @@ export function MainLayout({
     return () => {
       active = false;
       window.removeEventListener('meraj:footer-pages-changed', handleFooterChanged);
+    };
+  }, [currentRoute]);
+
+  useEffect(() => {
+    let active = true;
+
+    const loadOfficialChannels = async () => {
+      await appContainer.ensureInitializedAtStartup();
+      const activeList =
+        await appContainer.officialChannelsService.listPublicActiveChannelsAsync();
+      if (active) {
+        setOfficialChannels(activeList);
+      }
+    };
+
+    void loadOfficialChannels();
+
+    const handleChannelsChanged = () => {
+      void loadOfficialChannels();
+    };
+    window.addEventListener('meraj:official-channels-changed', handleChannelsChanged);
+    return () => {
+      active = false;
+      window.removeEventListener('meraj:official-channels-changed', handleChannelsChanged);
     };
   }, [currentRoute]);
 
@@ -497,17 +523,6 @@ export function MainLayout({
                 </a>
 
                 <a
-                  href="#/content"
-                  className={`whitespace-nowrap shrink-0 py-1 hover:underline underline-offset-4 transition-colors ${
-                    isContentBankActive
-                      ? 'font-bold text-[var(--color-text)] underline'
-                      : 'text-[var(--color-muted)] hover:text-[var(--color-text)]'
-                  }`}
-                >
-                  {t('layout.nav.contentBank')}
-                </a>
-
-                <a
                   href="#/collections"
                   className={`whitespace-nowrap shrink-0 py-1 hover:underline underline-offset-4 transition-colors ${
                     isCollectionsActive
@@ -667,17 +682,6 @@ export function MainLayout({
                   }`}
                 >
                   {t('layout.nav.home')}
-                </a>
-                <a
-                  href="#/content"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={`px-2.5 py-2 rounded-[var(--radius-control)] transition-colors ${
-                    isContentBankActive
-                      ? 'font-bold bg-[var(--color-surface-alt)] text-[var(--color-primary)]'
-                      : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
-                  }`}
-                >
-                  {t('layout.nav.contentBank')}
                 </a>
                 <a
                   href="#/collections"
@@ -1066,6 +1070,35 @@ export function MainLayout({
               )}
             </div>
           </div>
+
+          {officialChannels.length > 0 && (
+            <section
+              aria-label={t('layout.footer.officialChannelsAria')}
+              className="mt-7 pt-6 border-t border-[var(--color-border)] space-y-3"
+            >
+              <h2 className="text-sm font-semibold text-[var(--color-text)]">
+                {t('layout.footer.officialChannelsTitle')}
+              </h2>
+              <ul className="flex flex-wrap items-center gap-2.5">
+                {officialChannels.map((channel) => (
+                  <li key={channel.id}>
+                    <a
+                      href={channel.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 min-h-[38px] px-3.5 py-1.5 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] text-xs sm:text-sm font-medium text-[var(--color-text)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                    >
+                      <OfficialChannelIcon
+                        platform={channel.platform}
+                        className="w-4 h-4 text-[var(--color-primary)] shrink-0"
+                      />
+                      <span>{channel.title}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <VisualElementSlot slot="site_footer" className="mt-6" />
 

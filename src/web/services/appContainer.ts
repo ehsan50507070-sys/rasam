@@ -27,11 +27,16 @@ import { InteractionService } from '../../core/services/interactionService';
 import { LayoutManagementService } from '../../core/services/layoutManagementService';
 import { LinkHealthService } from '../../core/services/linkHealthService';
 import { OfflineReadingService } from '../../core/services/offlineReadingService';
+import { OfficialChannelsService } from '../../core/services/officialChannelsService';
 import { OtpService } from '../../core/services/otpService';
 import { PermissionPolicyService } from '../../core/services/permissionPolicyService';
 import { PersonalizationService } from '../../core/services/personalizationService';
 import { ProfileService } from '../../core/services/profileService';
 import { RateLimiter } from '../../core/services/rateLimiter';
+import {
+  LocalContentSimilarityStrategy,
+  RecommendationService,
+} from '../../core/services/recommendationService';
 import { S3PresignedUrlService } from '../../core/services/s3PresignedUrlService';
 import { SearchNormalizer } from '../../core/services/searchNormalizer';
 import { SearchSuggestionService } from '../../core/services/searchSuggestionService';
@@ -185,11 +190,13 @@ export interface AppContainer {
   staffManagementService: StaffManagementService;
   userManagementService: UserManagementService;
   settingsManagementService: SettingsManagementService;
+  officialChannelsService: OfficialChannelsService;
   fileUploadService: FileUploadService;
   taxonomyService: TaxonomyService;
   contentManagementService: ContentManagementService;
   contentCatalogService: ContentCatalogService;
   contentDetailService: ContentDetailService;
+  recommendationService: RecommendationService;
   viewTrackerService: ViewTrackerService;
   downloadService: DownloadService;
   interactionService: InteractionService;
@@ -377,6 +384,11 @@ const settingsManagementService = new SettingsManagementService(
   logger,
   permissionPolicyService,
 );
+const officialChannelsService = new OfficialChannelsService(
+  adminRepository,
+  permissionPolicyService,
+  logger,
+);
 const fileUploadService = new FileUploadService(
   fileStorage,
   adminRepository,
@@ -431,6 +443,9 @@ const contentDetailService = new ContentDetailService(
   contentRepository,
   taxonomyRepository,
   fileStorage,
+);
+const recommendationService = new RecommendationService(
+  new LocalContentSimilarityStrategy(contentRepository, taxonomyRepository, searchNormalizer),
 );
 const viewTrackerService = new ViewTrackerService(
   viewEventRepository,
@@ -1080,11 +1095,13 @@ export const appContainer: AppContainer = {
   staffManagementService,
   userManagementService,
   settingsManagementService,
+  officialChannelsService,
   fileUploadService,
   taxonomyService,
   contentManagementService,
   contentCatalogService,
   contentDetailService,
+  recommendationService,
   viewTrackerService,
   downloadService,
   interactionService,
