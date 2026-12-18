@@ -1,4 +1,13 @@
-import { Inbox, LogIn, MessageSquarePlus, Send, UserPlus } from 'lucide-react';
+import {
+  Inbox,
+  LogIn,
+  MessageSquarePlus,
+  Radio,
+  Send,
+  ShieldCheck,
+  UploadCloud,
+  UserPlus,
+} from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   MAX_OPEN_CONTENT_REQUESTS,
@@ -6,7 +15,11 @@ import {
   REQUEST_TITLE_MAX_LENGTH,
   type UserContentRequestView,
 } from '../../core/services/contentRequestService';
+import type { TrustedChannelItem } from '../../core/services/extensionSettingsService';
 import { useAuth } from '../auth/AuthContext';
+import { SubmitContentTab } from '../components/participation/SubmitContentTab';
+import { SuggestChannelTab } from '../components/participation/SuggestChannelTab';
+import { TrustedChannelsTab } from '../components/participation/TrustedChannelsTab';
 import { UserRequestsList } from '../components/UserRequestsList';
 import { Alert, Button, Tag } from '../components/ui';
 import { MainLayout } from '../layouts/MainLayout';
@@ -21,8 +34,20 @@ export interface ContentRequestsPageProps {
   currentRoute: string;
 }
 
+type ParticipationTabKey =
+  | 'request'
+  | 'submit_content'
+  | 'suggest_channel'
+  | 'trusted_channels';
+
 export function ContentRequestsPage({ currentRoute }: ContentRequestsPageProps) {
   const { currentUser, isAuthReady, isContentRequestsEnabled } = useAuth();
+
+  const [activeTab, setActiveTab] = useState<ParticipationTabKey>('request');
+  const [trustedChannelsEnabled, setTrustedChannelsEnabled] = useState(true);
+  const [trustedChannels, setTrustedChannels] = useState<TrustedChannelItem[]>([]);
+  const [isLoadingTrustedChannels, setIsLoadingTrustedChannels] = useState(true);
+  const [adminEitaaUrl, setAdminEitaaUrl] = useState('');
 
   const [requests, setRequests] = useState<UserContentRequestView[]>([]);
   const [openCount, setOpenCount] = useState<number>(0);
@@ -35,6 +60,39 @@ export function ContentRequestsPage({ currentRoute }: ContentRequestsPageProps) 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitSuccessMsg, setSubmitSuccessMsg] = useState<string | null>(null);
   const [submitErrorMsg, setSubmitErrorMsg] = useState<string | null>(null);
+
+  const loadExtensionData = useCallback(async () => {
+    setIsLoadingTrustedChannels(true);
+    try {
+      await appContainer.ensureInitializedAtStartup();
+      const [flags, eitaaUrl, trusted] = await Promise.all([
+        appContainer.extensionSettingsService.getPublicExtensionFlagsAsync(),
+        appContainer.extensionSettingsService.getPublicAdminEitaaUrlAsync(),
+        appContainer.extensionSettingsService.listPublicTrustedChannelsAsync(),
+      ]);
+      setTrustedChannelsEnabled(flags.trustedChannelsEnabled);
+      setAdminEitaaUrl(eitaaUrl);
+      setTrustedChannels(trusted);
+      if (!flags.trustedChannelsEnabled) {
+        setActiveTab((prev) => (prev === 'trusted_channels' ? 'request' : prev));
+      }
+    } finally {
+      setIsLoadingTrustedChannels(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadExtensionData();
+    const onRefresh = () => {
+      void loadExtensionData();
+    };
+    window.addEventListener('meraj:extensions-changed', onRefresh);
+    window.addEventListener('meraj:trusted-channels-changed', onRefresh);
+    return () => {
+      window.removeEventListener('meraj:extensions-changed', onRefresh);
+      window.removeEventListener('meraj:trusted-channels-changed', onRefresh);
+    };
+  }, [loadExtensionData]);
 
   const isActiveMember = Boolean(
     currentUser && currentUser.isActive && !currentUser.isDeleted,
@@ -146,15 +204,15 @@ export function ContentRequestsPage({ currentRoute }: ContentRequestsPageProps) 
             </div>
             <div className="min-w-0 space-y-1.5">
               <h1 className="text-lg sm:text-2xl font-bold text-[var(--color-text)]">
-                {t('requests.page.title')}
+                {t('participation.hub.title')}
               </h1>
               <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed max-w-2xl">
-                {t('requests.page.subtitle')}
+                {t('participation.hub.subtitle')}
               </p>
             </div>
           </div>
 
-          {isActiveMember && (
+          {activeTab === 'request' && isActiveMember && (
             <Tag
               label={t('requests.page.quotaBadge', {
                 open: toPersianDigits(openCount),
@@ -165,7 +223,85 @@ export function ContentRequestsPage({ currentRoute }: ContentRequestsPageProps) 
           )}
         </section>
 
-        {!isActiveMember ? (
+        {/* Participation Hub Tabs */}
+        <div
+          role="tablist"
+          aria-label={t('participation.tabs.ariaLabel')}
+          className="flex flex-wrap gap-2 border-b border-[var(--color-border)] pb-3"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'request'}
+            onClick={() => setActiveTab('request')}
+            className={`inline-flex items-center gap-2 min-h-[42px] px-3.5 py-2 rounded-[var(--radius-control)] text-xs sm:text-sm font-semibold border transition-colors ${
+              activeTab === 'request'
+                ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
+                : 'bg-[var(--color-surface)] text-[var(--color-text)] border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]'
+            }`}
+          >
+            <MessageSquarePlus className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{t('participation.tabs.request')}</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'submit_content'}
+            onClick={() => setActiveTab('submit_content')}
+            className={`inline-flex items-center gap-2 min-h-[42px] px-3.5 py-2 rounded-[var(--radius-control)] text-xs sm:text-sm font-semibold border transition-colors ${
+              activeTab === 'submit_content'
+                ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
+                : 'bg-[var(--color-surface)] text-[var(--color-text)] border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]'
+            }`}
+          >
+            <UploadCloud className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{t('participation.tabs.submitContent')}</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'suggest_channel'}
+            onClick={() => setActiveTab('suggest_channel')}
+            className={`inline-flex items-center gap-2 min-h-[42px] px-3.5 py-2 rounded-[var(--radius-control)] text-xs sm:text-sm font-semibold border transition-colors ${
+              activeTab === 'suggest_channel'
+                ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
+                : 'bg-[var(--color-surface)] text-[var(--color-text)] border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]'
+            }`}
+          >
+            <Radio className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{t('participation.tabs.suggestChannel')}</span>
+          </button>
+
+          {trustedChannelsEnabled && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'trusted_channels'}
+              onClick={() => setActiveTab('trusted_channels')}
+              className={`inline-flex items-center gap-2 min-h-[42px] px-3.5 py-2 rounded-[var(--radius-control)] text-xs sm:text-sm font-semibold border transition-colors ${
+                activeTab === 'trusted_channels'
+                  ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
+                  : 'bg-[var(--color-surface)] text-[var(--color-text)] border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]'
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{t('participation.tabs.trustedChannels')}</span>
+            </button>
+          )}
+        </div>
+
+        {activeTab === 'submit_content' ? (
+          <SubmitContentTab adminEitaaUrl={adminEitaaUrl} />
+        ) : activeTab === 'suggest_channel' ? (
+          <SuggestChannelTab />
+        ) : activeTab === 'trusted_channels' && trustedChannelsEnabled ? (
+          <TrustedChannelsTab
+            channels={trustedChannels}
+            isLoading={isLoadingTrustedChannels}
+          />
+        ) : !isActiveMember ? (
           <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-6 sm:p-8 text-center space-y-4">
             <Inbox
               className="w-10 h-10 mx-auto text-[var(--color-primary)]"

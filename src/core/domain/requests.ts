@@ -5,6 +5,13 @@ export enum ContentRequestStatus {
   Rejected = 4,
 }
 
+export type ParticipationRecordType =
+  | 'content_request'
+  | 'content_submission'
+  | 'channel_suggestion'
+  | 'cultural_vow_participation'
+  | 'cultural_vow_donation';
+
 export interface ContentRequestItem {
   id: number;
   userId: number;
@@ -16,4 +23,18 @@ export interface ContentRequestItem {
   linkedContentId: number | null;
   createdAt: string;
   updatedAt: string;
+  /**
+   * Optional record discriminator (UX Pack 2).
+   * Undefined or 'content_request' denotes a classic user content request,
+   * preserving 100% compatibility with existing IndexedDB v35 records and backups.
+   */
+  recordType?: ParticipationRecordType;
+  /** Optional serialized JSON metadata for participation/vow records */
+  payloadJson?: string | null;
+}
+
+export function isStandardContentRequest(
+  item: Pick<ContentRequestItem, 'recordType'>,
+): boolean {
+  return !item.recordType || item.recordType === 'content_request';
 }

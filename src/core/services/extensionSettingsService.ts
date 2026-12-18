@@ -1,0 +1,617 @@
+import type { IAdminRepository } from '../abstractions/adminRepository';
+import type { ILogger } from '../abstractions/ILogger';
+import type { AppUser } from '../domain/auth';
+import {
+  isValidOfficialChannelPlatform,
+  validateOfficialChannelUrl,
+  type OfficialChannelPlatform,
+} from './officialChannelsService';
+import { PermissionPolicyService } from './permissionPolicyService';
+
+export const EXTENSION_TRUSTED_CHANNELS_ENABLED_KEY =
+  'Extension.TrustedChannelsEnabled' as const;
+export const EXTENSION_CULTURAL_VOW_ENABLED_KEY =
+  'Extension.CulturalVowEnabled' as const;
+export const EXTENSION_ADMIN_EITAA_URL_KEY = 'Extension.AdminEitaaUrl' as const;
+export const EXTENSION_TRUSTED_CHANNELS_KEY = 'Extension.TrustedChannels' as const;
+export const CULTURAL_VOW_FINANCE_CONFIG_KEY = 'CulturalVow.FinanceConfig' as const;
+
+export type ExtensionToggleKey =
+  | typeof EXTENSION_TRUSTED_CHANNELS_ENABLED_KEY
+  | typeof EXTENSION_CULTURAL_VOW_ENABLED_KEY;
+
+export type TrustedChannelAgeKey = 'all' | 'child' | 'teen' | 'youth';
+
+export const TRUSTED_CHANNEL_AGE_KEYS: readonly TrustedChannelAgeKey[] = [
+  'all',
+  'child',
+  'teen',
+  'youth',
+] as const;
+
+export interface ExtensionModuleFlags {
+  trustedChannelsEnabled: boolean;
+  culturalVowEnabled: boolean;
+}
+
+export interface TrustedChannelItem {
+  id: string;
+  platform: OfficialChannelPlatform;
+  name: string;
+  url: string;
+  topic: string;
+  ageGroupKey: TrustedChannelAgeKey;
+  description: string;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface TrustedChannelInput {
+  id?: string;
+  platform: string;
+  name: string;
+  url: string;
+  topic?: string;
+  ageGroupKey?: string;
+  description?: string;
+  isActive: boolean;
+  sortOrder?: number;
+}
+
+export interface CulturalVowFinanceConfig {
+  description: string;
+  cardNumber: string;
+  shebaNumber: string;
+  accountHolder: string;
+  officialGatewayUrl: string;
+}
+
+export const DEFAULT_CULTURAL_VOW_FINANCE_CONFIG: Readonly<CulturalVowFinanceConfig> =
+  Object.freeze({
+    description:
+      'حمایت‌های مالی شما صرف تولید، ترجمه، زیرنویس‌گذاری و گسترش رایگان محتوای تربیتی و آموزشی در بانک محتوای رسام می‌شود.',
+    cardNumber: '',
+    shebaNumber: '',
+    accountHolder: '',
+    officialGatewayUrl: '',
+  });
+
+export interface ExtensionServiceResult<T = undefined> {
+  ok: boolean;
+  statusCode: 200 | 400 | 403 | 404;
+  data?: T;
+  errorCode?: string;
+  messageKey?: string;
+}
+
+function normalizeAgeKey(raw: unknown): TrustedChannelAgeKey {
+  if (typeof raw !== 'string') {
+    return 'all';
+  }
+  const lower = raw.trim().toLowerCase();
+  if (lower === 'child' || lower === 'teen' || lower === 'youth') {
+    return lower;
+  }
+  if (lower === 'adult') {
+    return 'youth';
+  }
+  return 'all';
+}
+
+function generateTrustedChannelId(index: number): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `tc_${crypto.randomUUID().slice(0, 12)}`;
+  }
+  return `tc_${Date.now().toString(36)}_${index}`;
+}
+
+export function parseExtensionBooleanSetting(
+  rawValue: string | null | undefined,
+  defaultValue: boolean,
+): boolean {
+  if (rawValue === null || rawValue === undefined) {
+    return defaultValue;
+  }
+  const normalized = rawValue.trim().toLowerCase();
+  if (normalized === '0' || normalized === 'false' || normalized === 'off') {
+    return false;
+  }
+  if (normalized === '1' || normalized === 'true' || normalized === 'on') {
+    return true;
+  }
+  return defaultValue;
+}
+
+export function parseTrustedChannelsJson(
+  rawValue: string | null | undefined,
+): TrustedChannelItem[] {
+  if (!rawValue || typeof rawValue !== 'string') {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(rawValue);
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    const items: TrustedChannelItem[] = [];
+    for (let i = 0; i < parsed.length; i += 1) {
+      const entry = parsed[i];
+      if (!entry || typeof entry !== 'object') {
+        continue;
+      }
+      const record = entry as Record<string, unknown>;
+      const platform =
+        typeof record.platform === 'string' ? record.platform.trim() : '';
+      const name = typeof record.name === 'string' ? record.name.trim() : '';
+      const urlRaw = typeof record.url === 'string' ? record.url.trim() : '';
+      const urlCheck = validateOfficialChannelUrl(urlRaw);
+
+      if (
+        !isValidOfficialChannelPlatform(platform) ||
+        name.length < 2 ||
+        name.length > 100 ||
+        !urlCheck.valid
+      ) {
+        continue;
+      }
+
+      const id =
+        typeof record.id === 'string' && record.id.trim().length > 0
+          ? record.id.trim().slice(0, 64)
+          : generateTrustedChannelId(i);
+      const topic =
+        typeof record.topic === 'string' ? record.topic.trim().slice(0, 80) : '';
+      const description =
+        typeof record.description === 'string'
+          ? record.description.trim().slice(0, 400)
+          : '';
+      const ageGroupKey = normalizeAgeKey(record.ageGroupKey);
+      const isActive = record.isActive !== false;
+      const sortOrder =
+        typeof record.sortOrder === 'number' && Number.isFinite(record.sortOrder)
+          ? Math.max(0, Math.floor(record.sortOrder))
+          : i;
+
+      items.push({
+        id,
+        platform,
+        name,
+        url: urlCheck.normalizedUrl,
+        topic,
+        ageGroupKey,
+        description,
+        isActive,
+        sortOrder,
+      });
+    }
+
+    return items.sort((a, b) => a.sortOrder - b.sortOrder);
+  } catch {
+    return [];
+  }
+}
+
+export function serializeTrustedChannels(
+  items: readonly TrustedChannelItem[],
+): string {
+  return JSON.stringify(
+    items.map((item, idx) => ({
+      id: item.id,
+      platform: item.platform,
+      name: item.name.trim(),
+      url: item.url.trim(),
+      topic: item.topic.trim(),
+      ageGroupKey: item.ageGroupKey,
+      description: item.description.trim(),
+      isActive: Boolean(item.isActive),
+      sortOrder: idx,
+    })),
+  );
+}
+
+export function parseCulturalVowFinanceConfigJson(
+  rawValue: string | null | undefined,
+): CulturalVowFinanceConfig {
+  if (!rawValue || typeof rawValue !== 'string') {
+    return { ...DEFAULT_CULTURAL_VOW_FINANCE_CONFIG };
+  }
+  try {
+    const parsed: unknown = JSON.parse(rawValue);
+    if (!parsed || typeof parsed !== 'object') {
+      return { ...DEFAULT_CULTURAL_VOW_FINANCE_CONFIG };
+    }
+    const record = parsed as Record<string, unknown>;
+    const rawGateway =
+      typeof record.officialGatewayUrl === 'string'
+        ? record.officialGatewayUrl.trim()
+        : '';
+    const gatewayCheck = rawGateway
+      ? validateOfficialChannelUrl(rawGateway)
+      : { valid: true, normalizedUrl: '' };
+
+    return {
+      description:
+        typeof record.description === 'string' && record.description.trim().length > 0
+          ? record.description.trim().slice(0, 1200)
+          : DEFAULT_CULTURAL_VOW_FINANCE_CONFIG.description,
+      cardNumber:
+        typeof record.cardNumber === 'string'
+          ? record.cardNumber.trim().slice(0, 40)
+          : '',
+      shebaNumber:
+        typeof record.shebaNumber === 'string'
+          ? record.shebaNumber.trim().slice(0, 40)
+          : '',
+      accountHolder:
+        typeof record.accountHolder === 'string'
+          ? record.accountHolder.trim().slice(0, 120)
+          : '',
+      officialGatewayUrl: gatewayCheck.valid ? gatewayCheck.normalizedUrl : '',
+    };
+  } catch {
+    return { ...DEFAULT_CULTURAL_VOW_FINANCE_CONFIG };
+  }
+}
+
+export class ExtensionSettingsService {
+  private readonly repository: IAdminRepository;
+  private readonly policyService: PermissionPolicyService;
+  private readonly logger: ILogger;
+
+  constructor(
+    repository: IAdminRepository,
+    policyService: PermissionPolicyService,
+    logger: ILogger,
+  ) {
+    this.repository = repository;
+    this.policyService = policyService;
+    this.logger = logger;
+  }
+
+  public async getPublicExtensionFlagsAsync(): Promise<ExtensionModuleFlags> {
+    const [trustedSetting, vowSetting] = await Promise.all([
+      this.repository.getSiteSettingByKey(EXTENSION_TRUSTED_CHANNELS_ENABLED_KEY),
+      this.repository.getSiteSettingByKey(EXTENSION_CULTURAL_VOW_ENABLED_KEY),
+    ]);
+    return {
+      trustedChannelsEnabled: parseExtensionBooleanSetting(
+        trustedSetting?.value,
+        true,
+      ),
+      culturalVowEnabled: parseExtensionBooleanSetting(vowSetting?.value, true),
+    };
+  }
+
+  public async setExtensionFlagAsync(
+    actor: AppUser | null,
+    key: ExtensionToggleKey,
+    enabled: boolean,
+  ): Promise<ExtensionServiceResult<ExtensionModuleFlags>> {
+    const auth = await this.policyService.authorizePermission(
+      actor,
+      'settings.manage',
+      '#/admin/settings',
+    );
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    if (
+      key !== EXTENSION_TRUSTED_CHANNELS_ENABLED_KEY &&
+      key !== EXTENSION_CULTURAL_VOW_ENABLED_KEY
+    ) {
+      return {
+        ok: false,
+        statusCode: 400,
+        errorCode: 'INVALID_EXTENSION_KEY',
+        messageKey: 'admin.extensions.error.invalidKey',
+      };
+    }
+
+    await this.repository.upsertSiteSettings([
+      { key, value: enabled ? '1' : '0' },
+    ]);
+
+    this.logger.info('ADMIN_EXTENSION_FLAG_UPDATED', {
+      actorId: actor.id,
+      extensionKey: key,
+      enabled,
+    });
+
+    const flags = await this.getPublicExtensionFlagsAsync();
+    return { ok: true, statusCode: 200, data: flags };
+  }
+
+  public async getPublicAdminEitaaUrlAsync(): Promise<string> {
+    const setting = await this.repository.getSiteSettingByKey(
+      EXTENSION_ADMIN_EITAA_URL_KEY,
+    );
+    const raw = setting?.value?.trim() ?? '';
+    if (!raw) {
+      return '';
+    }
+    const check = validateOfficialChannelUrl(raw);
+    return check.valid ? check.normalizedUrl : '';
+  }
+
+  public async saveAdminEitaaUrlAsync(
+    actor: AppUser | null,
+    rawUrl: string,
+  ): Promise<ExtensionServiceResult<string>> {
+    const auth = await this.policyService.authorizePermission(
+      actor,
+      'settings.manage',
+      '#/admin/settings',
+    );
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    const trimmed = (rawUrl ?? '').trim();
+    if (trimmed.length === 0) {
+      await this.repository.upsertSiteSettings([
+        { key: EXTENSION_ADMIN_EITAA_URL_KEY, value: '' },
+      ]);
+      return { ok: true, statusCode: 200, data: '' };
+    }
+
+    const check = validateOfficialChannelUrl(trimmed);
+    if (!check.valid) {
+      return {
+        ok: false,
+        statusCode: 400,
+        errorCode: 'INVALID_URL',
+        messageKey: 'admin.extensions.error.invalidHttpsUrl',
+      };
+    }
+
+    await this.repository.upsertSiteSettings([
+      { key: EXTENSION_ADMIN_EITAA_URL_KEY, value: check.normalizedUrl },
+    ]);
+
+    this.logger.info('ADMIN_EITAA_URL_UPDATED', {
+      actorId: actor.id,
+      configured: true,
+    });
+
+    return { ok: true, statusCode: 200, data: check.normalizedUrl };
+  }
+
+  public async getPublicCulturalVowFinanceConfigAsync(): Promise<CulturalVowFinanceConfig> {
+    const setting = await this.repository.getSiteSettingByKey(
+      CULTURAL_VOW_FINANCE_CONFIG_KEY,
+    );
+    return parseCulturalVowFinanceConfigJson(setting?.value);
+  }
+
+  public async saveCulturalVowFinanceConfigAsync(
+    actor: AppUser | null,
+    input: Partial<CulturalVowFinanceConfig>,
+  ): Promise<ExtensionServiceResult<CulturalVowFinanceConfig>> {
+    const auth = await this.policyService.authorizePermission(
+      actor,
+      'settings.manage',
+      '#/admin/settings',
+    );
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    const rawGateway = (input.officialGatewayUrl ?? '').trim();
+    let normalizedGateway = '';
+    if (rawGateway.length > 0) {
+      const check = validateOfficialChannelUrl(rawGateway);
+      if (!check.valid) {
+        return {
+          ok: false,
+          statusCode: 400,
+          errorCode: 'INVALID_GATEWAY_URL',
+          messageKey: 'admin.extensions.error.invalidHttpsUrl',
+        };
+      }
+      normalizedGateway = check.normalizedUrl;
+    }
+
+    const normalized: CulturalVowFinanceConfig = {
+      description:
+        (input.description ?? '').trim().slice(0, 1200) ||
+        DEFAULT_CULTURAL_VOW_FINANCE_CONFIG.description,
+      cardNumber: (input.cardNumber ?? '').trim().slice(0, 40),
+      shebaNumber: (input.shebaNumber ?? '').trim().slice(0, 40),
+      accountHolder: (input.accountHolder ?? '').trim().slice(0, 120),
+      officialGatewayUrl: normalizedGateway,
+    };
+
+    await this.repository.upsertSiteSettings([
+      {
+        key: CULTURAL_VOW_FINANCE_CONFIG_KEY,
+        value: JSON.stringify(normalized),
+      },
+    ]);
+
+    this.logger.info('ADMIN_CULTURAL_VOW_FINANCE_UPDATED', {
+      actorId: actor.id,
+      hasGatewayUrl: Boolean(normalized.officialGatewayUrl),
+    });
+
+    return { ok: true, statusCode: 200, data: normalized };
+  }
+
+  public async listPublicTrustedChannelsAsync(): Promise<TrustedChannelItem[]> {
+    const flags = await this.getPublicExtensionFlagsAsync();
+    if (!flags.trustedChannelsEnabled) {
+      return [];
+    }
+    const setting = await this.repository.getSiteSettingByKey(
+      EXTENSION_TRUSTED_CHANNELS_KEY,
+    );
+    return parseTrustedChannelsJson(setting?.value).filter((c) => c.isActive);
+  }
+
+  public async listAdminTrustedChannelsAsync(
+    actor: AppUser | null,
+  ): Promise<ExtensionServiceResult<TrustedChannelItem[]>> {
+    const auth = await this.policyService.authorizeAnyPermission(
+      actor,
+      ['requests.manage', 'settings.manage'],
+      '#/admin/requests',
+    );
+    if (!auth.allowed) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    const setting = await this.repository.getSiteSettingByKey(
+      EXTENSION_TRUSTED_CHANNELS_KEY,
+    );
+    return {
+      ok: true,
+      statusCode: 200,
+      data: parseTrustedChannelsJson(setting?.value),
+    };
+  }
+
+  public async saveTrustedChannelsAsync(
+    actor: AppUser | null,
+    inputs: readonly TrustedChannelInput[],
+  ): Promise<ExtensionServiceResult<TrustedChannelItem[]>> {
+    const auth = await this.policyService.authorizeAnyPermission(
+      actor,
+      ['requests.manage', 'settings.manage'],
+      '#/admin/requests',
+    );
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    const validated: TrustedChannelItem[] = [];
+    for (let i = 0; i < inputs.length; i += 1) {
+      const input = inputs[i];
+      const platform = (input.platform ?? '').trim();
+      if (!isValidOfficialChannelPlatform(platform)) {
+        return {
+          ok: false,
+          statusCode: 400,
+          errorCode: 'INVALID_PLATFORM',
+          messageKey: 'admin.officialChannels.error.invalidPlatform',
+        };
+      }
+      const name = (input.name ?? '').trim();
+      if (name.length < 2 || name.length > 100) {
+        return {
+          ok: false,
+          statusCode: 400,
+          errorCode: 'INVALID_NAME',
+          messageKey: 'admin.trustedChannels.error.invalidName',
+        };
+      }
+      const urlCheck = validateOfficialChannelUrl(input.url);
+      if (!urlCheck.valid) {
+        return {
+          ok: false,
+          statusCode: 400,
+          errorCode: 'INVALID_URL',
+          messageKey: 'admin.extensions.error.invalidHttpsUrl',
+        };
+      }
+
+      const id =
+        typeof input.id === 'string' && input.id.trim().length > 0
+          ? input.id.trim().slice(0, 64)
+          : generateTrustedChannelId(i);
+
+      validated.push({
+        id,
+        platform,
+        name,
+        url: urlCheck.normalizedUrl,
+        topic: (input.topic ?? '').trim().slice(0, 80),
+        ageGroupKey: normalizeAgeKey(input.ageGroupKey),
+        description: (input.description ?? '').trim().slice(0, 400),
+        isActive: Boolean(input.isActive),
+        sortOrder: i,
+      });
+    }
+
+    await this.repository.upsertSiteSettings([
+      {
+        key: EXTENSION_TRUSTED_CHANNELS_KEY,
+        value: serializeTrustedChannels(validated),
+      },
+    ]);
+
+    this.logger.info('ADMIN_TRUSTED_CHANNELS_UPDATED', {
+      actorId: actor.id,
+      total: validated.length,
+    });
+
+    return { ok: true, statusCode: 200, data: validated };
+  }
+
+  public async appendTrustedChannelAsync(
+    actor: AppUser | null,
+    input: TrustedChannelInput,
+  ): Promise<ExtensionServiceResult<TrustedChannelItem>> {
+    const existingRes = await this.listAdminTrustedChannelsAsync(actor);
+    if (!existingRes.ok || !existingRes.data) {
+      return {
+        ok: false,
+        statusCode: existingRes.statusCode,
+        errorCode: existingRes.errorCode,
+        messageKey: existingRes.messageKey,
+      };
+    }
+
+    const nextList: TrustedChannelInput[] = [
+      ...existingRes.data,
+      {
+        ...input,
+        id: input.id || generateTrustedChannelId(existingRes.data.length),
+      },
+    ];
+    const savedRes = await this.saveTrustedChannelsAsync(actor, nextList);
+    if (!savedRes.ok || !savedRes.data) {
+      return {
+        ok: false,
+        statusCode: savedRes.statusCode,
+        errorCode: savedRes.errorCode,
+        messageKey: savedRes.messageKey,
+      };
+    }
+
+    return {
+      ok: true,
+      statusCode: 200,
+      data: savedRes.data[savedRes.data.length - 1],
+    };
+  }
+}

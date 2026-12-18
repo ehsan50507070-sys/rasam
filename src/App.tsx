@@ -51,6 +51,9 @@ const LazySearchResultsPage = lazy(() =>
 const LazyContentRequestsPage = lazy(() =>
   import('./web/pages/ContentRequestsPage').then((m) => ({ default: m.ContentRequestsPage })),
 );
+const LazyCulturalVowPage = lazy(() =>
+  import('./web/pages/CulturalVowPage').then((m) => ({ default: m.CulturalVowPage })),
+);
 const LazyHealthPage = lazy(() =>
   import('./web/pages/HealthPage').then((m) => ({ default: m.HealthPage })),
 );
@@ -127,6 +130,11 @@ const routes: HashRouteConfig[] = [
     path: '/requests',
     render: (currentRoute) =>
       withRouteSuspense(<LazyContentRequestsPage currentRoute={currentRoute} />),
+  },
+  {
+    path: '/cultural-vow',
+    render: (currentRoute) =>
+      withRouteSuspense(<LazyCulturalVowPage currentRoute={currentRoute} />),
   },
   {
     path: '/health',

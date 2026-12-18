@@ -2,9 +2,13 @@ import {
   CheckCircle2,
   ClipboardList,
   ExternalLink,
+  HeartHandshake,
   Link2,
   MessageSquareQuote,
+  Radio,
   Search,
+  Send,
+  ShieldCheck,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
@@ -35,10 +39,23 @@ import { formatJalaliDateTimePersian, toPersianDigits } from '../../resources/fo
 import { t } from '../../resources/i18n';
 import { appContainer } from '../../services/appContainer';
 import { AdminLayout } from '../AdminLayout';
+import {
+  AdminChannelSuggestionsTab,
+  AdminCulturalVowTab,
+  AdminSubmissionsTab,
+  AdminTrustedChannelsTab,
+} from '../components/AdminParticipationTabs';
 
 interface AdminRequestsPageProps {
   currentRoute: string;
 }
+
+type AdminParticipationTabId =
+  | 'requests'
+  | 'submissions'
+  | 'channel_suggestions'
+  | 'trusted_channels'
+  | 'cultural_vow';
 
 const EMPTY_COUNTS: ContentRequestStatusCounts = {
   total: 0,
@@ -50,6 +67,7 @@ const EMPTY_COUNTS: ContentRequestStatusCounts = {
 
 export function AdminRequestsPage({ currentRoute }: AdminRequestsPageProps) {
   const { currentUser } = useAuth();
+  const [activeTab, setActiveTab] = useState<AdminParticipationTabId>('requests');
 
   const [isLoading, setIsLoading] = useState(true);
   const [rows, setRows] = useState<AdminContentRequestRow[]>([]);
@@ -270,6 +288,70 @@ export function AdminRequestsPage({ currentRoute }: AdminRequestsPageProps) {
           </p>
         </section>
 
+        {/* Pack 2 Admin Participation Navigation Tabs */}
+        <nav
+          aria-label={t('requests.admin.title')}
+          className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-2 overflow-x-auto"
+        >
+          <div className="flex items-center gap-1.5 min-w-max">
+            {(
+              [
+                {
+                  id: 'requests',
+                  labelKey: 'admin.participation.tabs.requests' as ResourceKey,
+                  icon: ClipboardList,
+                },
+                {
+                  id: 'submissions',
+                  labelKey: 'admin.participation.tabs.submissions' as ResourceKey,
+                  icon: Send,
+                },
+                {
+                  id: 'channel_suggestions',
+                  labelKey: 'admin.participation.tabs.channelSuggestions' as ResourceKey,
+                  icon: Radio,
+                },
+                {
+                  id: 'trusted_channels',
+                  labelKey: 'admin.participation.tabs.trustedChannels' as ResourceKey,
+                  icon: ShieldCheck,
+                },
+                {
+                  id: 'cultural_vow',
+                  labelKey: 'admin.participation.tabs.culturalVow' as ResourceKey,
+                  icon: HeartHandshake,
+                },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
+                    isActive
+                      ? 'bg-[var(--color-primary)] text-[var(--color-primary-contrast)] shadow-sm'
+                      : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{t(tab.labelKey)}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+
+        {activeTab === 'submissions' && <AdminSubmissionsTab />}
+        {activeTab === 'channel_suggestions' && <AdminChannelSuggestionsTab />}
+        {activeTab === 'trusted_channels' && <AdminTrustedChannelsTab />}
+        {activeTab === 'cultural_vow' && <AdminCulturalVowTab />}
+
+        {activeTab === 'requests' && (
+          <>
         {/* Status Summary KPI Cards */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {summaryCards.map((card) => {
@@ -478,6 +560,8 @@ export function AdminRequestsPage({ currentRoute }: AdminRequestsPageProps) {
               );
             })}
           </div>
+        )}
+          </>
         )}
       </div>
 

@@ -10,6 +10,7 @@ import type { ResourceKey } from '../resources/fa';
 import { t } from '../resources/i18n';
 import { appContainer } from '../services/appContainer';
 import { AdminLayout } from './AdminLayout';
+import { AdminExtensionModulesPanel } from './components/AdminExtensionModulesPanel';
 import { AdminOfficialChannelsPanel } from './components/AdminOfficialChannelsPanel';
 import { AdminS3StoragePanel } from './components/AdminS3StoragePanel';
 import { AdminSmsOtpSettingsPanel } from './components/AdminSmsOtpSettingsPanel';
@@ -369,6 +370,9 @@ export function AdminSettingsPage({ currentRoute }: AdminSettingsPageProps) {
 
         {/* Section 2.5: UX Pack 1 Official Rassam Channels (Footer Links) */}
         <AdminOfficialChannelsPanel />
+
+        {/* Section 2.6: UX Pack 2 Extension Modules & Cultural Vow Financial Settings */}
+        <AdminExtensionModulesPanel />
 
         {/* Section 3: S3 Cloud Storage & One-Time Migration */}
         <AdminS3StoragePanel />

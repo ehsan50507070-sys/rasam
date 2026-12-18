@@ -91,6 +91,7 @@ export function MainLayout({
   const [favoritesCount, setFavoritesCount] = useState(0);
   const [footerPages, setFooterPages] = useState<StaticPage[]>([]);
   const [officialChannels, setOfficialChannels] = useState<OfficialChannelItem[]>([]);
+  const [isCulturalVowEnabled, setIsCulturalVowEnabled] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() => isBrowserOnline());
@@ -145,6 +146,7 @@ export function MainLayout({
   const isGamesActive =
     normalizedPath === '/games' || normalizedPath.startsWith('/games/');
   const isRequestsActive = normalizedPath === '/requests';
+  const isCulturalVowActive = normalizedPath === '/cultural-vow';
 
   useEffect(() => {
     let active = true;
@@ -222,6 +224,30 @@ export function MainLayout({
     return () => {
       active = false;
       window.removeEventListener('meraj:official-channels-changed', handleChannelsChanged);
+    };
+  }, [currentRoute]);
+
+  useEffect(() => {
+    let active = true;
+
+    const loadExtensionFlags = async () => {
+      await appContainer.ensureInitializedAtStartup();
+      const flags =
+        await appContainer.extensionSettingsService.getPublicExtensionFlagsAsync();
+      if (active) {
+        setIsCulturalVowEnabled(flags.culturalVowEnabled);
+      }
+    };
+
+    void loadExtensionFlags();
+
+    const handleExtensionsChanged = () => {
+      void loadExtensionFlags();
+    };
+    window.addEventListener('meraj:extensions-changed', handleExtensionsChanged);
+    return () => {
+      active = false;
+      window.removeEventListener('meraj:extensions-changed', handleExtensionsChanged);
     };
   }, [currentRoute]);
 
@@ -585,6 +611,19 @@ export function MainLayout({
                   </a>
                 )}
 
+                {isCulturalVowEnabled && (
+                  <a
+                    href="#/cultural-vow"
+                    className={`whitespace-nowrap shrink-0 py-1 hover:underline underline-offset-4 transition-colors ${
+                      isCulturalVowActive
+                        ? 'font-bold text-[var(--color-text)] underline'
+                        : 'text-[var(--color-muted)] hover:text-[var(--color-text)]'
+                    }`}
+                  >
+                    {t('layout.nav.culturalVow')}
+                  </a>
+                )}
+
                 <a
                   href="#/health"
                   className={`whitespace-nowrap shrink-0 py-1 hover:underline underline-offset-4 transition-colors ${
@@ -744,6 +783,19 @@ export function MainLayout({
                     }`}
                   >
                     {t('layout.nav.requests')}
+                  </a>
+                )}
+                {isCulturalVowEnabled && (
+                  <a
+                    href="#/cultural-vow"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={`px-2.5 py-2 rounded-[var(--radius-control)] transition-colors ${
+                      isCulturalVowActive
+                        ? 'font-bold bg-[var(--color-surface-alt)] text-[var(--color-primary)]'
+                        : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+                    }`}
+                  >
+                    {t('layout.nav.culturalVow')}
                   </a>
                 )}
                 <a
@@ -1016,6 +1068,13 @@ export function MainLayout({
                   <li>
                     <a href="#/requests" className="hover:text-[var(--color-text)] hover:underline underline-offset-4">
                       {t('layout.footer.linkRequests')}
+                    </a>
+                  </li>
+                )}
+                {isCulturalVowEnabled && (
+                  <li>
+                    <a href="#/cultural-vow" className="hover:text-[var(--color-text)] hover:underline underline-offset-4">
+                      {t('layout.footer.linkCulturalVow')}
                     </a>
                   </li>
                 )}

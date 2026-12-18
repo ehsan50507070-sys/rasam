@@ -9,6 +9,7 @@ import type { AppUser } from '../domain/auth';
 import { ContentStatus, type ContentFormat } from '../domain/content';
 import {
   ContentRequestStatus,
+  isStandardContentRequest,
   type ContentRequestItem,
 } from '../domain/requests';
 import { isContentAllowedForAgeGroup } from './ageRuleService';
@@ -311,10 +312,11 @@ export class ContentRequestService {
       };
     }
 
-    const existingUserRequests =
+    const existingUserRequests = (
       await this.contentRequestRepository.getContentRequestsByUserId(
         activeUser.id,
-      );
+      )
+    ).filter(isStandardContentRequest);
     const openCount = existingUserRequests.filter((item) =>
       isOpenContentRequestStatus(item.status),
     ).length;
@@ -415,10 +417,12 @@ export class ContentRequestService {
       }
     }
 
-    const sorted = [...userRequests].sort(
-      (a, b) =>
-        Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id - a.id,
-    );
+    const sorted = userRequests
+      .filter(isStandardContentRequest)
+      .sort(
+        (a, b) =>
+          Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id - a.id,
+      );
 
     const items: UserContentRequestView[] = sorted.map((req) => {
       let linkedContent: LinkedContentSummary | null = null;
@@ -477,11 +481,12 @@ export class ContentRequestService {
       };
     }
 
-    const [allRequests, allUsers, allContent] = await Promise.all([
+    const [rawRequests, allUsers, allContent] = await Promise.all([
       this.contentRequestRepository.getAllContentRequests(),
       this.adminRepository.getAllUsers(),
       this.contentRepository.getAllContentItems(),
     ]);
+    const allRequests = rawRequests.filter(isStandardContentRequest);
 
     const counts: ContentRequestStatusCounts = {
       total: allRequests.length,

@@ -267,6 +267,23 @@
 
 ---
 
+## ۸.۹. بسته ۲ ارتقای تعامل و مشارکت مخاطبان و «نذر فرهنگی» (UX Upgrade Pack 2 — بدون تغییر در `DB_VERSION = 35`)
+
+چهار قابلیت تعامل مخاطبان، کانال‌های معتبر، نذر فرهنگی و ماژول‌های توسعه‌ای بدون تغییر در `DB_VERSION = 35`، بدون تغییر در `FEATURE_FLAG_KEYS` (همچنان ۷ کلید) و با پوشش کامل بکاپ `.bak` پیاده‌سازی شدند:
+1. **مرکز مشارکت مخاطبان (`#/requests` — `ContentRequestsPage.tsx`):**
+   - ارتقای صفحه درخواست محتوا به ساختار ۴ تب واکنش‌گرا: (۱) **درخواست محتوا** (حفظ کامل جریان مرحله ۱۷)، (۲) **ارسال محتوا به ادمین** (`SubmitContentTab.tsx` — عنوان، منبع، موضوع، رده سنی با برچسب «جوان و بزرگسال»، لینک امن `https://` و/یا آپلود اختیاری `.mp4/.webm/.mp3/.pdf` با اعتبارسنجی Magic Bytes و سقف‌های `Upload.MaxVideoMb`/`Upload.MaxOtherMb` + میان‌بر اختیاری ایتای ادمین با کلید `Extension.AdminEitaaUrl`)، (۳) **معرفی کانال** (`SuggestChannelTab.tsx` — ۹ پلتفرم، پذیرش لینک `https://` یا `@handle` ایمن)، و (۴) **کانال‌های معتبر** (`TrustedChannelsTab.tsx` — فیلتر بستر و جستجو، صرفاً در صورت فعال بودن `Extension.TrustedChannelsEnabled`).
+2. **صفحه مستقل «نذر فرهنگی» (`#/cultural-vow` — `CulturalVowPage.tsx`):**
+   - کنترل‌شده توسط کلید `Extension.CulturalVowEnabled` (به‌صورت پیش‌فرض فعال؛ حضور پویا در منوی دسکتاپ، کشوی موبایل و فوتر).
+   - دو تب **نذر مشارکتی (غیرمالی)** (ثبت مهارت‌های چندانتخابی، زمان در دسترس و یادداشت) و **نذر مالی (حمایت)** (متن توضیح قابل‌ویرایش، شماره کارت/شبا/صاحب حساب با دکمه کپی ۱کلیکی، لینک اختیاری `https://` درگاه رسمی و فرم گزارش واریز).
+   - **آداپتور درگاه پرداخت آماده بک‌اند (`src/core/services/paymentGatewayAdapter.ts`):** تعریف قرارداد `PaymentGatewayAdapter` (`initiateDonation`, `verifyDonation`) و پیاده‌سازی `OfflineStubPaymentAdapter` (`isOnlineEnabled = false`) بدون هیچ‌گونه کلید/توکن در کد کلاینت، آماده جایگزینی با مسیرهای سرور چابکان.
+3. **مدیریت پنل ادمین و بخش «ماژول‌های توسعه‌ای» (`AdminRequestsPage.tsx`, `AdminParticipationTabs.tsx`, `AdminExtensionModulesPanel.tsx`, `AdminSettingsPage.tsx`):**
+   - پنل مدیریت ۵تبه در `AdminRequestsPage`: درخواست‌های محتوا، محتواهای ارسالی کاربران (پخش/پیش‌نمایش، دانلود و حذف فایل پیوست + تغییر وضعیت و یادداشت)، کانال‌های پیشنهادی کاربران (با دکمه ۱کلیکی **«تأیید و افزودن به کانال‌های معتبر»**)، مدیریت کامل CRUD کانال‌های معتبر، و مدیریت نذر فرهنگی (فیلتر مشارکتی/مالی و وضعیت پیگیری).
+   - کارت مستقل **«ماژول‌های توسعه‌ای»** و **«تنظیمات بخش نذر مالی»** در `AdminSettingsPage` با ذخیره‌سازی امن در جدول موجود `siteSettings` (`Extension.TrustedChannelsEnabled`، `Extension.CulturalVowEnabled`، `Extension.AdminEitaaUrl`، `Extension.TrustedChannels`، `CulturalVow.FinanceConfig`).
+4. **ذخیره‌سازی بدون مهاجرت دیتابیس و ایزوله‌سازی کامل (`requests.ts`, `contentRequestService.ts`, `audienceParticipationService.ts`):**
+   - افزودن فیلدهای اختیاری `recordType` و `payloadJson` روی `ContentRequestItem` در استور موجود `contentRequests` (شمول خودکار در `.bak` و سندباکس بازیابی)، همراه با فیلتر قطعی `isStandardContentRequest` در `ContentRequestService` تا هیچ رکورد مشارکتی در سهمیه یا فهرست درخواست‌های مرحله ۱۷ تداخل ایجاد نکند.
+
+---
+
 ## ۹. قوانین و مرزهای غیرقابل‌تغییر پروژه (Immutable Guardrails)
 
 1. **قفل کلیدهای سیستم:**

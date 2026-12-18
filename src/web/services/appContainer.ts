@@ -26,9 +26,15 @@ import { InitialSuperAdminService } from '../../core/services/initialSuperAdminS
 import { InteractionService } from '../../core/services/interactionService';
 import { LayoutManagementService } from '../../core/services/layoutManagementService';
 import { LinkHealthService } from '../../core/services/linkHealthService';
+import { AudienceParticipationService } from '../../core/services/audienceParticipationService';
+import { ExtensionSettingsService } from '../../core/services/extensionSettingsService';
 import { OfflineReadingService } from '../../core/services/offlineReadingService';
 import { OfficialChannelsService } from '../../core/services/officialChannelsService';
 import { OtpService } from '../../core/services/otpService';
+import {
+  OfflineStubPaymentAdapter,
+  type PaymentGatewayAdapter,
+} from '../../core/services/paymentGatewayAdapter';
 import { PermissionPolicyService } from '../../core/services/permissionPolicyService';
 import { PersonalizationService } from '../../core/services/personalizationService';
 import { ProfileService } from '../../core/services/profileService';
@@ -191,6 +197,9 @@ export interface AppContainer {
   userManagementService: UserManagementService;
   settingsManagementService: SettingsManagementService;
   officialChannelsService: OfficialChannelsService;
+  extensionSettingsService: ExtensionSettingsService;
+  paymentGatewayAdapter: PaymentGatewayAdapter;
+  audienceParticipationService: AudienceParticipationService;
   fileUploadService: FileUploadService;
   taxonomyService: TaxonomyService;
   contentManagementService: ContentManagementService;
@@ -447,6 +456,21 @@ const contentDetailService = new ContentDetailService(
 const recommendationService = new RecommendationService(
   new LocalContentSimilarityStrategy(contentRepository, taxonomyRepository, searchNormalizer),
 );
+const extensionSettingsService = new ExtensionSettingsService(
+  adminRepository,
+  permissionPolicyService,
+  logger,
+);
+const paymentGatewayAdapter: PaymentGatewayAdapter = new OfflineStubPaymentAdapter();
+const audienceParticipationService = new AudienceParticipationService({
+  contentRequestRepository,
+  adminRepository,
+  fileStorage,
+  extensionSettingsService,
+  permissionPolicyService,
+  clock,
+  logger,
+});
 const viewTrackerService = new ViewTrackerService(
   viewEventRepository,
   contentRepository,
@@ -1096,6 +1120,9 @@ export const appContainer: AppContainer = {
   userManagementService,
   settingsManagementService,
   officialChannelsService,
+  extensionSettingsService,
+  paymentGatewayAdapter,
+  audienceParticipationService,
   fileUploadService,
   taxonomyService,
   contentManagementService,
