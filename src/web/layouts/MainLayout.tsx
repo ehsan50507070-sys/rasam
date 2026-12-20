@@ -18,7 +18,7 @@ import { envConfig } from '../../infrastructure/config/envConfig';
 import { useAuth } from '../auth/AuthContext';
 import { HeaderSearchBox } from '../components/HeaderSearchBox';
 import { NewsTickerBar } from '../components/NewsTickerBar';
-import { OfficialChannelIcon } from '../components/OfficialChannelIcon';
+import { PlatformIcon } from '../components/PlatformIcon';
 import { TopicMegaMenu, TopicMobileAccordion } from '../components/TopicMegaMenu';
 import { DisplaySettingsPopover } from '../components/layout/DisplaySettingsPopover';
 import { VisualElementSlot } from '../components/themes/VisualElementSlot';
@@ -611,19 +611,6 @@ export function MainLayout({
                   </a>
                 )}
 
-                {isCulturalVowEnabled && (
-                  <a
-                    href="#/cultural-vow"
-                    className={`whitespace-nowrap shrink-0 py-1 hover:underline underline-offset-4 transition-colors ${
-                      isCulturalVowActive
-                        ? 'font-bold text-[var(--color-text)] underline'
-                        : 'text-[var(--color-muted)] hover:text-[var(--color-text)]'
-                    }`}
-                  >
-                    {t('layout.nav.culturalVow')}
-                  </a>
-                )}
-
                 <a
                   href="#/health"
                   className={`whitespace-nowrap shrink-0 py-1 hover:underline underline-offset-4 transition-colors ${
@@ -1147,8 +1134,9 @@ export function MainLayout({
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-2 min-h-[38px] px-3.5 py-1.5 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] text-xs sm:text-sm font-medium text-[var(--color-text)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
                     >
-                      <OfficialChannelIcon
+                      <PlatformIcon
                         platform={channel.platform}
+                        customIconDataUrl={channel.customIconDataUrl}
                         className="w-4 h-4 text-[var(--color-primary)] shrink-0"
                       />
                       <span>{channel.title}</span>

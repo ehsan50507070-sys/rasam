@@ -1440,6 +1440,18 @@ export const faPublicResources = {
   "culturalVow.finance.reportSuccess": "گزارش واریز نذر فرهنگی شما با موفقیت ثبت شد. سپاس از همراهی ارزشمند شما.",
   "culturalVow.finance.error.invalidAmount": "مبلغ باید عدد صحیح معتبر (حداقل ۱٬۰۰۰ تومان) باشد.",
   "culturalVow.finance.error.invalidTrackingCode": "لطفاً کد پیگیری معتبر (حداقل ۳ کاراکتر) وارد کنید.",
+  "participation.authRequired.error": "برای ثبت و ارسال این فرم لازم است ابتدا وارد حساب کاربری خود شوید.",
+  "participation.guest.submitContent.title": "برای ارسال محتوا به تیم رسام وارد حساب کاربری شوید",
+  "participation.guest.submitContent.subtitle": "با ورود یا ثبت‌نام، می‌توانید لینک یا فایل محتوای پیشنهادی خود را ارسال کنید و وضعیت بررسی آن را پیگیری نمایید.",
+  "participation.guest.suggestChannel.title": "برای معرفی کانال ارزشمند وارد حساب کاربری شوید",
+  "participation.guest.suggestChannel.subtitle": "پس از ورود به حساب کاربری می‌توانید کانال‌ها و رسانه‌های مفید را برای بررسی و افزودن به فهرست کانال‌های معتبر معرفی کنید.",
+  "culturalVow.guest.participation.title": "برای ثبت اعلام آمادگی نذر مشارکتی وارد حساب کاربری شوید",
+  "culturalVow.guest.participation.subtitle": "با ورود به حساب کاربری، فرم اعلام آمادگی و مهارت‌های شما به نام حسابتان ثبت شده و توسط تیم رسام پیگیری می‌شود.",
+  "culturalVow.guest.financeReport.title": "برای ثبت گزارش واریز نذر وارد حساب کاربری شوید",
+  "culturalVow.guest.financeReport.subtitle": "اطلاعات حساب و درگاه رسمی بالا برای همه در دسترس است؛ برای ثبت رسید و کد پیگیری واریز در پنل مدیریت کافی است وارد حساب کاربری خود شوید.",
+  "home.culturalVowBanner.title": "نذر فرهنگی و مشارکت در رسام",
+  "home.culturalVowBanner.subtitle": "با نذر مهارت، وقت یا حمایت مالی خود می‌توانید در تولید، ترجمه و گسترش محتوای تربیتی رایگان برای کودکان، نوجوانان و خانواده‌ها سهیم باشید.",
+  "home.culturalVowBanner.cta": "آشنایی و مشارکت در نذر فرهنگی",
 } as const;
 
 

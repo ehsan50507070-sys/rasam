@@ -2221,6 +2221,15 @@ export const faAdminResources = {
   "admin.participation.vow.amountLabel": "مبلغ: {amount} تومان",
   "admin.participation.vow.trackingLabel": "کد پیگیری",
   "admin.participation.vow.saved": "وضعیت نذر فرهنگی با موفقیت به‌روزرسانی شد.",
+  "admin.platformIcon.label": "آیکون اختصاصی (اختیاری)",
+  "admin.platformIcon.hint": "در صورت خالی بودن، آیکون اختصاصی پیش‌فرض همان پیام‌رسان نمایش داده می‌شود. فقط PNG، WebP یا JPEG تا ۲۰۰ کیلوبایت (تغییر اندازه خودکار تا ۹۶×۹۶).",
+  "admin.platformIcon.previewLabel": "پیش‌نمایش آیکون فعلی",
+  "admin.platformIcon.uploadButton": "آپلود آیکون سفارشی",
+  "admin.platformIcon.processing": "در حال بهینه‌سازی...",
+  "admin.platformIcon.resetButton": "حذف و بازگشت به آیکون پیش‌فرض",
+  "admin.platformIcon.error.svgForbidden": "آپلود فایل SVG به دلایل امنیتی مجاز نیست؛ لطفاً فقط PNG، WebP یا JPEG انتخاب کنید.",
+  "admin.platformIcon.error.tooLarge": "حجم فایل آیکون نباید بیشتر از ۲۰۰ کیلوبایت باشد.",
+  "admin.platformIcon.error.invalidImage": "فایل انتخاب‌شده یک تصویر معتبر (PNG، WebP یا JPEG) نیست.",
 } as const;
 
 

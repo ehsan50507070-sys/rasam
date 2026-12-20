@@ -68,10 +68,17 @@ import {
 import { isFilmPortalFormat } from '../../core/services/filmPortalService';
 import {
   OFFICIAL_CHANNELS_SETTING_KEY,
+  OfficialChannelsService,
   parseOfficialChannelsJson,
   serializeOfficialChannels,
   validateOfficialChannelUrl,
 } from '../../core/services/officialChannelsService';
+import {
+  CUSTOM_ICON_MAX_RAW_BYTES,
+  encodeBytesToBase64,
+  validateCustomIconDataUrl,
+  validateCustomPlatformIconBytes,
+} from '../../core/services/platformIconService';
 import {
   AudienceParticipationService,
   resolveChannelHttpsUrl,
@@ -86,6 +93,7 @@ import {
   OfflineStubPaymentAdapter,
 } from '../../core/services/paymentGatewayAdapter';
 import { PermissionPolicyService } from '../../core/services/permissionPolicyService';
+import { isRenderableCustomIconDataUrl } from '../../web/components/PlatformIcon';
 import {
   computeRelatedTopics,
   computeSeeAlsoRecommendations,
@@ -1905,8 +1913,17 @@ export const stage48Tests: readonly UnitTestCase[] = [
         'Valid CulturalVow.FinanceConfig must persist',
       );
 
+      const memberActor: AppUser = {
+        ...superAdminActor,
+        id: 42,
+        email: 'member@rassam.local',
+        normalizedEmail: 'member@rassam.local',
+        displayName: 'کاربر همراه',
+        role: 'Member',
+      };
+
       // 3. User Content Submissions: link-or-file rule, https-only, Magic Bytes, admin read/delete
-      const missingBoth = await participationService.submitUserContentAsync(null, {
+      const missingBoth = await participationService.submitUserContentAsync(memberActor, {
         title: 'فیلم آموزشی بدون لینک و فایل',
         suggestedAgeKey: 'youth',
       });
@@ -1915,7 +1932,7 @@ export const stage48Tests: readonly UnitTestCase[] = [
         'User content submission must require at least a link or a file',
       );
 
-      const xssLink = await participationService.submitUserContentAsync(null, {
+      const xssLink = await participationService.submitUserContentAsync(memberActor, {
         title: 'محتوا با لینک خطرناک',
         link: 'javascript:alert(1)',
         suggestedAgeKey: 'teen',
@@ -1928,7 +1945,7 @@ export const stage48Tests: readonly UnitTestCase[] = [
       const fakeSvgAsPdf = new TextEncoder().encode(
         '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
       );
-      const fakeFileRes = await participationService.submitUserContentAsync(null, {
+      const fakeFileRes = await participationService.submitUserContentAsync(memberActor, {
         title: 'فایل پی‌دی‌اف جعلی',
         suggestedAgeKey: 'child',
         file: {
@@ -1942,7 +1959,7 @@ export const stage48Tests: readonly UnitTestCase[] = [
       );
 
       const validPdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37, 0x0a]);
-      const validSubmission = await participationService.submitUserContentAsync(null, {
+      const validSubmission = await participationService.submitUserContentAsync(memberActor, {
         title: 'جزوه تربیتی کودک و خانواده',
         description: 'محتوای پیشنهادی مفید برای والدین و مربیان',
         sourceOrProducer: 'پژوهشکده رسام',
@@ -1958,8 +1975,9 @@ export const stage48Tests: readonly UnitTestCase[] = [
       assert(
         validSubmission.ok &&
           validSubmission.data &&
+          validSubmission.data.userId === memberActor.id &&
           validSubmission.data.payload.fileId !== null,
-        'Valid content submission with https link and Magic-Bytes PDF must succeed',
+        'Valid content submission with https link and Magic-Bytes PDF must succeed and persist member userId',
       );
 
       const submissionId = validSubmission.data!.id;
@@ -1994,7 +2012,7 @@ export const stage48Tests: readonly UnitTestCase[] = [
       );
 
       const suggestRes = await participationService.submitChannelSuggestionAsync(
-        null,
+        memberActor,
         {
           channelName: 'کانال قصه‌های کودکانه رسام',
           platform: 'eitaa',
@@ -2005,8 +2023,8 @@ export const stage48Tests: readonly UnitTestCase[] = [
         },
       );
       assert(
-        suggestRes.ok && suggestRes.data,
-        'Valid user channel suggestion must be recorded',
+        suggestRes.ok && suggestRes.data && suggestRes.data.userId === memberActor.id,
+        'Valid user channel suggestion must be recorded with authenticated userId',
       );
 
       const promoteRes =
@@ -2031,7 +2049,7 @@ export const stage48Tests: readonly UnitTestCase[] = [
 
       // 5. Cultural Vow (Volunteer Participation + Donation Receipt) & Isolation from Classic ContentRequests
       const blockedWhenDisabled =
-        await participationService.submitCulturalVowParticipationAsync(null, {
+        await participationService.submitCulturalVowParticipationAsync(memberActor, {
           fullName: 'مریم کریمی',
           contactInfo: '@maryam_k',
           skills: ['translation'],
@@ -2049,7 +2067,7 @@ export const stage48Tests: readonly UnitTestCase[] = [
       );
 
       const invalidVow = await participationService.submitCulturalVowParticipationAsync(
-        null,
+        memberActor,
         {
           fullName: 'علی رضایی',
           contactInfo: '09120000000',
@@ -2059,7 +2077,7 @@ export const stage48Tests: readonly UnitTestCase[] = [
       assert(!invalidVow.ok, 'Cultural Vow participation must require at least 1 skill');
 
       const validVow = await participationService.submitCulturalVowParticipationAsync(
-        null,
+        memberActor,
         {
           fullName: 'مریم کریمی',
           contactInfo: '@maryam_k',
@@ -2068,10 +2086,13 @@ export const stage48Tests: readonly UnitTestCase[] = [
           notes: 'علاقه‌مند به زیرنویس فیلم‌های نوجوان',
         },
       );
-      assert(validVow.ok, 'Valid Cultural Vow participation must succeed');
+      assert(
+        validVow.ok && validVow.data?.userId === memberActor.id,
+        'Valid Cultural Vow participation must succeed and persist userId',
+      );
 
       const invalidDonation =
-        await participationService.submitCulturalVowDonationReportAsync(null, {
+        await participationService.submitCulturalVowDonationReportAsync(memberActor, {
           amountToman: 500,
           trackingCode: '123456',
         });
@@ -2081,13 +2102,16 @@ export const stage48Tests: readonly UnitTestCase[] = [
       );
 
       const validDonation =
-        await participationService.submitCulturalVowDonationReportAsync(null, {
+        await participationService.submitCulturalVowDonationReportAsync(memberActor, {
           amountToman: 250000,
           trackingCode: 'TRK-998877',
           donorName: 'نیکوکار ناشناس',
           intentionNote: 'نذر محتوای کودک',
         });
-      assert(validDonation.ok, 'Valid Cultural Vow donation report must succeed');
+      assert(
+        validDonation.ok && validDonation.data?.userId === memberActor.id,
+        'Valid Cultural Vow donation report must succeed and persist userId',
+      );
 
       // Ensure ZERO Pack 2 records ever match isStandardContentRequest (preserving Stage 17 isolation)
       const standardOnly = requestRecords.filter(isStandardContentRequest);
@@ -2137,6 +2161,396 @@ export const stage48Tests: readonly UnitTestCase[] = [
       assert(
         !stubVerify.ok && stubVerify.errorCode === 'GATEWAY_NOT_CONNECTED',
         'OfflineStubPaymentAdapter.verifyDonation must return GATEWAY_NOT_CONNECTED',
+      );
+    },
+  },
+  {
+    id: 'stage48.uxPack2PatchRegressions',
+    nameKey: 'tests.stage48.uxPack2PatchRegressions.name',
+    descriptionKey: 'tests.stage48.uxPack2PatchRegressions.desc',
+    run: async () => {
+      // 1. Guardrails unchanged
+      assert(
+        envConfig.databaseVersion === 35,
+        `DB_VERSION must stay 35, got ${envConfig.databaseVersion}`,
+      );
+      assert(
+        FEATURE_FLAG_KEYS.length === 7 && ALL_PERMISSION_KEYS.length === 10,
+        'Locked FEATURE_FLAG_KEYS (7) and ALL_PERMISSION_KEYS (10) must not change',
+      );
+
+      const settingsMap = new Map<string, SiteSetting>();
+      const requestRecords: ContentRequestItem[] = [];
+      let nextRequestId = 1;
+
+      const fixedClock: IClock = {
+        now: () => new Date('2026-10-01T08:00:00.000Z'),
+        nowUtcIso: () => '2026-10-01T08:00:00.000Z',
+        nowJalali: () => '1405/07/09 11:30',
+        toJalali: () => '1405/07/09 11:30',
+      };
+      const noopLogger = {
+        info: () => undefined,
+        warn: () => undefined,
+        error: () => undefined,
+        debug: () => undefined,
+      } as unknown as ILogger;
+      const mockAdminRepo = {
+        getSiteSettingByKey: async (key: string) => settingsMap.get(key) ?? null,
+        upsertSiteSetting: async (setting: SiteSetting) => {
+          settingsMap.set(setting.key, setting);
+          return setting;
+        },
+        upsertSiteSettings: async (settings: SiteSetting[]) => {
+          for (const setting of settings) {
+            settingsMap.set(setting.key, setting);
+          }
+        },
+        getAllSiteSettings: async () => Array.from(settingsMap.values()),
+        addAuditLog: async () => 1,
+      } as unknown as IAdminRepository;
+      const mockRequestRepo: IContentRequestRepository = {
+        createContentRequest: async (input) => {
+          const item: ContentRequestItem = { ...input, id: nextRequestId++ };
+          requestRecords.push(item);
+          return item;
+        },
+        getAllContentRequests: async () => [...requestRecords],
+        getContentRequestsByUserId: async (userId) =>
+          requestRecords.filter((r) => r.userId === userId),
+        getContentRequestById: async (id) =>
+          requestRecords.find((r) => r.id === id) ?? null,
+        updateContentRequest: async (item) => {
+          const idx = requestRecords.findIndex((r) => r.id === item.id);
+          if (idx >= 0) {
+            requestRecords[idx] = item;
+          }
+        },
+        deleteContentRequest: async (id) => {
+          const idx = requestRecords.findIndex((r) => r.id === id);
+          if (idx >= 0) {
+            requestRecords.splice(idx, 1);
+          }
+        },
+      };
+      const mockFileStorage = {
+        saveAsync: async () => {
+          throw new Error('Not expected in this test');
+        },
+        readAsync: async () => null,
+        deleteAsync: async () => {},
+      } as unknown as IFileStorage;
+      const mockPolicy = {
+        authorizePermission: async (actor: AppUser | null) => ({
+          allowed: actor !== null && actor.role === 'SuperAdmin',
+          statusCode: actor !== null && actor.role === 'SuperAdmin' ? 200 : 403,
+          reason: actor !== null && actor.role === 'SuperAdmin' ? 'OK' : 'FORBIDDEN',
+        }),
+        authorizeAnyPermission: async (actor: AppUser | null) => ({
+          allowed: actor !== null && actor.role === 'SuperAdmin',
+          statusCode: actor !== null && actor.role === 'SuperAdmin' ? 200 : 403,
+          reason: actor !== null && actor.role === 'SuperAdmin' ? 'OK' : 'FORBIDDEN',
+        }),
+      } as unknown as PermissionPolicyService;
+
+      const superAdminActor: AppUser = {
+        id: 1,
+        email: 'admin@rassam.local',
+        normalizedEmail: 'admin@rassam.local',
+        emailConfirmed: true,
+        phoneNumber: null,
+        normalizedPhoneNumber: null,
+        phoneNumberConfirmed: false,
+        passwordHash: '',
+        passwordSalt: '',
+        displayName: 'مدیر کل',
+        ageGroupId: null,
+        personalizationEnabled: true,
+        mustChangePassword: false,
+        isActive: true,
+        role: 'SuperAdmin',
+        failedLoginCount: 0,
+        lockoutEnd: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        lastLoginAt: null,
+      };
+      const inactiveMemberActor: AppUser = {
+        ...superAdminActor,
+        id: 76,
+        role: 'Member',
+        isActive: false,
+      };
+      const activeMemberActor: AppUser = {
+        ...superAdminActor,
+        id: 77,
+        email: 'member77@rassam.local',
+        normalizedEmail: 'member77@rassam.local',
+        displayName: 'عضو فعال رسام',
+        role: 'Member',
+        isActive: true,
+      };
+
+      const extService = new ExtensionSettingsService(
+        mockAdminRepo,
+        mockPolicy,
+        noopLogger,
+      );
+      const officialChannelsService = new OfficialChannelsService(
+        mockAdminRepo,
+        mockPolicy,
+        noopLogger,
+      );
+      const participationService = new AudienceParticipationService({
+        contentRequestRepository: mockRequestRepo,
+        adminRepository: mockAdminRepo,
+        fileStorage: mockFileStorage,
+        extensionSettingsService: extService,
+        permissionPolicyService: mockPolicy,
+        clock: fixedClock,
+        logger: noopLogger,
+      });
+
+      // 2. Service-level Login Gate: ALL 4 submission methods MUST return 401 AUTH_REQUIRED for guest or inactive user
+      for (const unauthorizedActor of [null, inactiveMemberActor]) {
+        const subDeny = await participationService.submitUserContentAsync(
+          unauthorizedActor,
+          {
+            title: 'محتوای مهمان',
+            link: 'https://example.org/guest',
+            suggestedAgeKey: 'youth',
+          },
+        );
+        assert(
+          !subDeny.ok && subDeny.statusCode === 401 && subDeny.errorCode === 'AUTH_REQUIRED',
+          'submitUserContentAsync must reject unauthenticated/inactive user with 401 AUTH_REQUIRED',
+        );
+
+        const chDeny = await participationService.submitChannelSuggestionAsync(
+          unauthorizedActor,
+          {
+            channelName: 'کانال مهمان',
+            platform: 'eitaa',
+            channelLinkOrHandle: '@guest_channel',
+            mainTopic: 'اخلاق',
+            suitableAgeKey: 'teen',
+          },
+        );
+        assert(
+          !chDeny.ok && chDeny.statusCode === 401 && chDeny.errorCode === 'AUTH_REQUIRED',
+          'submitChannelSuggestionAsync must reject unauthenticated/inactive user with 401 AUTH_REQUIRED',
+        );
+
+        const vowDeny = await participationService.submitCulturalVowParticipationAsync(
+          unauthorizedActor,
+          {
+            fullName: 'مهمان',
+            contactInfo: '@guest',
+            skills: ['translation'],
+          },
+        );
+        assert(
+          !vowDeny.ok && vowDeny.statusCode === 401 && vowDeny.errorCode === 'AUTH_REQUIRED',
+          'submitCulturalVowParticipationAsync must reject unauthenticated/inactive user with 401 AUTH_REQUIRED',
+        );
+
+        const donDeny = await participationService.submitCulturalVowDonationReportAsync(
+          unauthorizedActor,
+          {
+            amountToman: 50000,
+            trackingCode: 'TRK-GUEST',
+          },
+        );
+        assert(
+          !donDeny.ok && donDeny.statusCode === 401 && donDeny.errorCode === 'AUTH_REQUIRED',
+          'submitCulturalVowDonationReportAsync must reject unauthenticated/inactive user with 401 AUTH_REQUIRED',
+        );
+      }
+      assert(
+        requestRecords.length === 0,
+        'Unauthorized participation attempts must never persist any record',
+      );
+
+      // Authenticated member succeeds & userId (77) is recorded in DB and surfaced to Admin lists
+      const okSub = await participationService.submitUserContentAsync(activeMemberActor, {
+        title: 'محتوای عضو احرازهویت‌شده',
+        link: 'https://example.org/member-video',
+        suggestedAgeKey: 'youth',
+      });
+      const okCh = await participationService.submitChannelSuggestionAsync(
+        activeMemberActor,
+        {
+          channelName: 'کانال آموزشی رسام',
+          platform: 'bale',
+          channelLinkOrHandle: '@rassam_edu',
+          mainTopic: 'تربیت',
+          suitableAgeKey: 'teen',
+        },
+      );
+      const okVow = await participationService.submitCulturalVowParticipationAsync(
+        activeMemberActor,
+        {
+          fullName: 'عضو فعال رسام',
+          contactInfo: '@member77',
+          skills: ['curation'],
+        },
+      );
+      const okDon = await participationService.submitCulturalVowDonationReportAsync(
+        activeMemberActor,
+        {
+          amountToman: 120000,
+          trackingCode: 'TRK-77001',
+        },
+      );
+      assert(
+        okSub.ok &&
+          okCh.ok &&
+          okVow.ok &&
+          okDon.ok &&
+          requestRecords.every((r) => r.userId === 77),
+        'All 4 authenticated submissions must succeed and persist actor.id (77) as userId',
+      );
+      const adminSubs = await participationService.listAdminContentSubmissionsAsync(
+        superAdminActor,
+      );
+      const adminChs = await participationService.listAdminChannelSuggestionsAsync(
+        superAdminActor,
+      );
+      const adminVows = await participationService.listAdminCulturalVowsAsync(
+        superAdminActor,
+      );
+      assert(
+        adminSubs.ok &&
+          adminSubs.data?.[0]?.userId === 77 &&
+          adminChs.ok &&
+          adminChs.data?.[0]?.userId === 77 &&
+          adminVows.ok &&
+          adminVows.data?.every((row) => row.userId === 77),
+        'Admin participation listings must expose persisted userId for Club readiness',
+      );
+
+      // 3. Custom Platform Icon Security (Magic Bytes, strict SVG ban, 200 KB cap, Data URL + Settings persistence)
+      assert(
+        validateCustomPlatformIconBytes(VALID_PNG_BYTES, 'eitaa.png').valid &&
+          validateCustomPlatformIconBytes(VALID_WEBP_BYTES, 'bale.webp').valid &&
+          validateCustomPlatformIconBytes(VALID_JPEG_BYTES, 'aparat.jpg').valid,
+        'Valid PNG, WebP, and JPEG platform icons must pass Magic Bytes check',
+      );
+
+      const svgPayloadBytes = new TextEncoder().encode(
+        '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+      );
+      const svgByExt = validateCustomPlatformIconBytes(VALID_PNG_BYTES, 'logo.svg');
+      const spoofedSvgAsPng = validateCustomPlatformIconBytes(svgPayloadBytes, 'safe.png');
+      assert(
+        !svgByExt.valid &&
+          svgByExt.errorCode === 'SVG_FORBIDDEN' &&
+          !spoofedSvgAsPng.valid &&
+          spoofedSvgAsPng.errorCode === 'SVG_FORBIDDEN',
+        'SVG files and SVG payloads disguised as .png must be strictly rejected with SVG_FORBIDDEN',
+      );
+
+      const oversizedIcon = new Uint8Array(CUSTOM_ICON_MAX_RAW_BYTES + 10);
+      oversizedIcon.set(VALID_PNG_BYTES, 0);
+      const sizeCheck = validateCustomPlatformIconBytes(oversizedIcon, 'big.png');
+      assert(
+        !sizeCheck.valid && sizeCheck.errorCode === 'FILE_TOO_LARGE',
+        'Platform icons larger than 200 KB must be rejected with FILE_TOO_LARGE',
+      );
+
+      const badMagicCheck = validateCustomPlatformIconBytes(
+        new Uint8Array([0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48]),
+        'junk.png',
+      );
+      assert(
+        !badMagicCheck.valid && badMagicCheck.errorCode === 'INVALID_IMAGE_MAGIC_BYTES',
+        'Random non-image bytes must fail with INVALID_IMAGE_MAGIC_BYTES',
+      );
+
+      const validPngDataUrl = `data:image/png;base64,${encodeBytesToBase64(VALID_PNG_BYTES)}`;
+      const svgDataUrl = `data:image/svg+xml;base64,${encodeBytesToBase64(svgPayloadBytes)}`;
+      const spoofedPngDataUrl = `data:image/png;base64,${encodeBytesToBase64(svgPayloadBytes)}`;
+      assert(
+        validateCustomIconDataUrl(validPngDataUrl).valid &&
+          isRenderableCustomIconDataUrl(validPngDataUrl) &&
+          !validateCustomIconDataUrl(svgDataUrl).valid &&
+          !isRenderableCustomIconDataUrl(svgDataUrl) &&
+          !validateCustomIconDataUrl(spoofedPngDataUrl).valid,
+        'Data URL validation must allow verified PNG/WebP/JPEG and reject SVG or header-spoofed payloads',
+      );
+
+      // Persist & reject customIconDataUrl in both OfficialChannelsService and ExtensionSettingsService
+      const badOfficialSave = await officialChannelsService.saveChannelsAsync(superAdminActor, [
+        {
+          id: 'ch_bad_svg',
+          platform: 'eitaa',
+          title: 'ایتا رسام',
+          url: 'https://eitaa.com/rassam',
+          customIconDataUrl: svgDataUrl,
+          sortOrder: 1,
+          isActive: true,
+        },
+      ]);
+      assert(
+        !badOfficialSave.ok && badOfficialSave.errorCode === 'INVALID_CUSTOM_ICON',
+        'OfficialChannelsService must reject SVG customIconDataUrl',
+      );
+
+      const goodOfficialSave = await officialChannelsService.saveChannelsAsync(superAdminActor, [
+        {
+          id: 'ch_good_png',
+          platform: 'eitaa',
+          title: 'ایتا رسام',
+          url: 'https://eitaa.com/rassam',
+          customIconDataUrl: validPngDataUrl,
+          sortOrder: 1,
+          isActive: true,
+        },
+      ]);
+      const loadedOfficial = await officialChannelsService.listPublicActiveChannelsAsync();
+      assert(
+        goodOfficialSave.ok &&
+          loadedOfficial.length === 1 &&
+          loadedOfficial[0].customIconDataUrl === validPngDataUrl,
+        'OfficialChannelsService must persist and return valid customIconDataUrl',
+      );
+
+      const badTrustedSave = await extService.saveTrustedChannelsAsync(superAdminActor, [
+        {
+          id: 'tc_bad_svg',
+          name: 'کانال معتبر تست',
+          platform: 'bale',
+          url: 'https://ble.ir/rassam',
+          topic: 'تربیت',
+          ageGroupKey: 'all',
+          customIconDataUrl: spoofedPngDataUrl,
+          sortOrder: 1,
+          isActive: true,
+        },
+      ]);
+      assert(
+        !badTrustedSave.ok && badTrustedSave.errorCode === 'INVALID_CUSTOM_ICON',
+        'ExtensionSettingsService.saveTrustedChannelsAsync must reject spoofed customIconDataUrl',
+      );
+
+      const goodTrustedSave = await extService.saveTrustedChannelsAsync(superAdminActor, [
+        {
+          id: 'tc_good_png',
+          name: 'کانال معتبر تست',
+          platform: 'bale',
+          url: 'https://ble.ir/rassam',
+          topic: 'تربیت',
+          ageGroupKey: 'all',
+          customIconDataUrl: validPngDataUrl,
+          sortOrder: 1,
+          isActive: true,
+        },
+      ]);
+      const loadedTrusted = await extService.listPublicTrustedChannelsAsync();
+      assert(
+        goodTrustedSave.ok &&
+          loadedTrusted.length === 1 &&
+          loadedTrusted[0].customIconDataUrl === validPngDataUrl,
+        'ExtensionSettingsService.saveTrustedChannelsAsync must persist and return valid customIconDataUrl',
       );
     },
   },

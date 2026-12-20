@@ -2337,6 +2337,45 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
     'UX Pack 2 regressions (content submissions + Magic Bytes, channel promotion, extension modules & payment stub)',
   'tests.stage48.uxPack2Regressions.desc':
     'Verifies DB_VERSION=35 & FEATURE_FLAG_KEYS=7 lock, content submission validation & fake file rejection, 1-click channel promotion, Extension.* toggles, Cultural Vow storage, and secret-free PaymentGatewayAdapter.',
+  'participation.authRequired.error':
+    'Please sign in to your account before submitting this form.',
+  'participation.guest.submitContent.title':
+    'Sign in to submit content to the Rassam team',
+  'participation.guest.submitContent.subtitle':
+    'Sign in or register to submit a content link or attachment and track its editorial review.',
+  'participation.guest.suggestChannel.title':
+    'Sign in to suggest a trusted channel',
+  'participation.guest.suggestChannel.subtitle':
+    'Sign in to your account to recommend beneficial channels for review and inclusion in the Trusted Channels directory.',
+  'culturalVow.guest.participation.title':
+    'Sign in to submit your Volunteer Cultural Vow',
+  'culturalVow.guest.participation.subtitle':
+    'After signing in, your volunteer skills and availability are recorded under your account for follow-up by the Rassam team.',
+  'culturalVow.guest.financeReport.title':
+    'Sign in to submit a donation receipt report',
+  'culturalVow.guest.financeReport.subtitle':
+    'Bank account details and the official gateway above are open to everyone; sign in to record your transfer tracking code for management review.',
+  'home.culturalVowBanner.title': 'Cultural Vow & Community Participation',
+  'home.culturalVowBanner.subtitle':
+    'Contribute your skills, time, or financial support to help produce, translate, and expand free educational content for children, teens, and families.',
+  'home.culturalVowBanner.cta': 'Explore Cultural Vow & Participate',
+  'admin.platformIcon.label': 'Custom Icon (Optional)',
+  'admin.platformIcon.hint':
+    'Leave empty to show the built-in platform SVG icon. PNG, WebP, or JPEG up to 200 KB (auto-scaled to 96x96).',
+  'admin.platformIcon.previewLabel': 'Current icon preview',
+  'admin.platformIcon.uploadButton': 'Upload Custom Icon',
+  'admin.platformIcon.processing': 'Optimizing...',
+  'admin.platformIcon.resetButton': 'Remove & Reset to Default Icon',
+  'admin.platformIcon.error.svgForbidden':
+    'SVG uploads are forbidden for security; please choose a PNG, WebP, or JPEG image.',
+  'admin.platformIcon.error.tooLarge':
+    'Icon file size must not exceed 200 KB.',
+  'admin.platformIcon.error.invalidImage':
+    'The selected file is not a valid PNG, WebP, or JPEG image.',
+  'tests.stage48.uxPack2PatchRegressions.name':
+    'UX Pack 2 Patch regressions (401 Login Gate + userId, PNG/WebP/JPEG custom icons with SVG ban, and Home Cultural Vow banner)',
+  'tests.stage48.uxPack2PatchRegressions.desc':
+    'Verifies all 4 participation/vow submission methods enforce 401 AUTH_REQUIRED for guests and persist userId for members, spoofed SVG channel icons are rejected while valid PNG data URLs persist, and Cultural Vow moved from desktop header to Home banner.',
 };
 
 

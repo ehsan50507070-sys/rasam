@@ -24,7 +24,7 @@ import {
   type OfficialChannelPlatform,
 } from '../../../core/services/officialChannelsService';
 import { useAuth } from '../../auth/AuthContext';
-import { OfficialChannelIcon } from '../../components/OfficialChannelIcon';
+import { PlatformIcon } from '../../components/PlatformIcon';
 import { Alert, Button, FormField, Tag, type TagVariant } from '../../components/ui';
 import type { ResourceKey } from '../../resources/fa';
 import {
@@ -34,6 +34,7 @@ import {
 } from '../../resources/formatters';
 import { t } from '../../resources/i18n';
 import { appContainer } from '../../services/appContainer';
+import { CustomPlatformIconPicker } from './CustomPlatformIconPicker';
 
 function getReviewStatusVariant(status: SubmissionReviewStatus): TagVariant {
   if (status === 'approved') return 'success';
@@ -590,7 +591,7 @@ export function AdminChannelSuggestionsTab() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex items-start gap-2.5 min-w-0">
                   <span className="w-9 h-9 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] flex items-center justify-center shrink-0">
-                    <OfficialChannelIcon
+                    <PlatformIcon
                       platform={row.payload.platform}
                       className="w-4 h-4 text-[var(--color-primary)]"
                     />
@@ -744,6 +745,7 @@ export function AdminTrustedChannelsTab() {
   const [topic, setTopic] = useState('');
   const [ageGroupKey, setAgeGroupKey] = useState('all');
   const [description, setDescription] = useState('');
+  const [customIconDataUrl, setCustomIconDataUrl] = useState('');
   const [isActive, setIsActive] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [feedback, setFeedback] = useState<{
@@ -773,6 +775,7 @@ export function AdminTrustedChannelsTab() {
     setTopic('');
     setAgeGroupKey('all');
     setDescription('');
+    setCustomIconDataUrl('');
     setIsActive(true);
   };
 
@@ -817,6 +820,7 @@ export function AdminTrustedChannelsTab() {
       ageGroupKey: ageGroupKey as TrustedChannelItem['ageGroupKey'],
       description: description.trim(),
       isActive,
+      customIconDataUrl: customIconDataUrl || undefined,
     };
     const nextList = editingId
       ? channels.map((c) => (c.id === editingId ? entry : c))
@@ -835,6 +839,7 @@ export function AdminTrustedChannelsTab() {
     setTopic(item.topic);
     setAgeGroupKey(item.ageGroupKey);
     setDescription(item.description);
+    setCustomIconDataUrl(item.customIconDataUrl ?? '');
     setIsActive(item.isActive);
   };
 
@@ -940,6 +945,14 @@ export function AdminTrustedChannelsTab() {
           onChange={setDescription}
         />
 
+        <CustomPlatformIconPicker
+          id="trusted-ch-custom-icon"
+          platform={platform as OfficialChannelPlatform}
+          value={customIconDataUrl}
+          onChange={setCustomIconDataUrl}
+          disabled={isSaving}
+        />
+
         <div className="flex flex-wrap items-center justify-end gap-2">
           {editingId && (
             <Button
@@ -984,10 +997,11 @@ export function AdminTrustedChannelsTab() {
               className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-4 flex flex-wrap items-center justify-between gap-3"
             >
               <div className="flex items-start gap-3 min-w-0 flex-1">
-                <span className="w-9 h-9 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] flex items-center justify-center shrink-0">
-                  <OfficialChannelIcon
+                <span className="w-9 h-9 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] flex items-center justify-center shrink-0 overflow-hidden">
+                  <PlatformIcon
                     platform={ch.platform}
-                    className="w-4 h-4 text-[var(--color-primary)]"
+                    customIconDataUrl={ch.customIconDataUrl}
+                    className="w-5 h-5 text-[var(--color-primary)]"
                   />
                 </span>
                 <div className="min-w-0 space-y-1">

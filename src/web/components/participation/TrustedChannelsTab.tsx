@@ -5,7 +5,7 @@ import {
   OFFICIAL_CHANNEL_PLATFORMS,
   type OfficialChannelPlatform,
 } from '../../../core/services/officialChannelsService';
-import { OfficialChannelIcon } from '../OfficialChannelIcon';
+import { PlatformIcon } from '../PlatformIcon';
 import { Tag } from '../ui';
 import type { ResourceKey } from '../../resources/fa';
 import { t } from '../../resources/i18n';
@@ -134,10 +134,11 @@ export function TrustedChannelsTab({
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-9 h-9 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] flex items-center justify-center shrink-0">
-                      <OfficialChannelIcon
+                    <span className="w-9 h-9 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] flex items-center justify-center shrink-0 overflow-hidden">
+                      <PlatformIcon
                         platform={channel.platform}
-                        className="w-4 h-4 text-[var(--color-primary)]"
+                        customIconDataUrl={channel.customIconDataUrl}
+                        className="w-5 h-5 text-[var(--color-primary)]"
                       />
                     </span>
                     <div className="min-w-0">

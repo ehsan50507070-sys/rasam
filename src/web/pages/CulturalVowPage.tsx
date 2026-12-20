@@ -19,6 +19,7 @@ import {
 } from '../../core/services/extensionSettingsService';
 import { normalizeDigits } from '../../core/services/identifierService';
 import { useAuth } from '../auth/AuthContext';
+import { ParticipationLoginGate } from '../components/participation/ParticipationLoginGate';
 import { Alert, Button, FormField } from '../components/ui';
 import { MainLayout } from '../layouts/MainLayout';
 import type { ResourceKey } from '../resources/fa';
@@ -32,18 +33,38 @@ export interface CulturalVowPageProps {
 
 type VowTabKey = 'participation' | 'finance';
 
+function parseVowTabFromRoute(route: string): VowTabKey {
+  const queryIndex = route.indexOf('?');
+  if (queryIndex < 0) {
+    return 'participation';
+  }
+  const params = new URLSearchParams(route.slice(queryIndex + 1));
+  return params.get('tab') === 'finance' ? 'finance' : 'participation';
+}
+
 function getSkillLabelKey(skill: CulturalVowSkillKey): ResourceKey {
   return `culturalVow.skill.${skill}` as ResourceKey;
 }
 
 export function CulturalVowPage({ currentRoute }: CulturalVowPageProps) {
-  const { currentUser } = useAuth();
+  const { currentUser, isAuthReady } = useAuth();
+  const isActiveMember = Boolean(
+    currentUser && currentUser.isActive && !currentUser.isDeleted,
+  );
   const [isReady, setIsReady] = useState(false);
   const [isEnabled, setIsEnabled] = useState(true);
-  const [activeTab, setActiveTab] = useState<VowTabKey>('participation');
+  const [activeTab, setActiveTab] = useState<VowTabKey>(() =>
+    parseVowTabFromRoute(currentRoute),
+  );
   const [financeConfig, setFinanceConfig] = useState<CulturalVowFinanceConfig>({
     ...DEFAULT_CULTURAL_VOW_FINANCE_CONFIG,
   });
+
+  useEffect(() => {
+    if (currentRoute.includes('?')) {
+      setActiveTab(parseVowTabFromRoute(currentRoute));
+    }
+  }, [currentRoute]);
 
   // Tab 1: Non-financial participation form
   const [fullName, setFullName] = useState(() => currentUser?.displayName ?? '');
@@ -64,6 +85,13 @@ export function CulturalVowPage({ currentRoute }: CulturalVowPageProps) {
   const [isSubmittingDonation, setIsSubmittingDonation] = useState(false);
   const [donationError, setDonationError] = useState<string | null>(null);
   const [donationSuccess, setDonationSuccess] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (currentUser?.displayName) {
+      setFullName((prev) => prev || currentUser.displayName);
+      setDonorName((prev) => prev || currentUser.displayName);
+    }
+  }, [currentUser]);
 
   const loadConfig = useCallback(async () => {
     await appContainer.ensureInitializedAtStartup();
@@ -87,7 +115,7 @@ export function CulturalVowPage({ currentRoute }: CulturalVowPageProps) {
     };
   }, [loadConfig]);
 
-  if (!isReady) {
+  if (!isReady || !isAuthReady) {
     return (
       <MainLayout currentRoute={currentRoute}>
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
@@ -284,6 +312,15 @@ export function CulturalVowPage({ currentRoute }: CulturalVowPageProps) {
               </p>
             </div>
 
+            {!isActiveMember ? (
+              <ParticipationLoginGate
+                returnHash="#/cultural-vow?tab=participation"
+                titleKey="culturalVow.guest.participation.title"
+                subtitleKey="culturalVow.guest.participation.subtitle"
+                compact
+              />
+            ) : (
+              <>
             {partError && (
               <Alert
                 variant="error"
@@ -396,6 +433,8 @@ export function CulturalVowPage({ currentRoute }: CulturalVowPageProps) {
                 </Button>
               </div>
             </form>
+              </>
+            )}
           </section>
         )}
 
@@ -569,6 +608,15 @@ export function CulturalVowPage({ currentRoute }: CulturalVowPageProps) {
                 </p>
               </div>
 
+              {!isActiveMember ? (
+                <ParticipationLoginGate
+                  returnHash="#/cultural-vow?tab=finance"
+                  titleKey="culturalVow.guest.financeReport.title"
+                  subtitleKey="culturalVow.guest.financeReport.subtitle"
+                  compact
+                />
+              ) : (
+                <>
               {donationError && (
                 <Alert
                   variant="error"
@@ -644,6 +692,8 @@ export function CulturalVowPage({ currentRoute }: CulturalVowPageProps) {
                   </Button>
                 </div>
               </form>
+                </>
+              )}
             </section>
           </div>
         )}

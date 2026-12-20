@@ -2,6 +2,7 @@ import type { IAdminRepository } from '../abstractions/adminRepository';
 import type { ILogger } from '../abstractions/ILogger';
 import type { AppUser } from '../domain/auth';
 import { PermissionPolicyService } from './permissionPolicyService';
+import { validateCustomIconDataUrl } from './platformIconService';
 
 export const OFFICIAL_CHANNELS_SETTING_KEY = 'Site.OfficialChannels' as const;
 
@@ -26,6 +27,8 @@ export interface OfficialChannelItem {
   url: string;
   isActive: boolean;
   sortOrder: number;
+  /** Optional validated raster data URL (PNG/WebP/JPEG, <= 96x96) uploaded by admin */
+  customIconDataUrl?: string;
 }
 
 export interface OfficialChannelInput {
@@ -35,6 +38,7 @@ export interface OfficialChannelInput {
   url: string;
   isActive: boolean;
   sortOrder?: number;
+  customIconDataUrl?: string | null;
 }
 
 export interface OfficialChannelsListResult {
@@ -49,7 +53,13 @@ export interface SaveOfficialChannelsResult {
   statusCode: 200 | 400 | 403 | 404;
   items?: OfficialChannelItem[];
   messageKey?: string;
-  errorCode?: 'NOT_FOUND' | 'FORBIDDEN' | 'INVALID_PLATFORM' | 'INVALID_TITLE' | 'INVALID_URL';
+  errorCode?:
+    | 'NOT_FOUND'
+    | 'FORBIDDEN'
+    | 'INVALID_PLATFORM'
+    | 'INVALID_TITLE'
+    | 'INVALID_URL'
+    | 'INVALID_CUSTOM_ICON';
 }
 
 export function isValidOfficialChannelPlatform(
@@ -149,6 +159,9 @@ export function parseOfficialChannelsJson(rawValue: string | null | undefined): 
           ? Math.max(0, Math.floor(record.sortOrder))
           : i;
 
+      const iconCheck = validateCustomIconDataUrl(record.customIconDataUrl);
+      const customIconDataUrl = iconCheck.valid ? iconCheck.normalized : undefined;
+
       items.push({
         id,
         platform,
@@ -156,6 +169,7 @@ export function parseOfficialChannelsJson(rawValue: string | null | undefined): 
         url: urlCheck.normalizedUrl,
         isActive,
         sortOrder,
+        ...(customIconDataUrl ? { customIconDataUrl } : {}),
       });
     }
 
@@ -173,6 +187,7 @@ export function serializeOfficialChannels(items: readonly OfficialChannelItem[])
     url: item.url.trim(),
     isActive: Boolean(item.isActive),
     sortOrder: index,
+    ...(item.customIconDataUrl ? { customIconDataUrl: item.customIconDataUrl } : {}),
   }));
   return JSON.stringify(normalized);
 }
@@ -273,6 +288,16 @@ export class OfficialChannelsService {
         };
       }
 
+      const iconCheck = validateCustomIconDataUrl(input.customIconDataUrl);
+      if (!iconCheck.valid) {
+        return {
+          ok: false,
+          statusCode: 400,
+          errorCode: 'INVALID_CUSTOM_ICON',
+          messageKey: 'admin.platformIcon.error.invalidImage',
+        };
+      }
+
       const id =
         typeof input.id === 'string' && input.id.trim().length > 0
           ? input.id.trim().slice(0, 64)
@@ -285,6 +310,7 @@ export class OfficialChannelsService {
         url: urlCheck.normalizedUrl,
         isActive: Boolean(input.isActive),
         sortOrder: i,
+        ...(iconCheck.normalized ? { customIconDataUrl: iconCheck.normalized } : {}),
       });
     }
 

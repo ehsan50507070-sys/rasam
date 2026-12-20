@@ -2,7 +2,7 @@ import { ExternalLink, FileUp, Send, Trash2, UploadCloud } from 'lucide-react';
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { USER_SUBMISSION_ALLOWED_EXTENSIONS } from '../../../core/services/audienceParticipationService';
 import { useAuth } from '../../auth/AuthContext';
-import { OfficialChannelIcon } from '../OfficialChannelIcon';
+import { PlatformIcon } from '../PlatformIcon';
 import { Alert, Button, FormField } from '../ui';
 import type { ResourceKey } from '../../resources/fa';
 import { formatNumber } from '../../resources/formatters';
@@ -327,7 +327,7 @@ export function SubmitContentTab({ adminEitaaUrl }: SubmitContentTabProps) {
         <aside className="bg-[var(--color-surface)] border border-[var(--color-primary)]/40 rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-start gap-3 min-w-0 flex-1">
             <div className="w-10 h-10 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] flex items-center justify-center shrink-0">
-              <OfficialChannelIcon
+              <PlatformIcon
                 platform="eitaa"
                 className="w-5 h-5 text-[var(--color-primary)]"
               />
@@ -348,7 +348,7 @@ export function SubmitContentTab({ adminEitaaUrl }: SubmitContentTabProps) {
             rel="noopener noreferrer"
             className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-[var(--radius-control)] bg-[var(--color-primary-button)] text-[var(--color-on-primary)] text-xs sm:text-sm font-semibold hover:opacity-95 transition-opacity shrink-0"
           >
-            <OfficialChannelIcon platform="eitaa" className="w-4 h-4 shrink-0" />
+            <PlatformIcon platform="eitaa" className="w-4 h-4 shrink-0" />
             <span>{t('participation.eitaaBox.button')}</span>
             <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           </a>

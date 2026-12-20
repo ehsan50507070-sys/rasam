@@ -7,11 +7,12 @@ import {
   type OfficialChannelPlatform,
 } from '../../../core/services/officialChannelsService';
 import { useAuth } from '../../auth/AuthContext';
-import { OfficialChannelIcon } from '../../components/OfficialChannelIcon';
+import { PlatformIcon } from '../../components/PlatformIcon';
 import { Alert, Button, FormField, Tag } from '../../components/ui';
 import type { ResourceKey } from '../../resources/fa';
 import { t } from '../../resources/i18n';
 import { appContainer } from '../../services/appContainer';
+import { CustomPlatformIconPicker } from './CustomPlatformIconPicker';
 
 function getPlatformLabelKey(platform: OfficialChannelPlatform): ResourceKey {
   return `channels.platform.${platform}` as ResourceKey;
@@ -24,6 +25,7 @@ export function AdminOfficialChannelsPanel() {
   const [platform, setPlatform] = useState<OfficialChannelPlatform>('eitaa');
   const [title, setTitle] = useState('');
   const [url, setUrl] = useState('');
+  const [customIconDataUrl, setCustomIconDataUrl] = useState('');
   const [isActive, setIsActive] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [feedback, setFeedback] = useState<{
@@ -47,6 +49,7 @@ export function AdminOfficialChannelsPanel() {
     setPlatform('eitaa');
     setTitle('');
     setUrl('');
+    setCustomIconDataUrl('');
     setIsActive(true);
   };
 
@@ -113,6 +116,7 @@ export function AdminOfficialChannelsPanel() {
                 title: trimmedTitle,
                 url: urlCheck.normalizedUrl,
                 isActive,
+                customIconDataUrl: customIconDataUrl || undefined,
               }
             : item,
         )
@@ -125,6 +129,7 @@ export function AdminOfficialChannelsPanel() {
             url: urlCheck.normalizedUrl,
             isActive,
             sortOrder: channels.length,
+            ...(customIconDataUrl ? { customIconDataUrl } : {}),
           },
         ];
 
@@ -139,6 +144,7 @@ export function AdminOfficialChannelsPanel() {
     setPlatform(channel.platform);
     setTitle(channel.title);
     setUrl(channel.url);
+    setCustomIconDataUrl(channel.customIconDataUrl ?? '');
     setIsActive(channel.isActive);
     setFeedback(null);
   };
@@ -228,6 +234,14 @@ export function AdminOfficialChannelsPanel() {
           </div>
         </div>
 
+        <CustomPlatformIconPicker
+          id="official-channel-custom-icon"
+          platform={platform}
+          value={customIconDataUrl}
+          onChange={setCustomIconDataUrl}
+          disabled={isSaving}
+        />
+
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <label className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-[var(--color-text)] cursor-pointer select-none">
             <input
@@ -280,8 +294,12 @@ export function AdminOfficialChannelsPanel() {
               className="py-3 flex flex-wrap items-center justify-between gap-3"
             >
               <div className="flex items-start gap-3 min-w-0 flex-1">
-                <span className="inline-flex items-center justify-center w-9 h-9 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] text-[var(--color-primary)] shrink-0">
-                  <OfficialChannelIcon platform={channel.platform} className="w-4 h-4" />
+                <span className="inline-flex items-center justify-center w-9 h-9 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] text-[var(--color-primary)] shrink-0 overflow-hidden">
+                  <PlatformIcon
+                    platform={channel.platform}
+                    customIconDataUrl={channel.customIconDataUrl}
+                    className="w-5 h-5"
+                  />
                 </span>
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-2">

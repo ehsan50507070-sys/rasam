@@ -7,6 +7,7 @@ import {
   type OfficialChannelPlatform,
 } from './officialChannelsService';
 import { PermissionPolicyService } from './permissionPolicyService';
+import { validateCustomIconDataUrl } from './platformIconService';
 
 export const EXTENSION_TRUSTED_CHANNELS_ENABLED_KEY =
   'Extension.TrustedChannelsEnabled' as const;
@@ -44,6 +45,8 @@ export interface TrustedChannelItem {
   description: string;
   isActive: boolean;
   sortOrder: number;
+  /** Optional validated raster data URL (PNG/WebP/JPEG, <= 96x96) uploaded by admin */
+  customIconDataUrl?: string;
 }
 
 export interface TrustedChannelInput {
@@ -56,6 +59,7 @@ export interface TrustedChannelInput {
   description?: string;
   isActive: boolean;
   sortOrder?: number;
+  customIconDataUrl?: string | null;
 }
 
 export interface CulturalVowFinanceConfig {
@@ -172,6 +176,9 @@ export function parseTrustedChannelsJson(
           ? Math.max(0, Math.floor(record.sortOrder))
           : i;
 
+      const iconCheck = validateCustomIconDataUrl(record.customIconDataUrl);
+      const customIconDataUrl = iconCheck.valid ? iconCheck.normalized : undefined;
+
       items.push({
         id,
         platform,
@@ -182,6 +189,7 @@ export function parseTrustedChannelsJson(
         description,
         isActive,
         sortOrder,
+        ...(customIconDataUrl ? { customIconDataUrl } : {}),
       });
     }
 
@@ -205,6 +213,9 @@ export function serializeTrustedChannels(
       description: item.description.trim(),
       isActive: Boolean(item.isActive),
       sortOrder: idx,
+      ...(item.customIconDataUrl
+        ? { customIconDataUrl: item.customIconDataUrl }
+        : {}),
     })),
   );
 }
@@ -544,6 +555,16 @@ export class ExtensionSettingsService {
         };
       }
 
+      const iconCheck = validateCustomIconDataUrl(input.customIconDataUrl);
+      if (!iconCheck.valid) {
+        return {
+          ok: false,
+          statusCode: 400,
+          errorCode: 'INVALID_CUSTOM_ICON',
+          messageKey: 'admin.platformIcon.error.invalidImage',
+        };
+      }
+
       const id =
         typeof input.id === 'string' && input.id.trim().length > 0
           ? input.id.trim().slice(0, 64)
@@ -559,6 +580,7 @@ export class ExtensionSettingsService {
         description: (input.description ?? '').trim().slice(0, 400),
         isActive: Boolean(input.isActive),
         sortOrder: i,
+        ...(iconCheck.normalized ? { customIconDataUrl: iconCheck.normalized } : {}),
       });
     }
 

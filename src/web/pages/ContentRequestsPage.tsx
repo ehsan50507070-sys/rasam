@@ -1,12 +1,9 @@
 import {
-  Inbox,
-  LogIn,
   MessageSquarePlus,
   Radio,
   Send,
   ShieldCheck,
   UploadCloud,
-  UserPlus,
 } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
@@ -17,6 +14,7 @@ import {
 } from '../../core/services/contentRequestService';
 import type { TrustedChannelItem } from '../../core/services/extensionSettingsService';
 import { useAuth } from '../auth/AuthContext';
+import { ParticipationLoginGate } from '../components/participation/ParticipationLoginGate';
 import { SubmitContentTab } from '../components/participation/SubmitContentTab';
 import { SuggestChannelTab } from '../components/participation/SuggestChannelTab';
 import { TrustedChannelsTab } from '../components/participation/TrustedChannelsTab';
@@ -26,7 +24,6 @@ import { MainLayout } from '../layouts/MainLayout';
 import type { ResourceKey } from '../resources/fa';
 import { toPersianDigits } from '../resources/formatters';
 import { t } from '../resources/i18n';
-import { navigateToHash } from '../router/HashRouter';
 import { appContainer } from '../services/appContainer';
 import { NotFoundPage } from './NotFoundPage';
 
@@ -40,10 +37,37 @@ type ParticipationTabKey =
   | 'suggest_channel'
   | 'trusted_channels';
 
+function parseTabFromRoute(route: string): ParticipationTabKey {
+  const queryIndex = route.indexOf('?');
+  if (queryIndex < 0) {
+    return 'request';
+  }
+  const params = new URLSearchParams(route.slice(queryIndex + 1));
+  const raw = params.get('tab');
+  if (
+    raw === 'request' ||
+    raw === 'submit_content' ||
+    raw === 'suggest_channel' ||
+    raw === 'trusted_channels'
+  ) {
+    return raw;
+  }
+  return 'request';
+}
+
 export function ContentRequestsPage({ currentRoute }: ContentRequestsPageProps) {
   const { currentUser, isAuthReady, isContentRequestsEnabled } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<ParticipationTabKey>('request');
+  const [activeTab, setActiveTab] = useState<ParticipationTabKey>(() =>
+    parseTabFromRoute(currentRoute),
+  );
+
+  useEffect(() => {
+    const parsed = parseTabFromRoute(currentRoute);
+    if (currentRoute.includes('?')) {
+      setActiveTab(parsed);
+    }
+  }, [currentRoute]);
   const [trustedChannelsEnabled, setTrustedChannelsEnabled] = useState(true);
   const [trustedChannels, setTrustedChannels] = useState<TrustedChannelItem[]>([]);
   const [isLoadingTrustedChannels, setIsLoadingTrustedChannels] = useState(true);
@@ -292,53 +316,33 @@ export function ContentRequestsPage({ currentRoute }: ContentRequestsPageProps) 
           )}
         </div>
 
-        {activeTab === 'submit_content' ? (
-          <SubmitContentTab adminEitaaUrl={adminEitaaUrl} />
-        ) : activeTab === 'suggest_channel' ? (
-          <SuggestChannelTab />
-        ) : activeTab === 'trusted_channels' && trustedChannelsEnabled ? (
+        {activeTab === 'trusted_channels' && trustedChannelsEnabled ? (
           <TrustedChannelsTab
             channels={trustedChannels}
             isLoading={isLoadingTrustedChannels}
           />
         ) : !isActiveMember ? (
-          <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-6 sm:p-8 text-center space-y-4">
-            <Inbox
-              className="w-10 h-10 mx-auto text-[var(--color-primary)]"
-              aria-hidden="true"
-            />
-            <div className="space-y-1.5 max-w-lg mx-auto">
-              <h2 className="text-base sm:text-lg font-bold text-[var(--color-text)]">
-                {t('requests.guest.title')}
-              </h2>
-              <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed">
-                {t('requests.guest.subtitle')}
-              </p>
-            </div>
-
-            <div className="pt-1 flex flex-wrap items-center justify-center gap-3">
-              <Button
-                type="button"
-                variant="primary"
-                startIcon={<LogIn className="w-4 h-4" />}
-                onClick={() =>
-                  navigateToHash(
-                    `/account/login?returnUrl=${encodeURIComponent('#/requests')}`,
-                  )
-                }
-              >
-                {t('requests.guest.loginButton')}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                startIcon={<UserPlus className="w-4 h-4" />}
-                onClick={() => navigateToHash('/account/register')}
-              >
-                {t('requests.guest.registerButton')}
-              </Button>
-            </div>
-          </section>
+          <ParticipationLoginGate
+            returnHash={`#/requests?tab=${activeTab}`}
+            titleKey={
+              activeTab === 'submit_content'
+                ? 'participation.guest.submitContent.title'
+                : activeTab === 'suggest_channel'
+                  ? 'participation.guest.suggestChannel.title'
+                  : 'requests.guest.title'
+            }
+            subtitleKey={
+              activeTab === 'submit_content'
+                ? 'participation.guest.submitContent.subtitle'
+                : activeTab === 'suggest_channel'
+                  ? 'participation.guest.suggestChannel.subtitle'
+                  : 'requests.guest.subtitle'
+            }
+          />
+        ) : activeTab === 'submit_content' ? (
+          <SubmitContentTab adminEitaaUrl={adminEitaaUrl} />
+        ) : activeTab === 'suggest_channel' ? (
+          <SuggestChannelTab />
         ) : (
           <>
             {/* Request Submission Form */}

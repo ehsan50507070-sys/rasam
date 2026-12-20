@@ -1,4 +1,4 @@
-import { BookOpen, MessageSquarePlus, Sparkles } from 'lucide-react';
+import { BookOpen, HeartHandshake, MessageSquarePlus, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   normalizeAgeGroupIdsToCanonical,
@@ -113,6 +113,34 @@ export function HomePage({ currentRoute }: HomePageProps) {
   });
   const [thumbnailUrls, setThumbnailUrls] = useState<Record<number, string>>({});
   const [isLoading, setIsLoading] = useState(true);
+  const [isCulturalVowEnabled, setIsCulturalVowEnabled] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const loadExtensionFlags = async () => {
+      try {
+        await appContainer.ensureInitializedAtStartup();
+        const flags =
+          await appContainer.extensionSettingsService.getPublicExtensionFlagsAsync();
+        if (active) {
+          setIsCulturalVowEnabled(flags.culturalVowEnabled);
+        }
+      } catch {
+        if (active) {
+          setIsCulturalVowEnabled(false);
+        }
+      }
+    };
+    void loadExtensionFlags();
+    const onExtChanged = () => {
+      void loadExtensionFlags();
+    };
+    window.addEventListener('meraj:extensions-changed', onExtChanged);
+    return () => {
+      active = false;
+      window.removeEventListener('meraj:extensions-changed', onExtChanged);
+    };
+  }, []);
   const [personalizationRevision, setPersonalizationRevision] = useState(0);
 
   useEffect(() => {
@@ -389,6 +417,42 @@ export function HomePage({ currentRoute }: HomePageProps) {
               />
             ))}
           </div>
+        )}
+
+        {/* Pack 2 Patch: Cultural Vow Participation Invitation Banner (hidden completely when disabled) */}
+        {isCulturalVowEnabled && (
+          <section
+            aria-label={t('home.culturalVowBanner.title')}
+            className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          >
+            <div className="flex items-start gap-3.5 min-w-0">
+              <div className="w-11 h-11 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] flex items-center justify-center shrink-0">
+                <HeartHandshake
+                  className="w-5 h-5 text-[var(--color-primary)]"
+                  aria-hidden="true"
+                />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <h2 className="text-base sm:text-lg font-bold text-[var(--color-text)]">
+                  {t('home.culturalVowBanner.title')}
+                </h2>
+                <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed">
+                  {t('home.culturalVowBanner.subtitle')}
+                </p>
+              </div>
+            </div>
+
+            <div className="shrink-0">
+              <Button
+                type="button"
+                variant="primary"
+                startIcon={<HeartHandshake className="w-4 h-4" />}
+                onClick={() => navigateToHash('/cultural-vow')}
+              >
+                {t('home.culturalVowBanner.cta')}
+              </Button>
+            </div>
+          </section>
         )}
       </div>
     </MainLayout>

@@ -99,6 +99,7 @@ export interface CulturalVowDonationPayload {
 
 export interface AdminContentSubmissionRow {
   id: number;
+  userId: number;
   title: string;
   description: string;
   link: string | null;
@@ -110,6 +111,7 @@ export interface AdminContentSubmissionRow {
 
 export interface AdminChannelSuggestionRow {
   id: number;
+  userId: number;
   channelName: string;
   description: string;
   adminNote: string | null;
@@ -120,6 +122,7 @@ export interface AdminChannelSuggestionRow {
 
 export interface AdminCulturalVowRow {
   id: number;
+  userId: number;
   kind: 'participation' | 'donation';
   title: string;
   adminNote: string | null;
@@ -174,7 +177,7 @@ export interface SubmitCulturalVowDonationInput {
 
 export interface ParticipationActionResult<T = undefined> {
   ok: boolean;
-  statusCode: 200 | 201 | 400 | 403 | 404;
+  statusCode: 200 | 201 | 400 | 401 | 403 | 404;
   data?: T;
   errorCode?: string;
   messageKey?: string;
@@ -369,12 +372,27 @@ export class AudienceParticipationService {
     };
   }
 
+  private ensureAuthenticatedMember(
+    actor: AppUser | null,
+  ): actor is AppUser {
+    return Boolean(actor && actor.isActive && !actor.isDeleted && actor.id > 0);
+  }
+
   // ==================== 1. User Content Submissions ====================
 
   public async submitUserContentAsync(
     actor: AppUser | null,
     input: SubmitUserContentInput,
   ): Promise<ParticipationActionResult<AdminContentSubmissionRow>> {
+    if (!this.ensureAuthenticatedMember(actor)) {
+      return {
+        ok: false,
+        statusCode: 401,
+        errorCode: 'AUTH_REQUIRED',
+        messageKey: 'participation.authRequired.error',
+      };
+    }
+
     const title = (input.title ?? '').trim();
     if (title.length < 2 || title.length > 180) {
       return {
@@ -469,12 +487,10 @@ export class AudienceParticipationService {
       suggestedTopic: (input.suggestedTopic ?? '').trim().slice(0, 100),
       suggestedAgeKey: normalizeCanonicalAge(input.suggestedAgeKey),
       submitterName: (
-        input.submitterName ??
-        actor?.displayName ??
+        input.submitterName?.trim() ||
+        actor.displayName ||
         ''
-      )
-        .trim()
-        .slice(0, 80),
+      ).slice(0, 80),
       contactInfo: (input.contactInfo ?? '').trim().slice(0, 120),
       fileId: savedFileId,
       fileName: savedFileName,
@@ -485,7 +501,7 @@ export class AudienceParticipationService {
 
     const nowIso = this.clock.nowUtcIso();
     const created = await this.contentRequestRepository.createContentRequest({
-      userId: actor?.id ?? 0,
+      userId: actor.id,
       title,
       description: (input.description ?? '').trim().slice(0, 1500),
       link: normalizedLink,
@@ -500,6 +516,7 @@ export class AudienceParticipationService {
 
     this.logger.info('USER_CONTENT_SUBMISSION_CREATED', {
       submissionId: created.id,
+      userId: actor.id,
       hasLink: Boolean(normalizedLink),
       hasFile: Boolean(savedFileId),
     });
@@ -531,6 +548,7 @@ export class AudienceParticipationService {
       };
     return {
       id: item.id,
+      userId: item.userId,
       title: item.title,
       description: item.description,
       link: item.link,
@@ -758,6 +776,15 @@ export class AudienceParticipationService {
     actor: AppUser | null,
     input: SubmitChannelSuggestionInput,
   ): Promise<ParticipationActionResult<AdminChannelSuggestionRow>> {
+    if (!this.ensureAuthenticatedMember(actor)) {
+      return {
+        ok: false,
+        statusCode: 401,
+        errorCode: 'AUTH_REQUIRED',
+        messageKey: 'participation.authRequired.error',
+      };
+    }
+
     const channelName = (input.channelName ?? '').trim();
     if (channelName.length < 2 || channelName.length > 100) {
       return {
@@ -802,16 +829,18 @@ export class AudienceParticipationService {
       channelLinkOrHandle: linkCheck.normalized,
       mainTopic: (input.mainTopic ?? '').trim().slice(0, 80),
       suitableAgeKey: normalizeTrustedAge(input.suitableAgeKey),
-      submitterName: (input.submitterName ?? actor?.displayName ?? '')
-        .trim()
-        .slice(0, 80),
+      submitterName: (
+        input.submitterName?.trim() ||
+        actor.displayName ||
+        ''
+      ).slice(0, 80),
       reviewStatus: 'pending',
       promotedChannelId: null,
     };
 
     const nowIso = this.clock.nowUtcIso();
     const created = await this.contentRequestRepository.createContentRequest({
-      userId: actor?.id ?? 0,
+      userId: actor.id,
       title: channelName,
       description: (input.description ?? '').trim().slice(0, 600),
       link: linkCheck.isHttpsUrl ? linkCheck.normalized : null,
@@ -826,6 +855,7 @@ export class AudienceParticipationService {
 
     this.logger.info('USER_CHANNEL_SUGGESTION_CREATED', {
       suggestionId: created.id,
+      userId: actor.id,
       platform,
     });
 
@@ -853,6 +883,7 @@ export class AudienceParticipationService {
       };
     return {
       id: item.id,
+      userId: item.userId,
       channelName: item.title,
       description: item.description,
       adminNote: item.adminNote,
@@ -1059,6 +1090,15 @@ export class AudienceParticipationService {
       };
     }
 
+    if (!this.ensureAuthenticatedMember(actor)) {
+      return {
+        ok: false,
+        statusCode: 401,
+        errorCode: 'AUTH_REQUIRED',
+        messageKey: 'participation.authRequired.error',
+      };
+    }
+
     const fullName = (input.fullName ?? '').trim();
     if (fullName.length < 2 || fullName.length > 100) {
       return {
@@ -1106,7 +1146,7 @@ export class AudienceParticipationService {
 
     const nowIso = this.clock.nowUtcIso();
     const created = await this.contentRequestRepository.createContentRequest({
-      userId: actor?.id ?? 0,
+      userId: actor.id,
       title: fullName,
       description: payload.notes || payload.availability || fullName,
       link: null,
@@ -1121,6 +1161,7 @@ export class AudienceParticipationService {
 
     this.logger.info('CULTURAL_VOW_PARTICIPATION_CREATED', {
       vowId: created.id,
+      userId: actor.id,
       skillsCount: validSkills.length,
     });
 
@@ -1143,6 +1184,15 @@ export class AudienceParticipationService {
         statusCode: 404,
         errorCode: 'MODULE_DISABLED',
         messageKey: 'notFound.title',
+      };
+    }
+
+    if (!this.ensureAuthenticatedMember(actor)) {
+      return {
+        ok: false,
+        statusCode: 401,
+        errorCode: 'AUTH_REQUIRED',
+        messageKey: 'participation.authRequired.error',
       };
     }
 
@@ -1173,16 +1223,17 @@ export class AudienceParticipationService {
     const payload: CulturalVowDonationPayload = {
       amountToman: input.amountToman,
       trackingCode,
-      donorName: (input.donorName ?? actor?.displayName ?? '')
-        .trim()
-        .slice(0, 100),
+      donorName: (input.donorName?.trim() || actor.displayName || '').slice(
+        0,
+        100,
+      ),
       intentionNote: (input.intentionNote ?? '').trim().slice(0, 600),
       vowStatus: 'new',
     };
 
     const nowIso = this.clock.nowUtcIso();
     const created = await this.contentRequestRepository.createContentRequest({
-      userId: actor?.id ?? 0,
+      userId: actor.id,
       title: payload.donorName || trackingCode,
       description: payload.intentionNote || trackingCode,
       link: null,
@@ -1197,6 +1248,7 @@ export class AudienceParticipationService {
 
     this.logger.info('CULTURAL_VOW_DONATION_REPORT_CREATED', {
       vowId: created.id,
+      userId: actor.id,
       amountToman: payload.amountToman,
     });
 
@@ -1219,6 +1271,7 @@ export class AudienceParticipationService {
         };
       return {
         id: item.id,
+        userId: item.userId,
         kind: 'donation',
         title: item.title,
         adminNote: item.adminNote,
@@ -1239,6 +1292,7 @@ export class AudienceParticipationService {
       };
     return {
       id: item.id,
+      userId: item.userId,
       kind: 'participation',
       title: item.title,
       adminNote: item.adminNote,
