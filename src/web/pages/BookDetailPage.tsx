@@ -32,6 +32,7 @@ import { StoryGeneratorModal } from '../components/StoryGeneratorModal';
 import { DocumentAttachmentCard } from '../components/players/DocumentAttachmentCard';
 import { PdfLocalViewer } from '../components/players/PdfLocalViewer';
 import { SanitizedArticleBody } from '../components/players/SanitizedArticleBody';
+import { ContentExpertQaSection } from '../components/ContentExpertQaSection';
 import { SeeAlsoSection } from '../components/SeeAlsoSection';
 import {
   Alert,
@@ -1282,6 +1283,14 @@ export function BookDetailPage({ currentRoute, slug }: BookDetailPageProps) {
 
         {/* Advisory Poll Box (Stage 46) */}
         <ContentAdvisoryPollBox content={detail.item} />
+
+        {/* UX Pack 3: Expert Q&A (and optional offline AI placeholder) about this book */}
+        <ContentExpertQaSection
+          contentId={detail.item.id}
+          contentTitle={detail.item.title}
+          contentRouteHash={`#/books/${encodeURIComponent(detail.item.slug)}`}
+          contentAgeGroupKeys={detail.targetAgeGroups.map((ag) => ag.key)}
+        />
 
         {/* Comments Section */}
         <ContentCommentsSection contentId={detail.item.id} contentSlug={detail.item.slug} />

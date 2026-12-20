@@ -13,13 +13,25 @@ export const EXTENSION_TRUSTED_CHANNELS_ENABLED_KEY =
   'Extension.TrustedChannelsEnabled' as const;
 export const EXTENSION_CULTURAL_VOW_ENABLED_KEY =
   'Extension.CulturalVowEnabled' as const;
+export const EXTENSION_EXPERT_QA_ENABLED_KEY =
+  'Extension.ExpertQaEnabled' as const;
+export const EXTENSION_AI_ASSISTANT_PLACEHOLDER_ENABLED_KEY =
+  'Extension.AiAssistantPlaceholderEnabled' as const;
+export const EXTENSION_AI_DAILY_QUOTA_PER_USER_KEY =
+  'Extension.AiDailyQuotaPerUser' as const;
 export const EXTENSION_ADMIN_EITAA_URL_KEY = 'Extension.AdminEitaaUrl' as const;
 export const EXTENSION_TRUSTED_CHANNELS_KEY = 'Extension.TrustedChannels' as const;
 export const CULTURAL_VOW_FINANCE_CONFIG_KEY = 'CulturalVow.FinanceConfig' as const;
 
+export const DEFAULT_AI_DAILY_QUOTA_PER_USER = 3;
+export const MIN_AI_DAILY_QUOTA_PER_USER = 1;
+export const MAX_AI_DAILY_QUOTA_PER_USER = 50;
+
 export type ExtensionToggleKey =
   | typeof EXTENSION_TRUSTED_CHANNELS_ENABLED_KEY
-  | typeof EXTENSION_CULTURAL_VOW_ENABLED_KEY;
+  | typeof EXTENSION_CULTURAL_VOW_ENABLED_KEY
+  | typeof EXTENSION_EXPERT_QA_ENABLED_KEY
+  | typeof EXTENSION_AI_ASSISTANT_PLACEHOLDER_ENABLED_KEY;
 
 export type ChannelAgeGroupKey = 'child' | 'teen' | 'youth';
 
@@ -41,6 +53,9 @@ export const TRUSTED_CHANNEL_AGE_KEYS: readonly TrustedChannelAgeKey[] = [
 export interface ExtensionModuleFlags {
   trustedChannelsEnabled: boolean;
   culturalVowEnabled: boolean;
+  expertQaEnabled: boolean;
+  aiAssistantPlaceholderEnabled: boolean;
+  aiDailyQuotaPerUser: number;
 }
 
 export interface TrustedChannelItem {
@@ -213,6 +228,25 @@ export function parseExtensionBooleanSetting(
   return defaultValue;
 }
 
+export function parseAiDailyQuotaSetting(
+  rawValue: string | null | undefined,
+): number {
+  if (rawValue === null || rawValue === undefined) {
+    return DEFAULT_AI_DAILY_QUOTA_PER_USER;
+  }
+  const parsed = Number.parseInt(String(rawValue).trim(), 10);
+  if (!Number.isFinite(parsed)) {
+    return DEFAULT_AI_DAILY_QUOTA_PER_USER;
+  }
+  if (parsed < MIN_AI_DAILY_QUOTA_PER_USER) {
+    return MIN_AI_DAILY_QUOTA_PER_USER;
+  }
+  if (parsed > MAX_AI_DAILY_QUOTA_PER_USER) {
+    return MAX_AI_DAILY_QUOTA_PER_USER;
+  }
+  return parsed;
+}
+
 export function parseTrustedChannelsJson(
   rawValue: string | null | undefined,
 ): TrustedChannelItem[] {
@@ -377,9 +411,20 @@ export class ExtensionSettingsService {
   }
 
   public async getPublicExtensionFlagsAsync(): Promise<ExtensionModuleFlags> {
-    const [trustedSetting, vowSetting] = await Promise.all([
+    const [
+      trustedSetting,
+      vowSetting,
+      expertQaSetting,
+      aiPlaceholderSetting,
+      aiQuotaSetting,
+    ] = await Promise.all([
       this.repository.getSiteSettingByKey(EXTENSION_TRUSTED_CHANNELS_ENABLED_KEY),
       this.repository.getSiteSettingByKey(EXTENSION_CULTURAL_VOW_ENABLED_KEY),
+      this.repository.getSiteSettingByKey(EXTENSION_EXPERT_QA_ENABLED_KEY),
+      this.repository.getSiteSettingByKey(
+        EXTENSION_AI_ASSISTANT_PLACEHOLDER_ENABLED_KEY,
+      ),
+      this.repository.getSiteSettingByKey(EXTENSION_AI_DAILY_QUOTA_PER_USER_KEY),
     ]);
     return {
       trustedChannelsEnabled: parseExtensionBooleanSetting(
@@ -387,6 +432,12 @@ export class ExtensionSettingsService {
         true,
       ),
       culturalVowEnabled: parseExtensionBooleanSetting(vowSetting?.value, true),
+      expertQaEnabled: parseExtensionBooleanSetting(expertQaSetting?.value, true),
+      aiAssistantPlaceholderEnabled: parseExtensionBooleanSetting(
+        aiPlaceholderSetting?.value,
+        false,
+      ),
+      aiDailyQuotaPerUser: parseAiDailyQuotaSetting(aiQuotaSetting?.value),
     };
   }
 
@@ -412,7 +463,9 @@ export class ExtensionSettingsService {
 
     if (
       key !== EXTENSION_TRUSTED_CHANNELS_ENABLED_KEY &&
-      key !== EXTENSION_CULTURAL_VOW_ENABLED_KEY
+      key !== EXTENSION_CULTURAL_VOW_ENABLED_KEY &&
+      key !== EXTENSION_EXPERT_QA_ENABLED_KEY &&
+      key !== EXTENSION_AI_ASSISTANT_PLACEHOLDER_ENABLED_KEY
     ) {
       return {
         ok: false,
@@ -430,6 +483,51 @@ export class ExtensionSettingsService {
       actorId: actor.id,
       extensionKey: key,
       enabled,
+    });
+
+    const flags = await this.getPublicExtensionFlagsAsync();
+    return { ok: true, statusCode: 200, data: flags };
+  }
+
+  public async saveAiDailyQuotaPerUserAsync(
+    actor: AppUser | null,
+    quotaInput: number,
+  ): Promise<ExtensionServiceResult<ExtensionModuleFlags>> {
+    const auth = await this.policyService.authorizePermission(
+      actor,
+      'settings.manage',
+      '#/admin/settings',
+    );
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    if (
+      !Number.isInteger(quotaInput) ||
+      quotaInput < MIN_AI_DAILY_QUOTA_PER_USER ||
+      quotaInput > MAX_AI_DAILY_QUOTA_PER_USER
+    ) {
+      return {
+        ok: false,
+        statusCode: 400,
+        errorCode: 'INVALID_AI_QUOTA',
+        messageKey: 'admin.extensions.aiQuota.errorRange',
+      };
+    }
+
+    await this.repository.upsertSiteSettings([
+      { key: EXTENSION_AI_DAILY_QUOTA_PER_USER_KEY, value: String(quotaInput) },
+    ]);
+
+    this.logger.info('ADMIN_EXTENSION_AI_QUOTA_UPDATED', {
+      actorId: actor.id,
+      dailyQuotaPerUser: quotaInput,
     });
 
     const flags = await this.getPublicExtensionFlagsAsync();

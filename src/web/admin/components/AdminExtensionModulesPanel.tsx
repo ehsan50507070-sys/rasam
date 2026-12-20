@@ -1,9 +1,15 @@
-import { HeartHandshake, Puzzle, Save } from 'lucide-react';
+import { HeartHandshake, Puzzle, Save, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
+  DEFAULT_AI_DAILY_QUOTA_PER_USER,
   DEFAULT_CULTURAL_VOW_FINANCE_CONFIG,
+  EXTENSION_AI_ASSISTANT_PLACEHOLDER_ENABLED_KEY,
+  EXTENSION_AI_DAILY_QUOTA_PER_USER_KEY,
   EXTENSION_CULTURAL_VOW_ENABLED_KEY,
+  EXTENSION_EXPERT_QA_ENABLED_KEY,
   EXTENSION_TRUSTED_CHANNELS_ENABLED_KEY,
+  MAX_AI_DAILY_QUOTA_PER_USER,
+  MIN_AI_DAILY_QUOTA_PER_USER,
   type CulturalVowFinanceConfig,
   type ExtensionModuleFlags,
   type ExtensionToggleKey,
@@ -19,13 +25,20 @@ export function AdminExtensionModulesPanel() {
   const [flags, setFlags] = useState<ExtensionModuleFlags>({
     trustedChannelsEnabled: true,
     culturalVowEnabled: true,
+    expertQaEnabled: true,
+    aiAssistantPlaceholderEnabled: false,
+    aiDailyQuotaPerUser: DEFAULT_AI_DAILY_QUOTA_PER_USER,
   });
+  const [aiQuotaInput, setAiQuotaInput] = useState(
+    String(DEFAULT_AI_DAILY_QUOTA_PER_USER),
+  );
   const [adminEitaaUrl, setAdminEitaaUrl] = useState('');
   const [financeConfig, setFinanceConfig] = useState<CulturalVowFinanceConfig>({
     ...DEFAULT_CULTURAL_VOW_FINANCE_CONFIG,
   });
 
   const [isSavingEitaa, setIsSavingEitaa] = useState(false);
+  const [isSavingAiQuota, setIsSavingAiQuota] = useState(false);
   const [isSavingFinance, setIsSavingFinance] = useState(false);
   const [extFeedback, setExtFeedback] = useState<{
     variant: 'success' | 'error';
@@ -44,6 +57,7 @@ export function AdminExtensionModulesPanel() {
       appContainer.extensionSettingsService.getPublicCulturalVowFinanceConfigAsync(),
     ]);
     setFlags(loadedFlags);
+    setAiQuotaInput(String(loadedFlags.aiDailyQuotaPerUser));
     setAdminEitaaUrl(loadedEitaa);
     setFinanceConfig(loadedFinance);
   }, []);
@@ -141,6 +155,38 @@ export function AdminExtensionModulesPanel() {
     }
   };
 
+  const handleSaveAiQuota = async (event: FormEvent) => {
+    event.preventDefault();
+    setExtFeedback(null);
+    const parsed = Number.parseInt(aiQuotaInput.trim(), 10);
+    setIsSavingAiQuota(true);
+    try {
+      const res =
+        await appContainer.extensionSettingsService.saveAiDailyQuotaPerUserAsync(
+          currentUser,
+          parsed,
+        );
+      if (!res.ok || !res.data) {
+        setExtFeedback({
+          variant: 'error',
+          message: res.messageKey
+            ? t(res.messageKey as ResourceKey)
+            : t('admin.extensions.aiQuota.errorRange'),
+        });
+        return;
+      }
+      setFlags(res.data);
+      setAiQuotaInput(String(res.data.aiDailyQuotaPerUser));
+      window.dispatchEvent(new CustomEvent('meraj:extensions-changed'));
+      setExtFeedback({
+        variant: 'success',
+        message: t('admin.extensions.aiQuota.saved'),
+      });
+    } finally {
+      setIsSavingAiQuota(false);
+    }
+  };
+
   const extensionToggleItems: Array<{
     key: ExtensionToggleKey;
     enabled: boolean;
@@ -158,6 +204,18 @@ export function AdminExtensionModulesPanel() {
       enabled: flags.culturalVowEnabled,
       nameKey: 'admin.extensions.culturalVow.name',
       descKey: 'admin.extensions.culturalVow.desc',
+    },
+    {
+      key: EXTENSION_EXPERT_QA_ENABLED_KEY,
+      enabled: flags.expertQaEnabled,
+      nameKey: 'admin.extensions.expertQa.name',
+      descKey: 'admin.extensions.expertQa.desc',
+    },
+    {
+      key: EXTENSION_AI_ASSISTANT_PLACEHOLDER_ENABLED_KEY,
+      enabled: flags.aiAssistantPlaceholderEnabled,
+      nameKey: 'admin.extensions.aiPlaceholder.name',
+      descKey: 'admin.extensions.aiPlaceholder.desc',
     },
   ];
 
@@ -284,6 +342,57 @@ export function AdminExtensionModulesPanel() {
             >
               {t('admin.extensions.eitaa.saveButton')}
             </Button>
+          </div>
+        </form>
+        {/* AI Daily Quota Per User (Backend Phase Setting) */}
+        <form
+          onSubmit={(e) => void handleSaveAiQuota(e)}
+          className="pt-4 border-t border-[var(--color-border)] space-y-3"
+        >
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <label
+                htmlFor="admin-extension-ai-quota"
+                className="text-sm font-medium text-[var(--color-text)] flex items-center gap-1.5"
+              >
+                <Sparkles
+                  className="w-4 h-4 text-[var(--color-primary)] shrink-0"
+                  aria-hidden="true"
+                />
+                <span>{t('admin.extensions.aiQuota.title')}</span>
+              </label>
+              <code
+                dir="ltr"
+                className="text-[11px] font-mono text-[var(--color-muted)] bg-[var(--color-surface-alt)] px-1.5 py-0.5 rounded"
+              >
+                {EXTENSION_AI_DAILY_QUOTA_PER_USER_KEY}
+              </code>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                id="admin-extension-ai-quota"
+                type="number"
+                dir="ltr"
+                min={MIN_AI_DAILY_QUOTA_PER_USER}
+                max={MAX_AI_DAILY_QUOTA_PER_USER}
+                step={1}
+                value={aiQuotaInput}
+                onChange={(e) => setAiQuotaInput(e.target.value)}
+                className="w-32 min-h-[40px] rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] border border-[var(--color-border-strong)] px-3 py-1.5 text-sm text-center font-mono focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
+              />
+              <Button
+                type="submit"
+                variant="secondary"
+                size="sm"
+                disabled={isSavingAiQuota}
+                startIcon={<Save className="w-4 h-4" />}
+              >
+                {t('admin.extensions.aiQuota.saveButton')}
+              </Button>
+            </div>
+            <p className="text-xs text-[var(--color-muted)]">
+              {t('admin.extensions.aiQuota.hint')}
+            </p>
           </div>
         </form>
       </section>

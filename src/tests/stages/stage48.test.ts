@@ -80,12 +80,20 @@ import {
   validateCustomPlatformIconBytes,
 } from '../../core/services/platformIconService';
 import {
+  OfflineStubAiAdapter,
+} from '../../core/services/aiAssistantAdapter';
+import {
   AudienceParticipationService,
   resolveChannelHttpsUrl,
   validateChannelLinkOrHandle,
 } from '../../core/services/audienceParticipationService';
 import {
+  ExpertQaService,
+} from '../../core/services/expertQaService';
+import {
+  EXTENSION_AI_ASSISTANT_PLACEHOLDER_ENABLED_KEY,
   EXTENSION_CULTURAL_VOW_ENABLED_KEY,
+  EXTENSION_EXPERT_QA_ENABLED_KEY,
   EXTENSION_TRUSTED_CHANNELS_ENABLED_KEY,
   ExtensionSettingsService,
   filterTrustedChannelsForAgeContext,
@@ -2948,6 +2956,469 @@ export const stage48Tests: readonly UnitTestCase[] = [
       assert(
         staffVowList.ok && Array.isArray(staffVowList.data),
         'listAdminCulturalVowsAsync must allow Staff authorized via settings.manage/requests.manage',
+      );
+    },
+  },
+  {
+    id: 'stage48.uxPack3ExpertQaAndAiStub',
+    nameKey: 'tests.stage48.uxPack3ExpertQaAndAiStub.name',
+    descriptionKey: 'tests.stage48.uxPack3ExpertQaAndAiStub.desc',
+    run: async () => {
+      // 1. Immutable guardrails locked
+      assert(
+        envConfig.databaseVersion === 35,
+        `DB_VERSION must stay 35, got ${envConfig.databaseVersion}`,
+      );
+      assert(
+        FEATURE_FLAG_KEYS.length === 7 && ALL_PERMISSION_KEYS.length === 10,
+        'FEATURE_FLAG_KEYS (7) and ALL_PERMISSION_KEYS (10) must stay unchanged',
+      );
+
+      // Setup in-memory repos & services
+      const settingsMap = new Map<string, SiteSetting>();
+      const requestRecords: ContentRequestItem[] = [];
+      let nextRequestId = 1;
+
+      const fixedClock: IClock = {
+        now: () => new Date('2026-10-05T10:00:00.000Z'),
+        nowUtcIso: () => '2026-10-05T10:00:00.000Z',
+        nowJalali: () => '1405/07/13 13:30',
+        toJalali: () => '1405/07/13 13:30',
+      };
+      const noopLogger = {
+        info: () => undefined,
+        warn: () => undefined,
+        error: () => undefined,
+        debug: () => undefined,
+      } as unknown as ILogger;
+      const mockAdminRepo = {
+        getSiteSettingByKey: async (key: string) => settingsMap.get(key) ?? null,
+        upsertSiteSetting: async (setting: SiteSetting) => {
+          settingsMap.set(setting.key, setting);
+          return setting;
+        },
+        upsertSiteSettings: async (settings: SiteSetting[]) => {
+          for (const setting of settings) {
+            settingsMap.set(setting.key, setting);
+          }
+        },
+        getAllSiteSettings: async () => Array.from(settingsMap.values()),
+        addAuditLog: async () => 1,
+      } as unknown as IAdminRepository;
+      const mockRequestRepo: IContentRequestRepository = {
+        createContentRequest: async (input) => {
+          const item: ContentRequestItem = { ...input, id: nextRequestId++ };
+          requestRecords.push(item);
+          return item;
+        },
+        getAllContentRequests: async () => [...requestRecords],
+        getContentRequestsByUserId: async (userId) =>
+          requestRecords.filter((r) => r.userId === userId),
+        getContentRequestById: async (id) =>
+          requestRecords.find((r) => r.id === id) ?? null,
+        updateContentRequest: async (item) => {
+          const idx = requestRecords.findIndex((r) => r.id === item.id);
+          if (idx >= 0) {
+            requestRecords[idx] = item;
+          }
+        },
+        deleteContentRequest: async (id) => {
+          const idx = requestRecords.findIndex((r) => r.id === id);
+          if (idx >= 0) {
+            requestRecords.splice(idx, 1);
+          }
+        },
+      };
+      const mockFileStorage = {
+        saveAsync: async () => {
+          throw new Error('Not expected');
+        },
+        readAsync: async () => null,
+        deleteAsync: async () => {},
+      } as unknown as IFileStorage;
+
+      const superAdminActor: AppUser = {
+        id: 1,
+        email: 'admin@rassam.local',
+        normalizedEmail: 'admin@rassam.local',
+        emailConfirmed: true,
+        phoneNumber: null,
+        normalizedPhoneNumber: null,
+        phoneNumberConfirmed: false,
+        passwordHash: '',
+        passwordSalt: '',
+        displayName: 'مدیر کل',
+        ageGroupId: null,
+        personalizationEnabled: true,
+        mustChangePassword: false,
+        isActive: true,
+        role: 'SuperAdmin',
+        failedLoginCount: 0,
+        lockoutEnd: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        lastLoginAt: null,
+      };
+      const moderatorStaffActor: AppUser = {
+        ...superAdminActor,
+        id: 33,
+        email: 'moderator33@rassam.local',
+        normalizedEmail: 'moderator33@rassam.local',
+        displayName: 'ناظر نظرات',
+        role: 'Staff',
+      };
+      const memberA: AppUser = {
+        ...superAdminActor,
+        id: 101,
+        email: 'member101@rassam.local',
+        normalizedEmail: 'member101@rassam.local',
+        displayName: 'کاربر الف',
+        role: 'Member',
+      };
+      const memberB: AppUser = {
+        ...superAdminActor,
+        id: 102,
+        email: 'member102@rassam.local',
+        normalizedEmail: 'member102@rassam.local',
+        displayName: 'کاربر ب',
+        role: 'Member',
+      };
+      const inactiveMember: AppUser = {
+        ...memberA,
+        id: 103,
+        isActive: false,
+      };
+
+      const mockPolicy = {
+        authorizePermission: async (actor: AppUser | null) => ({
+          allowed: actor !== null && actor.role === 'SuperAdmin',
+          statusCode: actor !== null && actor.role === 'SuperAdmin' ? 200 : 403,
+          reason: actor !== null && actor.role === 'SuperAdmin' ? 'OK' : 'FORBIDDEN',
+        }),
+        authorizeAnyPermission: async (
+          actor: AppUser | null,
+          permissions: readonly string[],
+        ) => {
+          const allowed =
+            actor !== null &&
+            (actor.role === 'SuperAdmin' ||
+              (actor.id === moderatorStaffActor.id &&
+                permissions.includes('comments.moderate')));
+          return {
+            allowed,
+            statusCode: allowed ? 200 : 403,
+            reason: allowed ? 'OK' : 'FORBIDDEN',
+          };
+        },
+      } as unknown as PermissionPolicyService;
+
+      const extService = new ExtensionSettingsService(
+        mockAdminRepo,
+        mockPolicy,
+        noopLogger,
+      );
+      const participationService = new AudienceParticipationService({
+        contentRequestRepository: mockRequestRepo,
+        adminRepository: mockAdminRepo,
+        fileStorage: mockFileStorage,
+        extensionSettingsService: extService,
+        permissionPolicyService: mockPolicy,
+        clock: fixedClock,
+        logger: noopLogger,
+      });
+      const expertQaService = new ExpertQaService({
+        contentRequestRepository: mockRequestRepo,
+        permissionPolicyService: mockPolicy,
+        clock: fixedClock,
+        logger: noopLogger,
+      });
+
+      // 2. Service-level Login Gate for guests & inactive users
+      for (const unauth of [null, inactiveMember]) {
+        const denySubmit = await expertQaService.submitQuestionAsync(unauth, {
+          category: 'religious',
+          subject: 'سؤال مهمان',
+          questionText: 'آیا مهمان می‌تواند سؤال ثبت کند؟',
+        });
+        assert(
+          !denySubmit.ok &&
+            denySubmit.statusCode === 401 &&
+            denySubmit.errorCode === 'AUTH_REQUIRED',
+          'submitQuestionAsync must reject guest/inactive user with 401 AUTH_REQUIRED',
+        );
+        const denyMy = await expertQaService.listMyQuestionsAsync(unauth);
+        assert(
+          !denyMy.ok && denyMy.statusCode === 401 && denyMy.errorCode === 'AUTH_REQUIRED',
+          'listMyQuestionsAsync must reject guest/inactive user with 401 AUTH_REQUIRED',
+        );
+      }
+
+      // 3. Submit private religious Q, content-linked child/teen Q, and youth political Q
+      const privateQ = await expertQaService.submitQuestionAsync(memberA, {
+        category: 'religious',
+        subject: 'پرسش شخصی مذهبی',
+        questionText: 'لطفاً پاسخ این سؤال شخصی فقط برای خودم نمایش داده شود.',
+        preferredPrivacy: 'private',
+      });
+      const contentQ = await expertQaService.submitQuestionAsync(memberA, {
+        category: 'content',
+        subject: 'پرسش درباره داستان فیلم',
+        questionText: 'پیام اصلی بخش پایانی این فیلم برای کودکان چیست؟',
+        preferredPrivacy: 'public_ok',
+        contentId: '404',
+        contentTitle: 'انیمیشن نمونه کودک',
+        contentRouteHash: '#/films/sample-kids-film',
+        contentAgeGroups: ['child', 'teen'],
+      });
+      const politicalQ = await expertQaService.submitQuestionAsync(memberB, {
+        category: 'political',
+        subject: 'تحلیل سواد رسانه‌ای سیاسی',
+        questionText: 'چگونه خبرهای تحریف‌شده سیاسی را تشخیص دهیم؟',
+        preferredPrivacy: 'public_ok',
+      });
+      assert(
+        privateQ.ok &&
+          contentQ.ok &&
+          politicalQ.ok &&
+          privateQ.data?.visibility === 'private' &&
+          contentQ.data?.contentId === '404' &&
+          JSON.stringify(contentQ.data?.ageGroups) ===
+            JSON.stringify(['child', 'teen']) &&
+          JSON.stringify(politicalQ.data?.ageGroups) === JSON.stringify(['youth']),
+        'Authenticated question submission must persist private default, linked content, and derived ageGroups',
+      );
+
+      // 4. Complete isolation from standard contentRequests & UX Pack 2 lists
+      assert(
+        requestRecords.length === 3 &&
+          requestRecords.every(
+            (r) => r.recordType === 'expert_qa' && !isStandardContentRequest(r),
+          ),
+        'expert_qa records must never pass isStandardContentRequest filter',
+      );
+      const [subs, suggs, vows] = await Promise.all([
+        participationService.listAdminContentSubmissionsAsync(superAdminActor),
+        participationService.listAdminChannelSuggestionsAsync(superAdminActor),
+        participationService.listAdminCulturalVowsAsync(superAdminActor),
+      ]);
+      assert(
+        subs.ok &&
+          subs.data?.length === 0 &&
+          suggs.ok &&
+          suggs.data?.length === 0 &&
+          vows.ok &&
+          vows.data?.length === 0,
+        'expert_qa records must be completely isolated from submissions, channel suggestions, and cultural vows',
+      );
+
+      // Pending count accessible by moderator staff via comments.moderate
+      const initialPending =
+        await expertQaService.countPendingQuestionsAsync(moderatorStaffActor);
+      assert(
+        initialPending === 3,
+        `Expected 3 pending questions for moderator, got ${initialPending}`,
+      );
+
+      // 5. Private answer stays hidden from listPublicQuestionsAsync, visible ONLY in owner's listMyQuestionsAsync
+      const privateReply = await expertQaService.answerOrUpdateQuestionAsync(
+        moderatorStaffActor,
+        privateQ.data!.id,
+        {
+          answerText: 'پاسخ اختصاصی و محرمانه کارشناس برای شما.',
+          answeredByName: 'کارشناس فقهی رسام',
+          visibility: 'private',
+        },
+      );
+      assert(
+        privateReply.ok &&
+          privateReply.data?.status === 'answered' &&
+          privateReply.data?.visibility === 'private',
+        'Expert private reply must save as answered + private',
+      );
+
+      const publicAfterPrivate = await expertQaService.listPublicQuestionsAsync();
+      assert(
+        publicAfterPrivate.length === 0,
+        'Private answered questions and pending questions must never appear in listPublicQuestionsAsync',
+      );
+
+      const memberAMine = await expertQaService.listMyQuestionsAsync(memberA);
+      const memberBMine = await expertQaService.listMyQuestionsAsync(memberB);
+      assert(
+        memberAMine.ok &&
+          memberAMine.data?.length === 2 &&
+          memberAMine.data.some(
+            (q) =>
+              q.id === privateQ.data!.id &&
+              q.answerText === 'پاسخ اختصاصی و محرمانه کارشناس برای شما.',
+          ) &&
+          memberBMine.ok &&
+          memberBMine.data?.length === 1 &&
+          !memberBMine.data.some((q) => q.id === privateQ.data!.id),
+        'listMyQuestionsAsync must return private answers strictly to the owning user',
+      );
+
+      // 6. Public publishing validation + Zero-Leak Child Safety
+      const badPublicNoAge = await expertQaService.answerOrUpdateQuestionAsync(
+        superAdminActor,
+        contentQ.data!.id,
+        {
+          answerText: 'پاسخ تستی',
+          visibility: 'public',
+          ageGroups: [],
+        },
+      );
+      assert(
+        !badPublicNoAge.ok &&
+          badPublicNoAge.statusCode === 400 &&
+          badPublicNoAge.errorCode === 'AGE_GROUPS_REQUIRED',
+        'Public publication with empty ageGroups must fail with 400 AGE_GROUPS_REQUIRED',
+      );
+
+      const pubContentReply = await expertQaService.answerOrUpdateQuestionAsync(
+        superAdminActor,
+        contentQ.data!.id,
+        {
+          answerText: 'پیام اصلی فیلم تقویت دوستی و کمک به دیگران است.',
+          visibility: 'public',
+          ageGroups: ['child', 'teen'],
+        },
+      );
+      const pubPoliticalReply = await expertQaService.answerOrUpdateQuestionAsync(
+        superAdminActor,
+        politicalQ.data!.id,
+        {
+          answerText: 'همیشه منبع اصلی و تاریخ انتشار خبر را بررسی کنید.',
+          visibility: 'public',
+          ageGroups: ['teen', 'youth'],
+        },
+      );
+      assert(
+        pubContentReply.ok && pubPoliticalReply.ok,
+        'Expert public replies with valid ageGroups must succeed',
+      );
+
+      const allPublic = await expertQaService.listPublicQuestionsAsync();
+      const childPublic = await expertQaService.listPublicQuestionsAsync({
+        activeAgeKey: 'child',
+      });
+      const contentOnlyPublic = await expertQaService.listPublicQuestionsAsync({
+        contentId: '404',
+        activeAgeKey: 'child',
+      });
+      assert(
+        allPublic.length === 2 &&
+          childPublic.length === 1 &&
+          childPublic[0].id === contentQ.data!.id &&
+          !childPublic.some((q) => q.id === politicalQ.data!.id) &&
+          contentOnlyPublic.length === 1 &&
+          contentOnlyPublic[0].contentId === '404',
+        'Zero-leak child safety must exclude non-child public Q&As while preserving child-approved & content-linked Q&As',
+      );
+
+      // 7. Standalone #/admin/expert-qa route & RBAC without touching ALL_PERMISSION_KEYS
+      const expertRoute = findAdminRouteSpec('/admin/expert-qa');
+      assert(
+        expertRoute !== null &&
+          expertRoute.id === 'expert-qa' &&
+          expertRoute.hash === '#/admin/expert-qa' &&
+          Array.isArray(expertRoute.requirement) &&
+          expertRoute.requirement.every((p) =>
+            (ALL_PERMISSION_KEYS as readonly string[]).includes(p),
+          ),
+        'Standalone /admin/expert-qa route must use only existing ALL_PERMISSION_KEYS',
+      );
+      assert(
+        canSeeAdminNavItem(superAdminActor, [], expertRoute!.requirement) &&
+          canSeeAdminNavItem(
+            moderatorStaffActor,
+            ['comments.moderate'],
+            expertRoute!.requirement,
+          ) &&
+          canSeeAdminNavItem(
+            moderatorStaffActor,
+            ['requests.manage'],
+            expertRoute!.requirement,
+          ) &&
+          !canSeeAdminNavItem(
+            moderatorStaffActor,
+            ['backup.manage'],
+            expertRoute!.requirement,
+          ) &&
+          !canSeeAdminNavItem(memberA, ['requests.manage'], expertRoute!.requirement),
+        'Admin Expert Q&A sidebar RBAC must allow SuperAdmin & authorized Staff only',
+      );
+
+      // 8. Extension toggles, AI daily quota (1..50), and OfflineStubAiAdapter (zero network / zero secrets)
+      const defaultFlags = await extService.getPublicExtensionFlagsAsync();
+      assert(
+        defaultFlags.expertQaEnabled === true &&
+          defaultFlags.aiAssistantPlaceholderEnabled === false &&
+          defaultFlags.aiDailyQuotaPerUser === 3,
+        'Default Pack 3 extension flags must be ExpertQa=true, AiPlaceholder=false, AiDailyQuota=3',
+      );
+
+      const toggleOff = await extService.setExtensionFlagAsync(
+        superAdminActor,
+        EXTENSION_EXPERT_QA_ENABLED_KEY,
+        false,
+      );
+      const toggleAiOn = await extService.setExtensionFlagAsync(
+        superAdminActor,
+        EXTENSION_AI_ASSISTANT_PLACEHOLDER_ENABLED_KEY,
+        true,
+      );
+      const badQuotaLow = await extService.saveAiDailyQuotaPerUserAsync(
+        superAdminActor,
+        0,
+      );
+      const badQuotaHigh = await extService.saveAiDailyQuotaPerUserAsync(
+        superAdminActor,
+        51,
+      );
+      const goodQuota = await extService.saveAiDailyQuotaPerUserAsync(
+        superAdminActor,
+        10,
+      );
+      assert(
+        toggleOff.ok &&
+          toggleOff.data?.expertQaEnabled === false &&
+          toggleAiOn.ok &&
+          toggleAiOn.data?.aiAssistantPlaceholderEnabled === true &&
+          !badQuotaLow.ok &&
+          badQuotaLow.statusCode === 400 &&
+          !badQuotaHigh.ok &&
+          badQuotaHigh.statusCode === 400 &&
+          goodQuota.ok &&
+          goodQuota.data?.aiDailyQuotaPerUser === 10,
+        'Extension toggles and AI daily quota (1..50) must validate and persist cleanly',
+      );
+
+      const aiStub = new OfflineStubAiAdapter();
+      const aiStatus = aiStub.getStatus(10);
+      const aiQuota = await aiStub.checkQuota(memberA.id, 10);
+      const aiResp = await aiStub.askAboutContent(
+        {
+          contentId: '404',
+          question: 'خلاصه این کلیپ چیست؟',
+          language: 'fa',
+          ageGroup: 'child',
+          contextExcerpt: 'متن نمونه زیرنویس',
+          userId: memberA.id,
+        },
+        10,
+      );
+      assert(
+        aiStub.mode === 'stub_disabled' &&
+          aiStatus.mode === 'stub_disabled' &&
+          aiStatus.isEnabled === false &&
+          aiStatus.dailyQuotaPerUser === 10 &&
+          aiQuota.allowed === false &&
+          aiQuota.reasonCode === 'ADAPTER_DISABLED' &&
+          aiQuota.dailyLimit === 10 &&
+          !aiResp.ok &&
+          aiResp.statusCode === 501 &&
+          aiResp.errorCode === 'AI_ASSISTANT_OFFLINE_STUB',
+        'OfflineStubAiAdapter must remain offline, disabled by default, and secret-free',
       );
     },
   },

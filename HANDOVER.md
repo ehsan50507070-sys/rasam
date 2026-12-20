@@ -292,6 +292,27 @@
 
 ---
 
+## ۸.۱۰. بسته ۳ سیستم پرسش‌وپاسخ کارشناس و پایه هوش مصنوعی (UX Upgrade Pack 3 — بدون تغییر در `DB_VERSION = 35`)
+
+سیستم پرسش‌وپاسخ انسانی کارشناس و زیرساخت ماژولار آداپتور هوش مصنوعی (خاموش به‌صورت پیش‌فرض و عاری از کلید API در کلاینت) بدون تغییر در `DB_VERSION = 35`، `FEATURE_FLAG_KEYS` (۷ کلید) و `ALL_PERMISSION_KEYS` (۱۰ کلید) پیاده‌سازی شدند:
+1. **مدل و سرویس پرسش‌وپاسخ کارشناس (`src/core/services/expertQaService.ts`):**
+   - ذخیره‌سازی ایزوله در استور موجود `contentRequests` با تفکیک‌کننده `recordType: 'expert_qa'` (شمول خودکار در بکاپ `.bak` و سندباکس بازیابی؛ صفر تداخل با درخواست‌های محتوا، ارسال محتوا، کانال‌ها و نذر فرهنگی).
+   - اعمال قفل ورود در لایه سرویس (`401 AUTH_REQUIRED` برای مهمان/غیرفعال در `submitQuestionAsync` و `listMyQuestionsAsync`)، وضعیت پیش‌فرض امن `visibility: 'private'`، پاک‌سازی متن ساده (ضد XSS بدون اجرای HTML خام) و اجرای **خط قرمز صفر نشت کودک** در `listPublicQuestionsAsync` (در فیلتر `child` فقط پرسش‌وپاسخ‌های دارای `'child'` در `ageGroups` نمایش داده می‌شوند).
+2. **صفحه عمومی «پرسش از کارشناس» (`#/ask-expert` — `AskExpertPage.tsx`) و ناوبری:**
+   - کنترل‌شده توسط `Extension.ExpertQaEnabled` (پیش‌فرض روشن؛ نمایش پویا در منوی اصلی هدر، کشوی موبایل و فوتر).
+   - ساختار ۳ تبه واکنش‌گرا: (۱) **پرسش‌وپاسخ‌های منتخب (عمومی)** با فیلتر دسته‌بندی، جستجو، لینک مستقیم محتوای مرتبط و فیلتر امن کودک، (۲) **ثبت پرسش جدید** (پشت `ParticipationLoginGate` با گزینه ترجیح محرمانگی)، و (۳) **سؤالات من و پیگیری پاسخ** (پشت `ParticipationLoginGate` با نمایش پاسخ‌های خصوصی و عمومی کاربر).
+3. **باکس پرسش درباره هر محتوا (`ContentExpertQaSection.tsx` در `ContentDetailPage`، `FilmDetailPage` و `BookDetailPage`):**
+   - نمایش پرسش‌وپاسخ‌های عمومی پاسخ‌داده‌شده همان اثر (با فیلتر امن کودک) + فرم سریع طرح سؤال بدون خروج از صفحه (یا `ParticipationLoginGate` جمع‌وجور با بازگشت به همان صفحه).
+   - هنگام روشن بودن کلید اختیاری `Extension.AiAssistantPlaceholderEnabled` (پیش‌فرض خاموش)، تب دوم اطلاع‌رسانی **«دستیار هوشمند این محتوا (به‌زودی)»** با نمایش سقف سهمیه روزانه تنظیم‌شده (`Extension.AiDailyQuotaPerUser`) و صفر تماس شبکه خارجی نمایش داده می‌شود.
+4. **میز پاسخ‌گویی کارشناس در پنل ادمین (`#/admin/expert-qa` — `AdminExpertQaPage.tsx`):**
+   - آیتم مستقل در سایدبار ادمین با شمارنده زنده تعداد سؤالات «در انتظار پاسخ» و دسترسی صرفاً با مجوزهای موجود `['requests.manage', 'comments.moderate']`.
+   - کارت‌های KPI، فیلتر وضعیت/دسته/نوع انتشار و جستجو، هشدار آشکار محرمانگی در صورت انتخاب «انتشار عمومی» برای سؤالی که کاربر خصوصی خواسته است، انتخاب چند رده سنی مجاز (`child`/`teen`/`youth`) هنگام انتشار عمومی، ذخیره/ویرایش پاسخ، بستن و حذف سؤال.
+5. **پایه آداپتور هوش مصنوعی (`src/core/services/aiAssistantAdapter.ts`) و تنظیمات توسعه‌ای (`AdminExtensionModulesPanel.tsx`):**
+   - قرارداد `AiAssistantAdapter` (`getStatus`، `checkQuota`، `askAboutContent` با `contextExcerpt` آماده RAG سرور چابکان) و پیاده‌سازی آفلاین `OfflineStubAiAdapter` (`mode: 'stub_disabled'`).
+   - افزودن کلیدهای `Extension.ExpertQaEnabled`، `Extension.AiAssistantPlaceholderEnabled` و فیلد عددی `Extension.AiDailyQuotaPerUser` (۱ تا ۵۰، پیش‌فرض ۳) در کارت «ماژول‌های توسعه‌ای» داخل `AdminSettingsPage.tsx`.
+
+---
+
 ## ۹. قوانین و مرزهای غیرقابل‌تغییر پروژه (Immutable Guardrails)
 
 1. **قفل کلیدهای سیستم:**

@@ -106,6 +106,11 @@ const LazyAdminCulturalVowPage = lazy(() =>
     default: m.AdminCulturalVowPage,
   })),
 );
+const LazyAdminExpertQaPage = lazy(() =>
+  import('../admin/pages/AdminExpertQaPage').then((m) => ({
+    default: m.AdminExpertQaPage,
+  })),
+);
 const LazyAdminSmartImportPage = lazy(() =>
   import('../admin/pages/AdminSmartImportPage').then((m) => ({
     default: m.AdminSmartImportPage,
@@ -573,6 +578,10 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
       case 'cultural-vow':
         return withLazyFallback(
           <LazyAdminCulturalVowPage currentRoute={routeState.fullHash} />,
+        );
+      case 'expert-qa':
+        return withLazyFallback(
+          <LazyAdminExpertQaPage currentRoute={routeState.fullHash} />,
         );
       case 'layout':
         return withLazyFallback(<LazyAdminLayoutPage currentRoute={routeState.fullHash} />);

@@ -854,6 +854,8 @@ export const faHealthTestsResources = {
   "tests.stage48.uxPack2PatchRegressions.desc": "تأیید می‌کند هر ۴ متد ثبت مشارکت و نذر برای مهمان خطای ۴۰۱ AUTH_REQUIRED برمی‌گردانند و برای عضو واردشده userId را ذخیره می‌کنند، آپلود SVG جعلی در آیکون کانال رد شده و آیکون PNG معتبر در تنظیمات رسمی/معتبر ذخیره می‌گردد، و لینک نذر فرهنگی از هدر دسکتاپ حذف و به بنر پایین صفحه اصلی منتقل شده است.",
   "tests.stage48.uxPack2Patch2Regressions.name": "رگرسیون اصلاحیه ۲ بسته ۲ (چندانتخابی شدن رده سنی کانال‌ها + فیلتر امن کودک + صفحه مستقل نذر فرهنگی در ادمین)",
   "tests.stage48.uxPack2Patch2Regressions.desc": "تأیید می‌کند آرایه ageGroups با سازگاری عقب‌رو (adult→youth، all→هر ۳ رده) ذخیره و در ارتقای ۱کلیکی کانال پیشنهادی عیناً منتقل می‌شود، رده خالی رد می‌گردد، در فیلتر کودک نشت صفر برقرار است و صفحه مستقل #/admin/cultural-vow بدون تغییر در ALL_PERMISSION_KEYS (۱۰) و DB_VERSION=35 ثبت شده است.",
+  "tests.stage48.uxPack3ExpertQaAndAiStub.name": "رگرسیون بسته ۳ (پرسش‌وپاسخ کارشناس + ایزوله‌سازی expert_qa + فیلتر صفر نشت کودک + پایه آفلاین هوش مصنوعی)",
+  "tests.stage48.uxPack3ExpertQaAndAiStub.desc": "تأیید می‌کند DB_VERSION=35، FEATURE_FLAG_KEYS=7 و ALL_PERMISSION_KEYS=10 ثابت مانده‌اند، ثبت سؤال مهمان ۴۰۱ می‌دهد، رکوردهای expert_qa کاملاً از درخواست‌ها/مشارکت/نذر جدا هستند، سؤالات خصوصی فقط در سؤالات من نمایش می‌یابند، فیلتر کودک نشت صفر دارد و OfflineStubAiAdapter بدون کلید و شبکه کار می‌کند.",
 } as const;
 
 

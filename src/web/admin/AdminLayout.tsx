@@ -8,6 +8,7 @@ import {
   Globe,
   HardDriveUpload,
   HeartHandshake,
+  HelpCircle,
   Home,
   Inbox,
   KeyRound,
@@ -63,6 +64,8 @@ function renderNavIcon(id: string) {
       return <Inbox className={iconClass} aria-hidden="true" />;
     case 'cultural-vow':
       return <HeartHandshake className={iconClass} aria-hidden="true" />;
+    case 'expert-qa':
+      return <HelpCircle className={iconClass} aria-hidden="true" />;
     case 'comments':
       return <MessageSquare className={iconClass} aria-hidden="true" />;
     case 'users':
@@ -99,6 +102,7 @@ export function AdminLayout({ currentRoute, children }: AdminLayoutProps) {
     brokenCount: number;
     isStale: boolean;
   } | null>(null);
+  const [pendingExpertQaCount, setPendingExpertQaCount] = useState(0);
 
   useEffect(() => {
     void loadLocaleNamespaceAsync('admin');
@@ -112,6 +116,7 @@ export function AdminLayout({ currentRoute, children }: AdminLayoutProps) {
       canSeeAdminNavItem(currentUser, userPermissions, item.requirement),
   );
   const canSeeLinkHealth = visibleItems.some((item) => item.id === 'link-health');
+  const canSeeExpertQa = visibleItems.some((item) => item.id === 'expert-qa');
 
   useEffect(() => {
     if (!canSeeLinkHealth || !currentUser) {
@@ -136,6 +141,33 @@ export function AdminLayout({ currentRoute, children }: AdminLayoutProps) {
       active = false;
     };
   }, [canSeeLinkHealth, currentUser, normalizedPath]);
+
+  useEffect(() => {
+    if (!canSeeExpertQa || !currentUser) {
+      setPendingExpertQaCount(0);
+      return;
+    }
+    let active = true;
+    const refreshPending = async () => {
+      try {
+        await appContainer.ensureInitializedAtStartup();
+        const count =
+          await appContainer.expertQaService.countPendingQuestionsAsync(currentUser);
+        if (active) {
+          setPendingExpertQaCount(count);
+        }
+      } catch {
+        // Never block admin navigation on counter readout
+      }
+    };
+    void refreshPending();
+    const handler = () => void refreshPending();
+    window.addEventListener('meraj:expert-qa-changed', handler);
+    return () => {
+      active = false;
+      window.removeEventListener('meraj:expert-qa-changed', handler);
+    };
+  }, [canSeeExpertQa, currentUser, normalizedPath]);
 
   const roleLabelKey: ResourceKey =
     currentUser?.role === 'SuperAdmin'
@@ -169,6 +201,20 @@ export function AdminLayout({ currentRoute, children }: AdminLayoutProps) {
           >
             {renderNavIcon(item.id)}
             <span className="truncate flex-1">{t(item.labelKey)}</span>
+            {item.id === 'expert-qa' && pendingExpertQaCount > 0 && (
+              <span
+                aria-label={t('admin.expertQa.pendingBadgeAria', {
+                  count: formatNumber(pendingExpertQaCount, language),
+                })}
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums-strict ${
+                  isActive
+                    ? 'bg-white/20 text-white'
+                    : 'bg-amber-500/20 text-amber-800 dark:text-amber-200'
+                }`}
+              >
+                {formatNumber(pendingExpertQaCount, language)}
+              </span>
+            )}
             {item.id === 'link-health' && linkHealthBadge && linkHealthBadge.brokenCount > 0 && (
               <span
                 className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums-strict ${

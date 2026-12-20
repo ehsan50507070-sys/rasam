@@ -68,6 +68,7 @@ import {
   type VideoQualityRendition,
   type VideoSubtitleTrack,
 } from '../components/players/VideoPlayerBox';
+import { ContentExpertQaSection } from '../components/ContentExpertQaSection';
 import { SeeAlsoSection } from '../components/SeeAlsoSection';
 import { Alert, Breadcrumb, Button, type BreadcrumbItem } from '../components/ui';
 import { useAgeVisualTheme } from '../components/themes/AgeThemeController';
@@ -1612,6 +1613,14 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
 
         {/* Advisory Poll Box (Stage 46) */}
         <ContentAdvisoryPollBox content={detail.item} />
+
+        {/* UX Pack 3: Expert Q&A (and optional offline AI placeholder) about this film */}
+        <ContentExpertQaSection
+          contentId={detail.item.id}
+          contentTitle={detail.item.title}
+          contentRouteHash={`#/films/${encodeURIComponent(detail.item.slug)}`}
+          contentAgeGroupKeys={detail.targetAgeGroups.map((ag) => ag.key)}
+        />
 
         {/* Comments Section */}
         <ContentCommentsSection contentId={detail.item.id} contentSlug={detail.item.slug} />

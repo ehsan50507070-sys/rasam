@@ -72,6 +72,7 @@ import {
   type VideoQualityRendition,
   type VideoSubtitleTrack,
 } from '../components/players/VideoPlayerBox';
+import { ContentExpertQaSection } from '../components/ContentExpertQaSection';
 import { SeeAlsoSection } from '../components/SeeAlsoSection';
 import {
   Alert,
@@ -1935,6 +1936,14 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
 
         {/* Advisory Poll Box (Stage 46 — advisory only, never auto-mutates content) */}
         <ContentAdvisoryPollBox content={detail.item} />
+
+        {/* UX Pack 3: Expert Q&A (and optional offline AI placeholder) about this content */}
+        <ContentExpertQaSection
+          contentId={detail.item.id}
+          contentTitle={detail.item.title}
+          contentRouteHash={`#/content/${encodeURIComponent(detail.item.slug)}`}
+          contentAgeGroupKeys={detail.targetAgeGroups.map((ag) => ag.key)}
+        />
 
         {/* Comments Section (Automatically hidden when FeatureFlag('Comments') is disabled) */}
         <ContentCommentsSection

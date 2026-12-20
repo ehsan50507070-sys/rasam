@@ -92,6 +92,7 @@ export function MainLayout({
   const [footerPages, setFooterPages] = useState<StaticPage[]>([]);
   const [officialChannels, setOfficialChannels] = useState<OfficialChannelItem[]>([]);
   const [isCulturalVowEnabled, setIsCulturalVowEnabled] = useState(true);
+  const [isExpertQaEnabled, setIsExpertQaEnabled] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() => isBrowserOnline());
@@ -147,6 +148,7 @@ export function MainLayout({
     normalizedPath === '/games' || normalizedPath.startsWith('/games/');
   const isRequestsActive = normalizedPath === '/requests';
   const isCulturalVowActive = normalizedPath === '/cultural-vow';
+  const isAskExpertActive = normalizedPath === '/ask-expert';
 
   useEffect(() => {
     let active = true;
@@ -236,6 +238,7 @@ export function MainLayout({
         await appContainer.extensionSettingsService.getPublicExtensionFlagsAsync();
       if (active) {
         setIsCulturalVowEnabled(flags.culturalVowEnabled);
+        setIsExpertQaEnabled(flags.expertQaEnabled);
       }
     };
 
@@ -611,6 +614,19 @@ export function MainLayout({
                   </a>
                 )}
 
+                {isExpertQaEnabled && (
+                  <a
+                    href="#/ask-expert"
+                    className={`whitespace-nowrap shrink-0 py-1 hover:underline underline-offset-4 transition-colors ${
+                      isAskExpertActive
+                        ? 'font-bold text-[var(--color-text)] underline'
+                        : 'text-[var(--color-muted)] hover:text-[var(--color-text)]'
+                    }`}
+                  >
+                    {t('layout.nav.askExpert')}
+                  </a>
+                )}
+
                 <a
                   href="#/health"
                   className={`whitespace-nowrap shrink-0 py-1 hover:underline underline-offset-4 transition-colors ${
@@ -770,6 +786,19 @@ export function MainLayout({
                     }`}
                   >
                     {t('layout.nav.requests')}
+                  </a>
+                )}
+                {isExpertQaEnabled && (
+                  <a
+                    href="#/ask-expert"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={`px-2.5 py-2 rounded-[var(--radius-control)] transition-colors ${
+                      isAskExpertActive
+                        ? 'font-bold bg-[var(--color-surface-alt)] text-[var(--color-primary)]'
+                        : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+                    }`}
+                  >
+                    {t('layout.nav.askExpert')}
                   </a>
                 )}
                 {isCulturalVowEnabled && (
@@ -1055,6 +1084,13 @@ export function MainLayout({
                   <li>
                     <a href="#/requests" className="hover:text-[var(--color-text)] hover:underline underline-offset-4">
                       {t('layout.footer.linkRequests')}
+                    </a>
+                  </li>
+                )}
+                {isExpertQaEnabled && (
+                  <li>
+                    <a href="#/ask-expert" className="hover:text-[var(--color-text)] hover:underline underline-offset-4">
+                      {t('layout.footer.linkAskExpert')}
                     </a>
                   </li>
                 )}

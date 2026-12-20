@@ -99,6 +99,14 @@ export const ADMIN_ROUTES: readonly AdminRouteSpec[] = [
     permissionDescKey: 'admin.culturalVowPage.navDesc',
   },
   {
+    id: 'expert-qa',
+    path: '/admin/expert-qa',
+    hash: '#/admin/expert-qa',
+    labelKey: 'admin.nav.expertQa',
+    requirement: ['requests.manage', 'comments.moderate'],
+    permissionDescKey: 'admin.expertQa.navDesc',
+  },
+  {
     id: 'comments',
     path: '/admin/comments',
     hash: '#/admin/comments',

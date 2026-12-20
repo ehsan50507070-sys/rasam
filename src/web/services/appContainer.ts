@@ -26,7 +26,12 @@ import { InitialSuperAdminService } from '../../core/services/initialSuperAdminS
 import { InteractionService } from '../../core/services/interactionService';
 import { LayoutManagementService } from '../../core/services/layoutManagementService';
 import { LinkHealthService } from '../../core/services/linkHealthService';
+import {
+  OfflineStubAiAdapter,
+  type AiAssistantAdapter,
+} from '../../core/services/aiAssistantAdapter';
 import { AudienceParticipationService } from '../../core/services/audienceParticipationService';
+import { ExpertQaService } from '../../core/services/expertQaService';
 import { ExtensionSettingsService } from '../../core/services/extensionSettingsService';
 import { OfflineReadingService } from '../../core/services/offlineReadingService';
 import { OfficialChannelsService } from '../../core/services/officialChannelsService';
@@ -199,7 +204,9 @@ export interface AppContainer {
   officialChannelsService: OfficialChannelsService;
   extensionSettingsService: ExtensionSettingsService;
   paymentGatewayAdapter: PaymentGatewayAdapter;
+  aiAssistantAdapter: AiAssistantAdapter;
   audienceParticipationService: AudienceParticipationService;
+  expertQaService: ExpertQaService;
   fileUploadService: FileUploadService;
   taxonomyService: TaxonomyService;
   contentManagementService: ContentManagementService;
@@ -462,11 +469,18 @@ const extensionSettingsService = new ExtensionSettingsService(
   logger,
 );
 const paymentGatewayAdapter: PaymentGatewayAdapter = new OfflineStubPaymentAdapter();
+const aiAssistantAdapter: AiAssistantAdapter = new OfflineStubAiAdapter();
 const audienceParticipationService = new AudienceParticipationService({
   contentRequestRepository,
   adminRepository,
   fileStorage,
   extensionSettingsService,
+  permissionPolicyService,
+  clock,
+  logger,
+});
+const expertQaService = new ExpertQaService({
+  contentRequestRepository,
   permissionPolicyService,
   clock,
   logger,
@@ -1122,7 +1136,9 @@ export const appContainer: AppContainer = {
   officialChannelsService,
   extensionSettingsService,
   paymentGatewayAdapter,
+  aiAssistantAdapter,
   audienceParticipationService,
+  expertQaService,
   fileUploadService,
   taxonomyService,
   contentManagementService,

@@ -44,6 +44,9 @@ function resolveDefaultRouteTitleKey(normalizedPath: string): ResourceKey {
   if (normalizedPath === '/requests') {
     return 'meta.title.requests';
   }
+  if (normalizedPath === '/ask-expert') {
+    return 'meta.title.askExpert';
+  }
   if (normalizedPath.startsWith('/p/')) {
     return 'meta.title.staticPage';
   }

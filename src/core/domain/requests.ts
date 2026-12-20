@@ -10,7 +10,8 @@ export type ParticipationRecordType =
   | 'content_submission'
   | 'channel_suggestion'
   | 'cultural_vow_participation'
-  | 'cultural_vow_donation';
+  | 'cultural_vow_donation'
+  | 'expert_qa';
 
 export interface ContentRequestItem {
   id: number;
