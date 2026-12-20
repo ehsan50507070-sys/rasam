@@ -481,6 +481,7 @@ const audienceParticipationService = new AudienceParticipationService({
 });
 const expertQaService = new ExpertQaService({
   contentRequestRepository,
+  adminRepository,
   permissionPolicyService,
   clock,
   logger,

@@ -3127,15 +3127,80 @@ export const stage48Tests: readonly UnitTestCase[] = [
       });
       const expertQaService = new ExpertQaService({
         contentRequestRepository: mockRequestRepo,
+        adminRepository: mockAdminRepo,
         permissionPolicyService: mockPolicy,
         clock: fixedClock,
         logger: noopLogger,
       });
 
-      // 2. Service-level Login Gate for guests & inactive users
+      // 2. Categories start 100% EMPTY (zero hardcoded defaults)
+      const initialCategories = await expertQaService.listCategoriesAsync();
+      assert(
+        initialCategories.length === 0,
+        `Expert Q&A categories must start completely empty ([]), got ${initialCategories.length}`,
+      );
+
+      // Admin-only category CRUD: create, rename, reorder
+      const guestCreateCat = await expertQaService.createCategoryAsync(
+        memberA,
+        'موضوع غیرمجاز',
+      );
+      assert(
+        !guestCreateCat.ok && guestCreateCat.statusCode === 403,
+        'Member must be forbidden from creating Q&A categories',
+      );
+
+      const cat1 = await expertQaService.createCategoryAsync(
+        superAdminActor,
+        'پرسش‌های کاربردی سایت',
+      );
+      const cat2 = await expertQaService.createCategoryAsync(
+        moderatorStaffActor,
+        'تربیتی و خانواده',
+      );
+      assert(
+        cat1.ok &&
+          cat2.ok &&
+          cat1.data?.id !== cat2.data?.id &&
+          cat1.data?.order === 0 &&
+          cat2.data?.order === 1,
+        'Authorized staff/admin must be able to create Q&A categories',
+      );
+
+      const dupCat = await expertQaService.createCategoryAsync(
+        superAdminActor,
+        'تربیتی و خانواده',
+      );
+      assert(
+        !dupCat.ok && dupCat.statusCode === 400,
+        'Duplicate category title must be rejected',
+      );
+
+      const renamedCat1 = await expertQaService.updateCategoryAsync(
+        superAdminActor,
+        cat1.data!.id,
+        'راهنمای استفاده از رسام',
+      );
+      assert(
+        renamedCat1.ok && renamedCat1.data?.title === 'راهنمای استفاده از رسام',
+        'Category rename must persist',
+      );
+
+      const reordered = await expertQaService.reorderCategoryAsync(
+        superAdminActor,
+        cat2.data!.id,
+        'up',
+      );
+      assert(
+        reordered.ok &&
+          reordered.data?.[0].id === cat2.data!.id &&
+          reordered.data?.[1].id === cat1.data!.id,
+        'Category reordering must update sortOrder cleanly',
+      );
+
+      // 3. Service-level Login Gate for guests & inactive users
       for (const unauth of [null, inactiveMember]) {
         const denySubmit = await expertQaService.submitQuestionAsync(unauth, {
-          category: 'religious',
           subject: 'سؤال مهمان',
           questionText: 'آیا مهمان می‌تواند سؤال ثبت کند؟',
         });
@@ -3152,48 +3217,178 @@ export const stage48Tests: readonly UnitTestCase[] = [
         );
       }
 
-      // 3. Submit private religious Q, content-linked child/teen Q, and youth political Q
-      const privateQ = await expertQaService.submitQuestionAsync(memberA, {
-        category: 'religious',
-        subject: 'پرسش شخصی مذهبی',
-        questionText: 'لطفاً پاسخ این سؤال شخصی فقط برای خودم نمایش داده شود.',
-        preferredPrivacy: 'private',
+      // 4. Submit personal questions (with and without category / linked content)
+      const personalQ = await expertQaService.submitQuestionAsync(memberA, {
+        categoryId: cat2.data!.id,
+        subject: 'پرسش شخصی تربیتی',
+        questionText: 'چگونه زمان تماشای محتوا برای فرزندم را مدیریت کنم؟',
       });
       const contentQ = await expertQaService.submitQuestionAsync(memberA, {
-        category: 'content',
         subject: 'پرسش درباره داستان فیلم',
         questionText: 'پیام اصلی بخش پایانی این فیلم برای کودکان چیست؟',
-        preferredPrivacy: 'public_ok',
         contentId: '404',
         contentTitle: 'انیمیشن نمونه کودک',
         contentRouteHash: '#/films/sample-kids-film',
-        contentAgeGroups: ['child', 'teen'],
       });
-      const politicalQ = await expertQaService.submitQuestionAsync(memberB, {
-        category: 'political',
-        subject: 'تحلیل سواد رسانه‌ای سیاسی',
-        questionText: 'چگونه خبرهای تحریف‌شده سیاسی را تشخیص دهیم؟',
-        preferredPrivacy: 'public_ok',
+      const memberBQ = await expertQaService.submitQuestionAsync(memberB, {
+        categoryId: cat1.data!.id,
+        subject: 'پخش زیرنویس انگلیسی',
+        questionText: 'چطور زیرنویس دوزبانه را در پخش‌کننده فعال کنم؟',
       });
       assert(
-        privateQ.ok &&
+        personalQ.ok &&
           contentQ.ok &&
-          politicalQ.ok &&
-          privateQ.data?.visibility === 'private' &&
+          memberBQ.ok &&
+          personalQ.data?.categoryId === cat2.data!.id &&
+          contentQ.data?.categoryId === undefined &&
           contentQ.data?.contentId === '404' &&
-          JSON.stringify(contentQ.data?.ageGroups) ===
-            JSON.stringify(['child', 'teen']) &&
-          JSON.stringify(politicalQ.data?.ageGroups) === JSON.stringify(['youth']),
-        'Authenticated question submission must persist private default, linked content, and derived ageGroups',
+          memberBQ.data?.status === 'pending',
+        'Authenticated personal questions must persist with optional categoryId and linked content',
       );
 
-      // 4. Complete isolation from standard contentRequests & UX Pack 2 lists
+      // Pending count accessible by moderator staff via comments.moderate
+      const initialPending =
+        await expertQaService.countPendingQuestionsAsync(moderatorStaffActor);
       assert(
-        requestRecords.length === 3 &&
+        initialPending === 3,
+        `Expected 3 pending questions for moderator, got ${initialPending}`,
+      );
+
+      // 5. Personal expert answers visible ONLY to owning user (and admin desk)
+      const replyPersonal = await expertQaService.answerQuestionAsync(
+        moderatorStaffActor,
+        personalQ.data!.id,
+        {
+          answerText: 'پاسخ اختصاصی کارشناس تربیتی برای شما.',
+          answeredByName: 'کارشناس تربیتی رسام',
+        },
+      );
+      const replyContent = await expertQaService.answerQuestionAsync(
+        superAdminActor,
+        contentQ.data!.id,
+        {
+          answerText: 'پیام اصلی فیلم تقویت دوستی و همکاری میان کودکان است.',
+          answeredByName: 'کارشناس کودک و نوجوان',
+        },
+      );
+      assert(
+        replyPersonal.ok &&
+          replyPersonal.data?.status === 'answered' &&
+          replyContent.ok &&
+          replyContent.data?.status === 'answered',
+        'Expert replies must mark personal questions as answered',
+      );
+
+      const memberAMine = await expertQaService.listMyQuestionsAsync(memberA);
+      const memberBMine = await expertQaService.listMyQuestionsAsync(memberB);
+      assert(
+        memberAMine.ok &&
+          memberAMine.data?.length === 2 &&
+          memberAMine.data.some(
+            (q) =>
+              q.id === personalQ.data!.id &&
+              q.answerText === 'پاسخ اختصاصی کارشناس تربیتی برای شما.',
+          ) &&
+          memberBMine.ok &&
+          memberBMine.data?.length === 1 &&
+          !memberBMine.data.some((q) => q.id === personalQ.data!.id),
+        'listMyQuestionsAsync must isolate personal questions and answers strictly per owning user',
+      );
+
+      // Answering a personal question NEVER exposes it in public FAQs automatically
+      const faqsBeforeCreate = await expertQaService.listPublicFaqsAsync();
+      assert(
+        faqsBeforeCreate.length === 0,
+        'Answered personal questions must never automatically appear in public FAQs',
+      );
+
+      // 6. Admin FAQ CRUD + Zero-Leak Child Safety + Anonymized Promote-to-FAQ
+      const badFaqNoAge = await expertQaService.createFaqAsync(superAdminActor, {
+        question: 'سؤال بدون رده سنی',
+        answer: 'پاسخ آزمایشی بدون رده سنی',
+        ageGroups: [],
+      });
+      assert(
+        !badFaqNoAge.ok &&
+          badFaqNoAge.statusCode === 400 &&
+          badFaqNoAge.errorCode === 'AGE_GROUPS_REQUIRED',
+        'Creating an FAQ with empty ageGroups must fail with 400 AGE_GROUPS_REQUIRED',
+      );
+
+      const youthFaq = await expertQaService.createFaqAsync(superAdminActor, {
+        categoryId: cat1.data!.id,
+        question: 'چگونه محتواهای تحلیلی جوان و بزرگسال را فیلتر کنیم؟',
+        answer: 'از نوار فیلتر رده سنی گزینه جوان و بزرگسال را انتخاب کنید.',
+        ageGroups: ['teen', 'youth'],
+        isActive: true,
+      });
+      const inactiveChildFaq = await expertQaService.createFaqAsync(
+        superAdminActor,
+        {
+          question: 'سؤال غیرفعال کودک',
+          answer: 'این مورد نباید در فهرست عمومی نمایش داده شود.',
+          ageGroups: ['child'],
+          isActive: false,
+        },
+      );
+      assert(
+        youthFaq.ok && inactiveChildFaq.ok && inactiveChildFaq.data?.isActive === false,
+        'Admin FAQ creation must succeed for valid payloads',
+      );
+
+      // Promote answered content-linked question to an ANONYMIZED public FAQ
+      const promoted = await expertQaService.promoteQuestionToFaqAsync(
+        superAdminActor,
+        contentQ.data!.id,
+        {
+          question: 'پیام اصلی انیمیشن نمونه کودک چیست؟',
+          answer: 'این انیمیشن بر تقویت دوستی و کمک به دیگران تأکید دارد.',
+          categoryId: cat2.data!.id,
+          contentId: '404',
+          contentTitle: 'انیمیشن نمونه کودک',
+          contentRouteHash: '#/films/sample-kids-film',
+          ageGroups: ['child', 'teen'],
+          isActive: true,
+        },
+      );
+      assert(
+        promoted.ok &&
+          promoted.data?.faq.contentId === '404' &&
+          promoted.data?.question.promotedFaqId === promoted.data?.faq.id &&
+          !('userId' in promoted.data!.faq) &&
+          !('userDisplayName' in promoted.data!.faq),
+        'promoteQuestionToFaqAsync must create an anonymized FAQ linked to content and stamp promotedFaqId on source question',
+      );
+
+      // Zero-leak Child Safety on listPublicFaqsAsync
+      const allPublicFaqs = await expertQaService.listPublicFaqsAsync();
+      const childPublicFaqs = await expertQaService.listPublicFaqsAsync({
+        ageGroupFilter: 'child',
+      });
+      const contentChildFaqs = await expertQaService.listPublicFaqsAsync({
+        contentId: '404',
+        ageGroupFilter: 'child',
+      });
+      assert(
+        allPublicFaqs.length === 2 &&
+          childPublicFaqs.length === 1 &&
+          childPublicFaqs[0].id === promoted.data!.faq.id &&
+          !childPublicFaqs.some((f) => f.id === youthFaq.data!.id) &&
+          !childPublicFaqs.some((f) => f.id === inactiveChildFaq.data!.id) &&
+          contentChildFaqs.length === 1 &&
+          contentChildFaqs[0].contentId === '404',
+        'Zero-leak child safety must return ONLY active child-approved FAQs in child mode and exclude inactive/non-child FAQs',
+      );
+
+      // 7. Complete isolation of BOTH expert_qa AND expert_faq from standard contentRequests & UX Pack 2 lists
+      assert(
+        requestRecords.length === 6 &&
           requestRecords.every(
-            (r) => r.recordType === 'expert_qa' && !isStandardContentRequest(r),
+            (r) =>
+              (r.recordType === 'expert_qa' || r.recordType === 'expert_faq') &&
+              !isStandardContentRequest(r),
           ),
-        'expert_qa records must never pass isStandardContentRequest filter',
+        'expert_qa and expert_faq records must never pass isStandardContentRequest filter',
       );
       const [subs, suggs, vows] = await Promise.all([
         participationService.listAdminContentSubmissionsAsync(superAdminActor),
@@ -3207,115 +3402,48 @@ export const stage48Tests: readonly UnitTestCase[] = [
           suggs.data?.length === 0 &&
           vows.ok &&
           vows.data?.length === 0,
-        'expert_qa records must be completely isolated from submissions, channel suggestions, and cultural vows',
+        'expert_qa and expert_faq records must be completely isolated from submissions, channel suggestions, and cultural vows',
       );
 
-      // Pending count accessible by moderator staff via comments.moderate
-      const initialPending =
-        await expertQaService.countPendingQuestionsAsync(moderatorStaffActor);
-      assert(
-        initialPending === 3,
-        `Expected 3 pending questions for moderator, got ${initialPending}`,
-      );
-
-      // 5. Private answer stays hidden from listPublicQuestionsAsync, visible ONLY in owner's listMyQuestionsAsync
-      const privateReply = await expertQaService.answerOrUpdateQuestionAsync(
-        moderatorStaffActor,
-        privateQ.data!.id,
-        {
-          answerText: 'پاسخ اختصاصی و محرمانه کارشناس برای شما.',
-          answeredByName: 'کارشناس فقهی رسام',
-          visibility: 'private',
-        },
-      );
-      assert(
-        privateReply.ok &&
-          privateReply.data?.status === 'answered' &&
-          privateReply.data?.visibility === 'private',
-        'Expert private reply must save as answered + private',
-      );
-
-      const publicAfterPrivate = await expertQaService.listPublicQuestionsAsync();
-      assert(
-        publicAfterPrivate.length === 0,
-        'Private answered questions and pending questions must never appear in listPublicQuestionsAsync',
-      );
-
-      const memberAMine = await expertQaService.listMyQuestionsAsync(memberA);
-      const memberBMine = await expertQaService.listMyQuestionsAsync(memberB);
-      assert(
-        memberAMine.ok &&
-          memberAMine.data?.length === 2 &&
-          memberAMine.data.some(
-            (q) =>
-              q.id === privateQ.data!.id &&
-              q.answerText === 'پاسخ اختصاصی و محرمانه کارشناس برای شما.',
-          ) &&
-          memberBMine.ok &&
-          memberBMine.data?.length === 1 &&
-          !memberBMine.data.some((q) => q.id === privateQ.data!.id),
-        'listMyQuestionsAsync must return private answers strictly to the owning user',
-      );
-
-      // 6. Public publishing validation + Zero-Leak Child Safety
-      const badPublicNoAge = await expertQaService.answerOrUpdateQuestionAsync(
+      // 8. Safe category deletion unlinks categoryId from existing questions & FAQs without deleting them
+      const delCat2 = await expertQaService.deleteCategoryAsync(
         superAdminActor,
-        contentQ.data!.id,
-        {
-          answerText: 'پاسخ تستی',
-          visibility: 'public',
-          ageGroups: [],
-        },
+        cat2.data!.id,
       );
+      const remainingCats = await expertQaService.listCategoriesAsync();
+      const adminQsAfterDel =
+        await expertQaService.listAdminQuestionsAsync(superAdminActor);
+      const adminFaqsAfterDel =
+        await expertQaService.listAllFaqsAsync(superAdminActor);
       assert(
-        !badPublicNoAge.ok &&
-          badPublicNoAge.statusCode === 400 &&
-          badPublicNoAge.errorCode === 'AGE_GROUPS_REQUIRED',
-        'Public publication with empty ageGroups must fail with 400 AGE_GROUPS_REQUIRED',
+        delCat2.ok &&
+          remainingCats.length === 1 &&
+          adminQsAfterDel.ok &&
+          adminQsAfterDel.data?.length === 3 &&
+          adminQsAfterDel.data.find((q) => q.id === personalQ.data!.id)?.categoryId ===
+            undefined &&
+          adminFaqsAfterDel.ok &&
+          adminFaqsAfterDel.data?.length === 3 &&
+          adminFaqsAfterDel.data.find((f) => f.id === promoted.data!.faq.id)?.categoryId ===
+            undefined,
+        'Deleting a category must safely clear categoryId on linked questions and FAQs without deleting those records',
       );
 
-      const pubContentReply = await expertQaService.answerOrUpdateQuestionAsync(
+      // Close & delete question lifecycle
+      const closedQ = await expertQaService.closeQuestionAsync(
         superAdminActor,
-        contentQ.data!.id,
-        {
-          answerText: 'پیام اصلی فیلم تقویت دوستی و کمک به دیگران است.',
-          visibility: 'public',
-          ageGroups: ['child', 'teen'],
-        },
+        memberBQ.data!.id,
       );
-      const pubPoliticalReply = await expertQaService.answerOrUpdateQuestionAsync(
+      const deletedQ = await expertQaService.deleteQuestionAsync(
         superAdminActor,
-        politicalQ.data!.id,
-        {
-          answerText: 'همیشه منبع اصلی و تاریخ انتشار خبر را بررسی کنید.',
-          visibility: 'public',
-          ageGroups: ['teen', 'youth'],
-        },
+        memberBQ.data!.id,
       );
       assert(
-        pubContentReply.ok && pubPoliticalReply.ok,
-        'Expert public replies with valid ageGroups must succeed',
+        closedQ.ok && closedQ.data?.status === 'closed' && deletedQ.ok,
+        'Admin must be able to close and delete personal questions',
       );
 
-      const allPublic = await expertQaService.listPublicQuestionsAsync();
-      const childPublic = await expertQaService.listPublicQuestionsAsync({
-        activeAgeKey: 'child',
-      });
-      const contentOnlyPublic = await expertQaService.listPublicQuestionsAsync({
-        contentId: '404',
-        activeAgeKey: 'child',
-      });
-      assert(
-        allPublic.length === 2 &&
-          childPublic.length === 1 &&
-          childPublic[0].id === contentQ.data!.id &&
-          !childPublic.some((q) => q.id === politicalQ.data!.id) &&
-          contentOnlyPublic.length === 1 &&
-          contentOnlyPublic[0].contentId === '404',
-        'Zero-leak child safety must exclude non-child public Q&As while preserving child-approved & content-linked Q&As',
-      );
-
-      // 7. Standalone #/admin/expert-qa route & RBAC without touching ALL_PERMISSION_KEYS
+      // 9. Standalone #/admin/expert-qa route & RBAC without touching ALL_PERMISSION_KEYS
       const expertRoute = findAdminRouteSpec('/admin/expert-qa');
       assert(
         expertRoute !== null &&
@@ -3348,7 +3476,7 @@ export const stage48Tests: readonly UnitTestCase[] = [
         'Admin Expert Q&A sidebar RBAC must allow SuperAdmin & authorized Staff only',
       );
 
-      // 8. Extension toggles, AI daily quota (1..50), and OfflineStubAiAdapter (zero network / zero secrets)
+      // 10. Extension toggles, AI daily quota (1..50), and OfflineStubAiAdapter (zero network / zero secrets)
       const defaultFlags = await extService.getPublicExtensionFlagsAsync();
       assert(
         defaultFlags.expertQaEnabled === true &&

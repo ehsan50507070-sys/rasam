@@ -2409,72 +2409,63 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
     'UX Pack 2 Patch 2 regressions (multi-select channel ageGroups, zero-leak child filter, and standalone admin Cultural Vow page)',
   'tests.stage48.uxPack2Patch2Regressions.desc':
     'Verifies backward-compatible multi-select ageGroups (adult->youth, all->all 3), 1-click channel promotion transfer, empty ageGroups rejection, zero-leak child channel filtering, and standalone #/admin/cultural-vow route without altering ALL_PERMISSION_KEYS (10) or DB_VERSION (35).',
-  'layout.nav.askExpert': 'Ask an Expert',
-  'layout.footer.linkAskExpert': 'Ask an Expert',
-  'meta.title.askExpert': 'Ask an Expert',
-  'expertQa.badge': 'Rassam Expert Q&A',
-  'expertQa.page.title': 'Ask an Expert',
+  'layout.nav.askExpert': 'FAQ & Ask an Expert',
+  'layout.footer.linkAskExpert': 'FAQ & Ask an Expert',
+  'meta.title.askExpert': 'FAQ & Ask an Expert',
+  'expertQa.page.title': 'FAQ & Ask an Expert',
   'expertQa.page.subtitle':
-    'Ask Rassam experts about content, religious, political, family & educational topics, or site features, and receive private or published answers.',
-  'expertQa.disabled.title': 'Ask an Expert is currently disabled',
+    'Browse frequently asked questions or send your question directly to Rassam experts.',
+  'expertQa.disabled.title': 'FAQ & Ask an Expert is currently disabled',
   'expertQa.disabled.body':
     'This section has been temporarily disabled by site administrators. You can continue browsing the rest of Rassam.',
-  'expertQa.tabs.public': 'Featured Q&A (Public)',
-  'expertQa.tabs.ask': 'Ask a New Question',
-  'expertQa.tabs.my': 'My Questions & Answers',
+  'expertQa.tabs.faq': 'Frequently Asked Questions',
+  'expertQa.tabs.ask': 'Ask an Expert',
+  'expertQa.tabs.my': 'My Questions',
   'expertQa.category.all': 'All Categories',
-  'expertQa.category.content': 'About Content',
-  'expertQa.category.site': 'About the Site',
-  'expertQa.category.religious': 'Religious Topics',
-  'expertQa.category.political': 'Political Topics',
-  'expertQa.category.family_edu': 'Family & Education',
-  'expertQa.category.other': 'Other Topics',
   'expertQa.status.pending': 'Pending Answer',
   'expertQa.status.answered': 'Answered',
   'expertQa.status.closed': 'Closed',
-  'expertQa.visibility.private': 'Private',
-  'expertQa.visibility.public': 'Public',
   'expertQa.defaultExpertName': 'Rassam Expert',
   'expertQa.answerHeader': 'Answer by {name}',
   'expertQa.linkedContentLabel': 'Related to content',
   'expertQa.authRequired.error':
-    'Please sign in to submit a question or view your personal questions.',
-  'expertQa.public.childFilterNotice':
-    'Child age filter is active: only child-approved Q&As are shown.',
-  'expertQa.public.searchPlaceholder':
-    'Search in subjects, questions, or expert answers...',
-  'expertQa.public.empty':
-    'No public answered Q&As match your current filter yet.',
+    'Please sign in to submit a question or view your questions.',
+  'expertQa.faq.childFilterNotice':
+    'Child age filter is active: only child-approved FAQs are shown.',
+  'expertQa.faq.searchPlaceholder': 'Search frequently asked questions...',
+  'expertQa.faq.emptyTitle': 'No FAQs published yet',
+  'expertQa.faq.emptyBody':
+    'Could not find what you are looking for? Send your question directly to our experts.',
+  'expertQa.faq.emptyCta': 'Ask an Expert',
   'expertQa.guest.ask.title': 'Sign in to ask an expert',
   'expertQa.guest.ask.subtitle':
-    'Sign in to submit your question privately or publicly and track expert replies under My Questions.',
+    'Sign in to send your question directly to an expert and view replies under My Questions.',
   'expertQa.guest.my.title': 'Sign in to view your questions and replies',
   'expertQa.guest.my.subtitle':
-    'Your submitted questions and private or public expert answers are visible once you sign in.',
+    'Your submitted questions and expert answers are shown here once you sign in.',
   'expertQa.guest.contentAsk.title': 'Sign in to ask about this content',
   'expertQa.guest.contentAsk.subtitle':
     'After signing in, you will return directly to this content page to send your question to an expert.',
   'expertQa.form.title': 'Submit a New Question',
   'expertQa.form.subtitle':
-    'Questions are kept private by default until answered and optionally published by an expert according to your preference.',
-  'expertQa.form.categoryLabel': 'Question Category',
-  'expertQa.form.subjectLabel': 'Short Subject',
+    'Write your question clearly and a Rassam expert will reply to you.',
+  'expertQa.form.categoryLabel': 'Category (Optional)',
+  'expertQa.form.categoryOptionalPlaceholder': 'Select a category (optional)',
+  'expertQa.form.subjectLabel': 'Question Title',
   'expertQa.form.subjectPlaceholder':
     'e.g. Clarification about the point discussed at minute 4',
-  'expertQa.form.questionLabel': 'Full Question',
+  'expertQa.form.questionLabel': 'Question Details',
   'expertQa.form.questionPlaceholder': 'Write your question clearly...',
-  'expertQa.form.preferPrivateLabel':
-    'I prefer the answer to remain strictly private for me',
-  'expertQa.form.preferPrivateHint':
-    'If checked, the expert will see a clear privacy warning before publishing publicly.',
+  'expertQa.form.replyDeliveryHint':
+    'The expert reply will appear in your My Questions tab.',
   'expertQa.form.removeLinkedContent': 'Detach',
   'expertQa.form.submitButton': 'Submit Question to Expert',
   'expertQa.form.submittingButton': 'Submitting...',
   'expertQa.form.success':
-    'Your question has been submitted. You can track the expert answer under My Questions.',
+    'Your question has been submitted. The expert reply will appear under My Questions.',
   'expertQa.form.viewMyQuestions': 'View My Questions',
   'expertQa.form.error.subjectInvalid':
-    'Question subject must be at least 3 characters.',
+    'Question title must be at least 3 characters.',
   'expertQa.form.error.questionInvalid':
     'Question text must be at least 5 characters.',
   'expertQa.my.empty': 'You have not submitted any questions yet.',
@@ -2482,15 +2473,14 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
     'Your question is awaiting review by an expert and the reply will appear here.',
   'expertQa.contentBox.title': 'Ask an Expert About This Content',
   'expertQa.contentBox.subtitle':
-    'Browse public expert Q&As for this item or submit your own question.',
+    'Browse FAQs for this item or ask a Rassam expert directly.',
+  'expertQa.contentBox.faqHeading': 'FAQs About This Content',
   'expertQa.contentBox.tabExpert': 'Ask an Expert',
-  'expertQa.contentBox.allQuestionsLink': 'All Q&As',
+  'expertQa.contentBox.allQuestionsLink': 'FAQ & Ask an Expert',
   'expertQa.contentBox.promptText':
     'Have a question about this content? Ask our expert.',
   'expertQa.contentBox.openFormButton': 'Ask About This Item',
   'expertQa.contentBox.closeFormButton': 'Close Form',
-  'expertQa.contentBox.empty':
-    'No public Q&As have been published for this content yet. Be the first to ask.',
   'expertQa.ai.tabTitle': 'AI Assistant (Coming Soon)',
   'expertQa.ai.title': 'AI Content Assistant (Coming Soon)',
   'expertQa.ai.comingSoonBadge': 'Backend Ready',
@@ -2499,55 +2489,106 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
   'expertQa.ai.dailyQuotaNotice':
     'Configured daily quota per user once enabled on server: {quota} questions/day',
   'expertQa.ai.askHumanInstead': 'Ask a Human Expert Instead',
-  'admin.nav.expertQa': 'Expert Q&A',
+  'admin.nav.expertQa': 'FAQ & Expert Q&A',
   'admin.expertQa.navDesc':
-    'Answer user questions, manage private/public visibility, and assign safe age groups',
+    'Answer user questions, manage FAQs, and configure custom categories',
   'admin.expertQa.pendingBadgeAria': '{count} pending questions',
-  'admin.expertQa.title': 'Expert Q&A Desk',
+  'admin.expertQa.title': 'FAQ & Expert Q&A Desk',
   'admin.expertQa.subtitle':
-    'Review and reply to audience questions with full control over private/public publication and allowed age groups',
+    'Reply directly to user questions, publish FAQs, and manage custom Q&A categories',
   'admin.expertQa.settingsShortcut': 'Extension Module Settings',
   'admin.expertQa.disabledBannerTitle':
-    'Public Ask an Expert is currently disabled in Settings',
+    'Public FAQ & Ask an Expert is currently disabled in Settings',
   'admin.expertQa.disabledBannerBody':
-    'Public access to Ask an Expert is turned off, while existing questions remain manageable here.',
+    'Public access is turned off, while existing questions, FAQs, and categories remain manageable here.',
+  'admin.expertQa.tabs.questions': 'User Questions',
+  'admin.expertQa.tabs.faqs': 'Manage FAQs',
+  'admin.expertQa.tabs.categories': 'Manage Categories',
   'admin.expertQa.kpi.total': 'Total Questions',
   'admin.expertQa.kpi.pending': 'Pending Answer',
   'admin.expertQa.kpi.answered': 'Answered',
-  'admin.expertQa.kpi.public': 'Published Publicly',
   'admin.expertQa.filter.searchPlaceholder':
-    'Search subject, question, answer, or user...',
+    'Search title, question, answer, or user...',
   'admin.expertQa.filter.statusLabel': 'Status filter',
   'admin.expertQa.filter.statusAll': 'All Statuses',
-  'admin.expertQa.filter.visibilityLabel': 'Visibility filter',
-  'admin.expertQa.filter.visibilityAll': 'Private & Public',
   'admin.expertQa.empty': 'No questions match the selected filters.',
   'admin.expertQa.askerLabel': 'Asked by',
-  'admin.expertQa.userRequestedPrivateBadge': 'User requested private reply',
   'admin.expertQa.answererNameLabel': 'Expert Display Name',
-  'admin.expertQa.visibilityChoiceLabel': 'Answer Visibility',
-  'admin.expertQa.visibilityPrivateOption': 'Private (Asker Only)',
-  'admin.expertQa.visibilityPublicOption': 'Publish Publicly',
-  'admin.expertQa.privacyOverrideWarning':
-    'Privacy warning: The user requested a private-only reply when submitting this question. Verify no personal or sensitive details are exposed before publishing publicly.',
-  'admin.expertQa.publicAgeGroupsLabel':
-    'Allowed age groups for public visibility',
   'admin.expertQa.answerTextLabel': 'Expert Answer',
   'admin.expertQa.answerTextPlaceholder': 'Write your clear expert answer here...',
-  'admin.expertQa.saveAnswerButton': 'Save / Publish Answer',
+  'admin.expertQa.saveAnswerButton': 'Save Answer',
   'admin.expertQa.closeButton': 'Close Question',
   'admin.expertQa.deleteButton': 'Delete Question',
+  'admin.expertQa.editButton': 'Edit',
+  'admin.expertQa.deleteItemButton': 'Delete',
+  'admin.expertQa.saveButton': 'Save',
   'admin.expertQa.confirmDeleteButton': 'Confirm Permanent Delete',
-  'admin.expertQa.saved': 'Expert answer and visibility settings saved.',
-  'admin.expertQa.closedSuccess': 'Question closed and set to private.',
+  'admin.expertQa.saved': 'Expert answer saved.',
+  'admin.expertQa.closedSuccess': 'Question closed.',
   'admin.expertQa.deletedSuccess': 'Question deleted.',
   'admin.expertQa.error.answerRequired':
-    'Please enter an answer (at least 2 characters) before saving or publishing.',
-  'admin.expertQa.error.ageGroupsRequired':
-    'Select at least one allowed age group when publishing publicly.',
-  'admin.extensions.expertQa.name': 'Expert Q&A System',
+    'Please enter an answer (at least 2 characters) before saving.',
+  'admin.expertQa.promote.button': 'Add to FAQs',
+  'admin.expertQa.promote.alreadyPromoted': 'Added to FAQs',
+  'admin.expertQa.promote.modalTitle': 'Publish as Frequently Asked Question (FAQ)',
+  'admin.expertQa.promote.modalSubtitle':
+    'Edit and anonymize the question and answer before publishing; no user details are ever exposed in FAQs.',
+  'admin.expertQa.promote.publishButton': 'Publish to FAQs',
+  'admin.expertQa.promote.success': 'New FAQ created and published.',
+  'admin.expertQa.faq.createFormTitle': 'Add New FAQ',
+  'admin.expertQa.faq.editFormTitle': 'Edit FAQ',
+  'admin.expertQa.faq.questionLabel': 'FAQ Question',
+  'admin.expertQa.faq.questionPlaceholder':
+    'e.g. How can I find content suitable for children?',
+  'admin.expertQa.faq.answerLabel': 'FAQ Answer',
+  'admin.expertQa.faq.answerPlaceholder': 'Write a clear answer for all visitors...',
+  'admin.expertQa.faq.ageGroupsLabel': 'Allowed age groups for this FAQ',
+  'admin.expertQa.faq.noCategoriesHint':
+    'No categories created yet (optional).',
+  'admin.expertQa.faq.goToCategoriesLink': 'Add categories in Manage Categories tab',
+  'admin.expertQa.faq.linkedContentLabel': 'Link to Specific Content (Optional)',
+  'admin.expertQa.faq.contentSearchPlaceholder': 'Search content title or ID...',
+  'admin.expertQa.faq.noLinkedContentOption': 'General site FAQ (no linked content)',
+  'admin.expertQa.faq.isActiveLabel': 'Active and visible in public FAQs',
+  'admin.expertQa.faq.addButton': 'Add FAQ',
+  'admin.expertQa.faq.saveEditButton': 'Save Changes',
+  'admin.expertQa.faq.emptyList': 'No FAQs have been created yet.',
+  'admin.expertQa.faq.statusActive': 'Active',
+  'admin.expertQa.faq.statusInactive': 'Inactive',
+  'admin.expertQa.faq.activateButton': 'Activate',
+  'admin.expertQa.faq.deactivateButton': 'Deactivate',
+  'admin.expertQa.faq.created': 'FAQ created.',
+  'admin.expertQa.faq.updated': 'FAQ updated.',
+  'admin.expertQa.faq.deleted': 'FAQ deleted.',
+  'admin.expertQa.faq.error.questionInvalid':
+    'FAQ question must be at least 3 characters.',
+  'admin.expertQa.faq.error.answerInvalid':
+    'FAQ answer must be at least 2 characters.',
+  'admin.expertQa.faq.error.ageGroupsRequired':
+    'Select at least one allowed age group.',
+  'admin.expertQa.faq.error.notFound': 'FAQ item not found.',
+  'admin.expertQa.categories.addTitle': 'Add New Category',
+  'admin.expertQa.categories.addHint':
+    'Categories are 100% admin-controlled. Until you add a category, no category filter is shown on the site.',
+  'admin.expertQa.categories.placeholder': 'New category name...',
+  'admin.expertQa.categories.addButton': 'Add Category',
+  'admin.expertQa.categories.emptyTitle': 'No categories defined yet',
+  'admin.expertQa.categories.emptyBody':
+    'Create any categories you need above. Deleting a category safely unlinks it without deleting any questions or FAQs.',
+  'admin.expertQa.categories.moveUpAria': 'Move up',
+  'admin.expertQa.categories.moveDownAria': 'Move down',
+  'admin.expertQa.categories.created': 'Category created.',
+  'admin.expertQa.categories.updated': 'Category renamed.',
+  'admin.expertQa.categories.deleted':
+    'Category deleted and safely unlinked from existing items.',
+  'admin.expertQa.categories.error.invalidTitle':
+    'Category title must be at least 2 characters.',
+  'admin.expertQa.categories.error.duplicate':
+    'A category with this title already exists.',
+  'admin.expertQa.categories.error.notFound': 'Category not found.',
+  'admin.extensions.expertQa.name': 'FAQ & Ask an Expert System',
   'admin.extensions.expertQa.desc':
-    'Show the public Ask an Expert page in navigation/footer and the Q&A box on content, film, and book detail pages',
+    'Show the public FAQ & Ask an Expert page in footer/mobile drawer and the Q&A box on content, film, and book detail pages',
   'admin.extensions.aiPlaceholder.name':
     'Content AI Assistant Preview Tab (Backend Ready)',
   'admin.extensions.aiPlaceholder.desc':
@@ -2561,9 +2602,9 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
   'admin.extensions.aiQuota.errorRange':
     'Daily AI quota must be an integer between 1 and 50.',
   'tests.stage48.uxPack3ExpertQaAndAiStub.name':
-    'UX Pack 3 regressions (Expert Q&A Login Gate, record isolation, zero-leak child filter, and offline AI stub)',
+    'UX Pack 3 rebuild regressions (FAQs, empty-default admin categories, personal Ask Expert, promote-to-FAQ, zero-leak child filter, AI stub)',
   'tests.stage48.uxPack3ExpertQaAndAiStub.desc':
-    'Verifies DB_VERSION=35, FEATURE_FLAG_KEYS=7, ALL_PERMISSION_KEYS=10 remain locked, guest submission fails with 401, expert_qa records are isolated from requests/participation/vows, private answers only appear in listMyQuestions, child filter enforces zero-leak, and OfflineStubAiAdapter works offline without secrets.',
+    'Verifies default categories are [], category CRUD & safe unlinking on delete, FAQ CRUD with zero-leak child safety, 401 Login Gate on guest submission, expert_qa/expert_faq isolation, anonymized promoteQuestionToFaq, no desktop header link, and locked DB_VERSION=35 / FEATURE_FLAG_KEYS=7 / ALL_PERMISSION_KEYS=10.',
 };
 
 

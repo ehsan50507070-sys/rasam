@@ -1,10 +1,9 @@
 import {
   CheckCircle2,
+  ChevronDown,
   Clock,
   ExternalLink,
-  Globe,
   HelpCircle,
-  Lock,
   MessageSquarePlus,
   Search,
   Send,
@@ -14,12 +13,11 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
-  EXPERT_QA_CATEGORIES,
   sanitizeInternalRouteHash,
-  type ExpertQaCategory,
   type ExpertQuestion,
+  type FaqItem,
+  type QaCategory,
 } from '../../core/services/expertQaService';
-import { CHANNEL_AGE_GROUP_KEYS } from '../../core/services/extensionSettingsService';
 import { useAuth } from '../auth/AuthContext';
 import { ParticipationLoginGate } from '../components/participation/ParticipationLoginGate';
 import { Alert, Button, FormField, Tag } from '../components/ui';
@@ -36,7 +34,7 @@ export interface AskExpertPageProps {
   currentRoute: string;
 }
 
-type AskExpertTab = 'public' | 'ask' | 'my';
+type AskExpertTab = 'faq' | 'ask' | 'my';
 
 function parseRouteParams(fullHash: string): {
   tab: AskExpertTab;
@@ -46,7 +44,7 @@ function parseRouteParams(fullHash: string): {
 } {
   const queryIndex = fullHash.indexOf('?');
   if (queryIndex === -1) {
-    return { tab: 'public', contentId: '', contentTitle: '', contentRouteHash: '' };
+    return { tab: 'faq', contentId: '', contentTitle: '', contentRouteHash: '' };
   }
   const params = new URLSearchParams(fullHash.slice(queryIndex + 1));
   const rawTab = (params.get('tab') ?? '').trim().toLowerCase();
@@ -55,37 +53,15 @@ function parseRouteParams(fullHash: string): {
   const contentRouteHash = sanitizeInternalRouteHash(params.get('contentRoute')) ?? '';
 
   const tab: AskExpertTab =
-    rawTab === 'ask' || rawTab === 'my' || rawTab === 'public'
+    rawTab === 'ask' || rawTab === 'my' || rawTab === 'faq'
       ? rawTab
-      : contentId
-        ? 'ask'
-        : 'public';
+      : rawTab === 'public'
+        ? 'faq'
+        : contentId
+          ? 'ask'
+          : 'faq';
 
   return { tab, contentId, contentTitle, contentRouteHash };
-}
-
-export function getExpertCategoryLabelKey(category: ExpertQaCategory): ResourceKey {
-  switch (category) {
-    case 'content':
-      return 'expertQa.category.content';
-    case 'site':
-      return 'expertQa.category.site';
-    case 'religious':
-      return 'expertQa.category.religious';
-    case 'political':
-      return 'expertQa.category.political';
-    case 'family_edu':
-      return 'expertQa.category.family_edu';
-    case 'other':
-    default:
-      return 'expertQa.category.other';
-  }
-}
-
-function getAgeChoiceLabelKey(key: 'child' | 'teen' | 'youth'): ResourceKey {
-  if (key === 'child') return 'participation.ageChoice.child';
-  if (key === 'teen') return 'participation.ageChoice.teen';
-  return 'participation.ageChoice.youth';
 }
 
 export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
@@ -98,19 +74,20 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
   const [isModuleEnabled, setIsModuleEnabled] = useState(true);
   const [isCheckingFlags, setIsCheckingFlags] = useState(true);
 
-  // Tab 1: Public Q&A state
-  const [publicQuestions, setPublicQuestions] = useState<ExpertQuestion[]>([]);
-  const [isLoadingPublic, setIsLoadingPublic] = useState(true);
-  const [categoryFilter, setCategoryFilter] = useState<ExpertQaCategory | 'all'>('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  // Admin-defined categories (empty [] by default)
+  const [categories, setCategories] = useState<QaCategory[]>([]);
 
-  // Tab 2: Submit form state
-  const [formCategory, setFormCategory] = useState<ExpertQaCategory>(
-    initialParams.contentId ? 'content' : 'religious',
-  );
+  // Tab 1: FAQ state
+  const [faqs, setFaqs] = useState<FaqItem[]>([]);
+  const [isLoadingFaqs, setIsLoadingFaqs] = useState(true);
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [expandedFaqIds, setExpandedFaqIds] = useState<Record<number, boolean>>({});
+
+  // Tab 2: Personal Ask Expert form state
+  const [formCategoryId, setFormCategoryId] = useState<string>('');
   const [formSubject, setFormSubject] = useState('');
   const [formQuestionText, setFormQuestionText] = useState('');
-  const [formPreferPrivate, setFormPreferPrivate] = useState(false);
   const [attachedContent, setAttachedContent] = useState<{
     id: string;
     title: string;
@@ -130,7 +107,7 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
     message: string;
   } | null>(null);
 
-  // Tab 3: My questions state
+  // Tab 3: My personal questions state
   const [myQuestions, setMyQuestions] = useState<ExpertQuestion[]>([]);
   const [isLoadingMy, setIsLoadingMy] = useState(false);
 
@@ -142,46 +119,65 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
         title: initialParams.contentTitle || `#${initialParams.contentId}`,
         routeHash: initialParams.contentRouteHash || undefined,
       });
-      setFormCategory('content');
     }
   }, [initialParams]);
 
-  const loadFlags = useCallback(async () => {
+  const categoryTitleById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const cat of categories) {
+      map.set(cat.id, cat.title);
+    }
+    return map;
+  }, [categories]);
+
+  const loadFlagsAndCategories = useCallback(async () => {
     setIsCheckingFlags(true);
     try {
       await appContainer.ensureInitializedAtStartup();
-      const flags =
-        await appContainer.extensionSettingsService.getPublicExtensionFlagsAsync();
+      const [flags, cats] = await Promise.all([
+        appContainer.extensionSettingsService.getPublicExtensionFlagsAsync(),
+        appContainer.expertQaService.listCategoriesAsync(),
+      ]);
       setIsModuleEnabled(flags.expertQaEnabled);
+      setCategories(cats);
+      if (cats.length === 0) {
+        setCategoryFilter('all');
+        setFormCategoryId('');
+      }
     } finally {
       setIsCheckingFlags(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadFlags();
-    const handler = () => void loadFlags();
-    window.addEventListener('meraj:extensions-changed', handler);
-    return () => window.removeEventListener('meraj:extensions-changed', handler);
-  }, [loadFlags]);
+    void loadFlagsAndCategories();
+    const onExtChange = () => void loadFlagsAndCategories();
+    const onQaChange = () => void loadFlagsAndCategories();
+    window.addEventListener('meraj:extensions-changed', onExtChange);
+    window.addEventListener('meraj:expert-qa-changed', onQaChange);
+    return () => {
+      window.removeEventListener('meraj:extensions-changed', onExtChange);
+      window.removeEventListener('meraj:expert-qa-changed', onQaChange);
+    };
+  }, [loadFlagsAndCategories]);
 
   const activeAgeKey = effectiveAgeGroup?.key ?? null;
   const isChildFilterActive = activeAgeKey === 'child';
 
-  const loadPublicQuestions = useCallback(async () => {
-    setIsLoadingPublic(true);
+  const loadFaqs = useCallback(async () => {
+    setIsLoadingFaqs(true);
     try {
       await appContainer.ensureInitializedAtStartup();
-      const list = await appContainer.expertQaService.listPublicQuestionsAsync({
-        category: categoryFilter,
-        search: searchQuery,
-        activeAgeKey,
+      const list = await appContainer.expertQaService.listPublicFaqsAsync({
+        ageGroupFilter: activeAgeKey,
+        categoryId: categoryFilter,
+        query: searchQuery,
       });
-      setPublicQuestions(list);
+      setFaqs(list);
     } finally {
-      setIsLoadingPublic(false);
+      setIsLoadingFaqs(false);
     }
-  }, [categoryFilter, searchQuery, activeAgeKey]);
+  }, [activeAgeKey, categoryFilter, searchQuery]);
 
   const loadMyQuestions = useCallback(async () => {
     if (!currentUser || !currentUser.isActive) {
@@ -204,8 +200,8 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
 
   useEffect(() => {
     if (!isModuleEnabled) return;
-    void loadPublicQuestions();
-  }, [isModuleEnabled, loadPublicQuestions]);
+    void loadFaqs();
+  }, [isModuleEnabled, loadFaqs]);
 
   useEffect(() => {
     if (!isModuleEnabled) return;
@@ -215,8 +211,12 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
   const handleSelectTab = (nextTab: AskExpertTab) => {
     setActiveTab(nextTab);
     setSubmitFeedback(null);
-    const nextUrl = nextTab === 'public' ? '/ask-expert' : `/ask-expert?tab=${nextTab}`;
+    const nextUrl = nextTab === 'faq' ? '/ask-expert' : `/ask-expert?tab=${nextTab}`;
     navigateToHash(nextUrl, { replace: true });
+  };
+
+  const toggleFaqAccordion = (id: number) => {
+    setExpandedFaqIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
   const handleSubmitQuestion = async (event: FormEvent) => {
@@ -225,10 +225,9 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
     setIsSubmitting(true);
     try {
       const res = await appContainer.expertQaService.submitQuestionAsync(currentUser, {
-        category: formCategory,
+        categoryId: categories.length > 0 && formCategoryId ? formCategoryId : undefined,
         subject: formSubject,
         questionText: formQuestionText,
-        preferredPrivacy: formPreferPrivate ? 'private' : 'public_ok',
         contentId: attachedContent?.id ?? null,
         contentTitle: attachedContent?.title ?? null,
         contentRouteHash: attachedContent?.routeHash ?? null,
@@ -242,9 +241,9 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
         });
         return;
       }
+      setFormCategoryId('');
       setFormSubject('');
       setFormQuestionText('');
-      setFormPreferPrivate(false);
       setAttachedContent(null);
       setSubmitFeedback({
         variant: 'success',
@@ -257,7 +256,7 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
     }
   };
 
-  const renderStatusBadge = (status: ExpertQuestion['status']) => {
+  const renderStatusTag = (status: ExpertQuestion['status']) => {
     if (status === 'answered') {
       return <Tag label={t('expertQa.status.answered')} variant="success" />;
     }
@@ -267,39 +266,21 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
     return <Tag label={t('expertQa.status.pending')} variant="warning" />;
   };
 
-  const renderAgeTags = (ageGroups: ExpertQuestion['ageGroups']) => {
-    if (ageGroups.length === CHANNEL_AGE_GROUP_KEYS.length) {
-      return (
-        <Tag
-          label={t('participation.trustedChannels.allAgesBadge')}
-          variant="neutral"
-        />
-      );
-    }
-    return ageGroups.map((key) => (
-      <Tag key={key} label={t(getAgeChoiceLabelKey(key))} variant="neutral" />
-    ));
-  };
-
   return (
     <MainLayout currentRoute={currentRoute}>
       <div className="max-w-5xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
-        {/* Hero Header */}
-        <header className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-3">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="space-y-1.5 min-w-0">
-              <div className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--color-primary)]">
-                <HelpCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>{t('expertQa.badge')}</span>
-              </div>
-              <h1 className="text-xl sm:text-2xl font-bold text-[var(--color-text)]">
+        {/* Clean Editorial Header */}
+        <header className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1.5 min-w-0 max-w-2xl">
+              <h1 className="text-xl sm:text-2xl font-bold text-[var(--color-text)] text-balance">
                 {t('expertQa.page.title')}
               </h1>
-              <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed max-w-3xl">
+              <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed">
                 {t('expertQa.page.subtitle')}
               </p>
             </div>
-            {isModuleEnabled && (
+            {isModuleEnabled && activeTab !== 'ask' && (
               <Button
                 type="button"
                 variant="primary"
@@ -333,7 +314,7 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
           </section>
         ) : (
           <>
-            {/* 3-Tab Switcher */}
+            {/* 3 Clean Functional Tabs */}
             <div
               role="tablist"
               aria-label={t('expertQa.page.title')}
@@ -342,19 +323,21 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
               <button
                 type="button"
                 role="tab"
-                aria-selected={activeTab === 'public'}
-                onClick={() => handleSelectTab('public')}
-                className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] border transition-colors ${
-                  activeTab === 'public'
+                aria-selected={activeTab === 'faq'}
+                onClick={() => handleSelectTab('faq')}
+                className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] border transition-colors whitespace-nowrap shrink-0 ${
+                  activeTab === 'faq'
                     ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
                     : 'bg-[var(--color-surface)] text-[var(--color-text)] border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]'
                 }`}
               >
-                <Globe className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>{t('expertQa.tabs.public')}</span>
-                <span className="text-[11px] opacity-85 tabular-nums-strict">
-                  ({formatNumber(publicQuestions.length, language)})
-                </span>
+                <HelpCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{t('expertQa.tabs.faq')}</span>
+                {faqs.length > 0 && (
+                  <span className="text-xs opacity-85 tabular-nums-strict">
+                    ({formatNumber(faqs.length, language)})
+                  </span>
+                )}
               </button>
 
               <button
@@ -362,7 +345,7 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
                 role="tab"
                 aria-selected={activeTab === 'ask'}
                 onClick={() => handleSelectTab('ask')}
-                className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] border transition-colors ${
+                className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] border transition-colors whitespace-nowrap shrink-0 ${
                   activeTab === 'ask'
                     ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
                     : 'bg-[var(--color-surface)] text-[var(--color-text)] border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]'
@@ -377,7 +360,7 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
                 role="tab"
                 aria-selected={activeTab === 'my'}
                 onClick={() => handleSelectTab('my')}
-                className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] border transition-colors ${
+                className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] border transition-colors whitespace-nowrap shrink-0 ${
                   activeTab === 'my'
                     ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
                     : 'bg-[var(--color-surface)] text-[var(--color-text)] border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]'
@@ -385,27 +368,27 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
               >
                 <UserCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{t('expertQa.tabs.my')}</span>
-                {currentUser && (
-                  <span className="text-[11px] opacity-85 tabular-nums-strict">
+                {currentUser && myQuestions.length > 0 && (
+                  <span className="text-xs opacity-85 tabular-nums-strict">
                     ({formatNumber(myQuestions.length, language)})
                   </span>
                 )}
               </button>
             </div>
 
-            {/* TAB 1: Public Answered Q&A */}
-            {activeTab === 'public' && (
+            {/* TAB 1: Frequently Asked Questions (Accordion — Open to Guests & Members) */}
+            {activeTab === 'faq' && (
               <section className="space-y-4">
                 {isChildFilterActive && (
                   <Alert
                     variant="info"
-                    message={t('expertQa.public.childFilterNotice')}
+                    message={t('expertQa.faq.childFilterNotice')}
                   />
                 )}
 
-                {/* Filters */}
-                <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-4 flex flex-col sm:flex-row gap-3">
-                  <div className="relative flex-1 min-w-0">
+                {/* Search + Optional Category Filter Chips (rendered ONLY if admin defined >= 1 category) */}
+                <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-4 space-y-3">
+                  <div className="relative">
                     <Search
                       className="w-4 h-4 text-[var(--color-muted)] absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"
                       aria-hidden="true"
@@ -414,120 +397,153 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
                       type="search"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder={t('expertQa.public.searchPlaceholder')}
-                      className="w-full min-h-[40px] ps-9 pe-3 py-2 text-sm rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] placeholder:text-[var(--color-muted)] border border-[var(--color-border-strong)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
+                      placeholder={t('expertQa.faq.searchPlaceholder')}
+                      className="w-full min-h-[42px] ps-9 pe-3 py-2 text-sm rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] placeholder:text-[var(--color-muted)] border border-[var(--color-border-strong)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
                     />
                   </div>
-                  <select
-                    aria-label={t('expertQa.form.categoryLabel')}
-                    value={categoryFilter}
-                    onChange={(e) =>
-                      setCategoryFilter(e.target.value as ExpertQaCategory | 'all')
-                    }
-                    className="min-h-[40px] px-3 py-2 text-sm rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] border border-[var(--color-border-strong)]"
-                  >
-                    <option value="all">{t('expertQa.category.all')}</option>
-                    {EXPERT_QA_CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {t(getExpertCategoryLabelKey(cat))}
-                      </option>
-                    ))}
-                  </select>
+
+                  {categories.length > 0 && (
+                    <div
+                      role="group"
+                      aria-label={t('expertQa.form.categoryLabel')}
+                      className="flex flex-wrap items-center gap-2 pt-1"
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={categoryFilter === 'all'}
+                        onClick={() => setCategoryFilter('all')}
+                        className={`min-h-[34px] px-3 py-1 text-xs font-semibold rounded-[var(--radius-control)] border transition-colors whitespace-nowrap ${
+                          categoryFilter === 'all'
+                            ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
+                            : 'bg-[var(--color-surface-alt)] text-[var(--color-text)] border-[var(--color-border)] hover:border-[var(--color-primary)]'
+                        }`}
+                      >
+                        {t('expertQa.category.all')}
+                      </button>
+                      {categories.map((cat) => (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          aria-pressed={categoryFilter === cat.id}
+                          onClick={() => setCategoryFilter(cat.id)}
+                          className={`min-h-[34px] px-3 py-1 text-xs font-semibold rounded-[var(--radius-control)] border transition-colors whitespace-nowrap ${
+                            categoryFilter === cat.id
+                              ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
+                              : 'bg-[var(--color-surface-alt)] text-[var(--color-text)] border-[var(--color-border)] hover:border-[var(--color-primary)]'
+                          }`}
+                        >
+                          {cat.title}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
-                {isLoadingPublic ? (
-                  <p className="text-sm text-[var(--color-muted)] py-6 text-center">
+                {isLoadingFaqs ? (
+                  <p className="text-sm text-[var(--color-muted)] py-8 text-center">
                     {t('common.loading')}
                   </p>
-                ) : publicQuestions.length === 0 ? (
-                  <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-6 sm:p-8 text-center space-y-3">
-                    <p className="text-sm text-[var(--color-muted)]">
-                      {t('expertQa.public.empty')}
+                ) : faqs.length === 0 ? (
+                  <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-8 text-center space-y-3">
+                    <h2 className="text-base font-bold text-[var(--color-text)]">
+                      {t('expertQa.faq.emptyTitle')}
+                    </h2>
+                    <p className="text-xs sm:text-sm text-[var(--color-muted)] max-w-md mx-auto leading-relaxed">
+                      {t('expertQa.faq.emptyBody')}
                     </p>
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="sm"
-                      onClick={() => handleSelectTab('ask')}
-                      startIcon={<MessageSquarePlus className="w-4 h-4" />}
-                    >
-                      {t('expertQa.tabs.ask')}
-                    </Button>
+                    <div className="pt-1">
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        onClick={() => handleSelectTab('ask')}
+                        startIcon={<MessageSquarePlus className="w-4 h-4" />}
+                      >
+                        {t('expertQa.faq.emptyCta')}
+                      </Button>
+                    </div>
                   </div>
                 ) : (
-                  <div className="space-y-4">
-                    {publicQuestions.map((item) => (
-                      <article
-                        key={item.id}
-                        className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-4 sm:p-5 space-y-3"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Tag
-                              label={t(getExpertCategoryLabelKey(item.category))}
-                              variant="primary"
-                            />
-                            {renderAgeTags(item.ageGroups)}
-                          </div>
-                          <span className="text-[11px] text-[var(--color-muted)] tabular-nums-strict">
-                            {formatDate(item.answeredAt ?? item.createdAt, language)}
-                          </span>
-                        </div>
+                  <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] divide-y divide-[var(--color-border)] overflow-hidden">
+                    {faqs.map((item) => {
+                      const isOpen = Boolean(expandedFaqIds[item.id]);
+                      const categoryName = item.categoryId
+                        ? categoryTitleById.get(item.categoryId)
+                        : undefined;
+                      const panelId = `faq-panel-${item.id}`;
 
-                        <h2 className="text-base font-bold text-[var(--color-text)]">
-                          {item.subject}
-                        </h2>
-
-                        <p className="text-sm text-[var(--color-text)] leading-relaxed whitespace-pre-line break-words">
-                          {item.questionText}
-                        </p>
-
-                        {item.contentTitle && (
-                          <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] text-xs">
-                            <span className="text-[var(--color-muted)]">
-                              {t('expertQa.linkedContentLabel')}:
-                            </span>
-                            {item.contentRouteHash ? (
-                              <a
-                                href={item.contentRouteHash}
-                                className="inline-flex items-center gap-1 font-semibold text-[var(--color-primary)] hover:underline underline-offset-4"
-                              >
-                                <span>{item.contentTitle}</span>
-                                <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
-                              </a>
-                            ) : (
-                              <span className="font-semibold text-[var(--color-text)]">
-                                {item.contentTitle}
-                              </span>
-                            )}
-                          </div>
-                        )}
-
-                        {item.answerText && (
-                          <div className="rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] border-s-4 border-s-[var(--color-primary)] p-3.5 sm:p-4 space-y-2">
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[var(--color-primary)]">
-                              <span className="inline-flex items-center gap-1.5">
-                                <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
-                                <span>
-                                  {t('expertQa.answerHeader', {
-                                    name: item.answeredByName || t('expertQa.defaultExpertName'),
-                                  })}
-                                </span>
-                              </span>
+                      return (
+                        <article key={item.id}>
+                          <button
+                            type="button"
+                            aria-expanded={isOpen}
+                            aria-controls={panelId}
+                            onClick={() => toggleFaqAccordion(item.id)}
+                            className="w-full text-start px-5 py-4 flex items-start justify-between gap-4 hover:bg-[var(--color-surface-alt)]/60 transition-colors focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--color-primary)]"
+                          >
+                            <div className="space-y-1 min-w-0">
+                              <h2 className="text-sm sm:text-base font-bold text-[var(--color-text)] leading-snug">
+                                {item.question}
+                              </h2>
+                              {(categoryName || item.contentTitle) && (
+                                <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-muted)]">
+                                  {categoryName && <span>{categoryName}</span>}
+                                  {categoryName && item.contentTitle && (
+                                    <span aria-hidden="true">·</span>
+                                  )}
+                                  {item.contentTitle && (
+                                    <span>
+                                      {t('expertQa.linkedContentLabel')}:{' '}
+                                      {item.contentTitle}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                             </div>
-                            <p className="text-sm text-[var(--color-text)] leading-relaxed whitespace-pre-line break-words">
-                              {item.answerText}
-                            </p>
-                          </div>
-                        )}
-                      </article>
-                    ))}
+                            <ChevronDown
+                              className={`w-5 h-5 text-[var(--color-muted)] shrink-0 mt-0.5 transition-transform duration-200 ${
+                                isOpen ? 'rotate-180 text-[var(--color-primary)]' : ''
+                              }`}
+                              aria-hidden="true"
+                            />
+                          </button>
+
+                          {isOpen && (
+                            <div
+                              id={panelId}
+                              className="px-5 pb-5 pt-1 bg-[var(--color-surface-alt)]/40 space-y-3"
+                            >
+                              <p className="text-sm text-[var(--color-text)] leading-relaxed whitespace-pre-line break-words">
+                                {item.answer}
+                              </p>
+                              {item.contentTitle && item.contentRouteHash && (
+                                <div className="pt-1">
+                                  <a
+                                    href={item.contentRouteHash}
+                                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--color-primary)] hover:underline underline-offset-4"
+                                  >
+                                    <span>
+                                      {t('expertQa.linkedContentLabel')}:{' '}
+                                      {item.contentTitle}
+                                    </span>
+                                    <ExternalLink
+                                      className="w-3.5 h-3.5 shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                  </a>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </article>
+                      );
+                    })}
                   </div>
                 )}
               </section>
             )}
 
-            {/* TAB 2: Ask a New Question (Login Gate) */}
+            {/* TAB 2: Personal Ask an Expert Form (Behind Login Gate) */}
             {activeTab === 'ask' && (
               <section>
                 {!currentUser || !currentUser.isActive ? (
@@ -598,28 +614,32 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
                       </div>
                     )}
 
-                    <div className="space-y-1.5">
-                      <label
-                        htmlFor="expert-qa-category"
-                        className="block text-sm font-medium text-[var(--color-text)]"
-                      >
-                        {t('expertQa.form.categoryLabel')}
-                      </label>
-                      <select
-                        id="expert-qa-category"
-                        value={formCategory}
-                        onChange={(e) =>
-                          setFormCategory(e.target.value as ExpertQaCategory)
-                        }
-                        className="w-full min-h-[42px] rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] border border-[var(--color-border-strong)] px-3.5 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
-                      >
-                        {EXPERT_QA_CATEGORIES.map((cat) => (
-                          <option key={cat} value={cat}>
-                            {t(getExpertCategoryLabelKey(cat))}
+                    {/* Category select rendered ONLY when admin created >= 1 category */}
+                    {categories.length > 0 && (
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="expert-qa-category"
+                          className="block text-sm font-medium text-[var(--color-text)]"
+                        >
+                          {t('expertQa.form.categoryLabel')}
+                        </label>
+                        <select
+                          id="expert-qa-category"
+                          value={formCategoryId}
+                          onChange={(e) => setFormCategoryId(e.target.value)}
+                          className="w-full min-h-[42px] rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] border border-[var(--color-border-strong)] px-3.5 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
+                        >
+                          <option value="">
+                            {t('expertQa.form.categoryOptionalPlaceholder')}
                           </option>
-                        ))}
-                      </select>
-                    </div>
+                          {categories.map((cat) => (
+                            <option key={cat.id} value={cat.id}>
+                              {cat.title}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
 
                     <FormField
                       id="expert-qa-subject"
@@ -641,24 +661,10 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
                       required
                     />
 
-                    <label className="flex items-start gap-2.5 p-3 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] cursor-pointer text-xs sm:text-sm text-[var(--color-text)]">
-                      <input
-                        type="checkbox"
-                        checked={formPreferPrivate}
-                        onChange={(e) => setFormPreferPrivate(e.target.checked)}
-                        className="mt-0.5 w-4 h-4 accent-[var(--color-primary)] shrink-0"
-                      />
-                      <span className="space-y-0.5">
-                        <span className="font-semibold block">
-                          {t('expertQa.form.preferPrivateLabel')}
-                        </span>
-                        <span className="text-xs text-[var(--color-muted)] block">
-                          {t('expertQa.form.preferPrivateHint')}
-                        </span>
-                      </span>
-                    </label>
-
-                    <div className="pt-1 flex justify-end">
+                    <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
+                      <p className="text-xs text-[var(--color-muted)]">
+                        {t('expertQa.form.replyDeliveryHint')}
+                      </p>
                       <Button
                         type="submit"
                         variant="primary"
@@ -675,7 +681,7 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
               </section>
             )}
 
-            {/* TAB 3: My Questions (Login Gate) */}
+            {/* TAB 3: My Personal Questions (Behind Login Gate) */}
             {activeTab === 'my' && (
               <section className="space-y-4">
                 {!currentUser || !currentUser.isActive ? (
@@ -685,11 +691,11 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
                     subtitleKey="expertQa.guest.my.subtitle"
                   />
                 ) : isLoadingMy ? (
-                  <p className="text-sm text-[var(--color-muted)] py-6 text-center">
+                  <p className="text-sm text-[var(--color-muted)] py-8 text-center">
                     {t('common.loading')}
                   </p>
                 ) : myQuestions.length === 0 ? (
-                  <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-6 sm:p-8 text-center space-y-3">
+                  <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-8 text-center space-y-3">
                     <p className="text-sm text-[var(--color-muted)]">
                       {t('expertQa.my.empty')}
                     </p>
@@ -705,94 +711,111 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
                   </div>
                 ) : (
                   <div className="space-y-4">
-                    {myQuestions.map((item) => (
-                      <article
-                        key={item.id}
-                        className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-4 sm:p-5 space-y-3"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-2">
-                            {renderStatusBadge(item.status)}
-                            <Tag
-                              label={
-                                item.visibility === 'public'
-                                  ? t('expertQa.visibility.public')
-                                  : t('expertQa.visibility.private')
-                              }
-                              variant={item.visibility === 'public' ? 'primary' : 'neutral'}
-                            />
-                            <Tag
-                              label={t(getExpertCategoryLabelKey(item.category))}
-                              variant="neutral"
-                            />
-                          </div>
-                          <span className="text-[11px] text-[var(--color-muted)] tabular-nums-strict">
-                            {formatDate(item.createdAt, language)}
-                          </span>
-                        </div>
-
-                        <h2 className="text-base font-bold text-[var(--color-text)]">
-                          {item.subject}
-                        </h2>
-
-                        <p className="text-sm text-[var(--color-text)] leading-relaxed whitespace-pre-line break-words">
-                          {item.questionText}
-                        </p>
-
-                        {item.contentTitle && (
-                          <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] text-xs">
-                            <span className="text-[var(--color-muted)]">
-                              {t('expertQa.linkedContentLabel')}:
+                    {myQuestions.map((item) => {
+                      const categoryName = item.categoryId
+                        ? categoryTitleById.get(item.categoryId)
+                        : undefined;
+                      return (
+                        <article
+                          key={item.id}
+                          className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 space-y-3"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2.5 text-xs text-[var(--color-muted)]">
+                              {renderStatusTag(item.status)}
+                              {categoryName && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="font-medium text-[var(--color-text)]">
+                                    {categoryName}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                            <span className="text-xs text-[var(--color-muted)] tabular-nums-strict">
+                              {formatDate(item.createdAt, language)}
                             </span>
-                            {item.contentRouteHash ? (
-                              <a
-                                href={item.contentRouteHash}
-                                className="inline-flex items-center gap-1 font-semibold text-[var(--color-primary)] hover:underline underline-offset-4"
-                              >
-                                <span>{item.contentTitle}</span>
-                                <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
-                              </a>
-                            ) : (
-                              <span className="font-semibold text-[var(--color-text)]">
-                                {item.contentTitle}
-                              </span>
-                            )}
                           </div>
-                        )}
 
-                        {item.answerText ? (
-                          <div className="rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] border-s-4 border-s-[var(--color-primary)] p-3.5 sm:p-4 space-y-2">
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[var(--color-primary)]">
-                              <span className="inline-flex items-center gap-1.5">
-                                <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                                <span>
-                                  {t('expertQa.answerHeader', {
-                                    name: item.answeredByName || t('expertQa.defaultExpertName'),
-                                  })}
-                                </span>
-                              </span>
-                              {item.answeredAt && (
-                                <span className="text-[11px] text-[var(--color-muted)] tabular-nums-strict">
-                                  {formatDate(item.answeredAt, language)}
+                          <h2 className="text-base font-bold text-[var(--color-text)]">
+                            {item.subject}
+                          </h2>
+
+                          <p className="text-sm text-[var(--color-text)] leading-relaxed whitespace-pre-line break-words">
+                            {item.questionText}
+                          </p>
+
+                          {item.contentTitle && (
+                            <div className="text-xs text-[var(--color-muted)] flex flex-wrap items-center gap-1.5">
+                              <span>{t('expertQa.linkedContentLabel')}:</span>
+                              {item.contentRouteHash ? (
+                                <a
+                                  href={item.contentRouteHash}
+                                  className="inline-flex items-center gap-1 font-semibold text-[var(--color-primary)] hover:underline underline-offset-4"
+                                >
+                                  <span>{item.contentTitle}</span>
+                                  <ExternalLink
+                                    className="w-3 h-3 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                </a>
+                              ) : (
+                                <span className="font-semibold text-[var(--color-text)]">
+                                  {item.contentTitle}
                                 </span>
                               )}
                             </div>
-                            <p className="text-sm text-[var(--color-text)] leading-relaxed whitespace-pre-line break-words">
-                              {item.answerText}
-                            </p>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-2 text-xs text-[var(--color-muted)] pt-1">
-                            {item.preferredPrivacy === 'private' ? (
-                              <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                            ) : (
-                              <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                            )}
-                            <span>{t('expertQa.my.awaitingAnswer')}</span>
-                          </div>
-                        )}
-                      </article>
-                    ))}
+                          )}
+
+                          {item.answerText ? (
+                            <div className="rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] p-4 space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[var(--color-primary)]">
+                                <span className="inline-flex items-center gap-1.5">
+                                  <ShieldCheck
+                                    className="w-4 h-4 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                  <span>
+                                    {t('expertQa.answerHeader', {
+                                      name:
+                                        item.answeredByName ||
+                                        t('expertQa.defaultExpertName'),
+                                    })}
+                                  </span>
+                                </span>
+                                {item.answeredAt && (
+                                  <span className="text-xs text-[var(--color-muted)] font-normal tabular-nums-strict">
+                                    {formatDate(item.answeredAt, language)}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-sm text-[var(--color-text)] leading-relaxed whitespace-pre-line break-words">
+                                {item.answerText}
+                              </p>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-2 text-xs text-[var(--color-muted)] pt-1">
+                              {item.status === 'closed' ? (
+                                <CheckCircle2
+                                  className="w-3.5 h-3.5 shrink-0"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <Clock
+                                  className="w-3.5 h-3.5 shrink-0"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <span>
+                                {item.status === 'closed'
+                                  ? t('expertQa.status.closed')
+                                  : t('expertQa.my.awaitingAnswer')}
+                              </span>
+                            </div>
+                          )}
+                        </article>
+                      );
+                    })}
                   </div>
                 )}
               </section>

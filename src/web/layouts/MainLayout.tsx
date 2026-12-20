@@ -614,19 +614,6 @@ export function MainLayout({
                   </a>
                 )}
 
-                {isExpertQaEnabled && (
-                  <a
-                    href="#/ask-expert"
-                    className={`whitespace-nowrap shrink-0 py-1 hover:underline underline-offset-4 transition-colors ${
-                      isAskExpertActive
-                        ? 'font-bold text-[var(--color-text)] underline'
-                        : 'text-[var(--color-muted)] hover:text-[var(--color-text)]'
-                    }`}
-                  >
-                    {t('layout.nav.askExpert')}
-                  </a>
-                )}
-
                 <a
                   href="#/health"
                   className={`whitespace-nowrap shrink-0 py-1 hover:underline underline-offset-4 transition-colors ${

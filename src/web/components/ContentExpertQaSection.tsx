@@ -4,11 +4,10 @@ import {
   HelpCircle,
   MessageSquarePlus,
   Send,
-  ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import type { ExpertQuestion } from '../../core/services/expertQaService';
+import type { FaqItem, QaCategory } from '../../core/services/expertQaService';
 import {
   DEFAULT_AI_DAILY_QUOTA_PER_USER,
   type ExtensionModuleFlags,
@@ -17,7 +16,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useAge } from '../context/AgeContext';
 import { useLocale } from '../context/LocaleContext';
 import type { ResourceKey } from '../resources/fa';
-import { formatDate, formatNumber } from '../resources/formatters';
+import { formatNumber } from '../resources/formatters';
 import { t } from '../resources/i18n';
 import { navigateToHash } from '../router/HashRouter';
 import { appContainer } from '../services/appContainer';
@@ -35,7 +34,6 @@ export function ContentExpertQaSection({
   contentId,
   contentTitle,
   contentRouteHash,
-  contentAgeGroupKeys,
 }: ContentExpertQaSectionProps) {
   const { currentUser } = useAuth();
   const { effectiveAgeGroup } = useAge();
@@ -51,13 +49,15 @@ export function ContentExpertQaSection({
   const [flagsLoaded, setFlagsLoaded] = useState(false);
   const [activeMode, setActiveMode] = useState<'expert' | 'ai'>('expert');
 
-  const [questions, setQuestions] = useState<ExpertQuestion[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [categories, setCategories] = useState<QaCategory[]>([]);
+  const [contentFaqs, setContentFaqs] = useState<FaqItem[]>([]);
+  const [isLoadingFaqs, setIsLoadingFaqs] = useState(false);
+  const [expandedFaqIds, setExpandedFaqIds] = useState<Record<number, boolean>>({});
   const [isAskOpen, setIsAskOpen] = useState(false);
 
+  const [categoryId, setCategoryId] = useState('');
   const [subject, setSubject] = useState('');
   const [questionText, setQuestionText] = useState('');
-  const [preferPrivate, setPreferPrivate] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{
     variant: 'success' | 'error';
@@ -84,28 +84,38 @@ export function ContentExpertQaSection({
 
   const activeAgeKey = effectiveAgeGroup?.key ?? null;
 
-  const loadQuestions = useCallback(async () => {
+  const loadFaqsAndCategories = useCallback(async () => {
     if (!flags.expertQaEnabled) {
-      setQuestions([]);
+      setContentFaqs([]);
       return;
     }
-    setIsLoading(true);
+    setIsLoadingFaqs(true);
     try {
       await appContainer.ensureInitializedAtStartup();
-      const list = await appContainer.expertQaService.listPublicQuestionsAsync({
-        contentId,
-        activeAgeKey,
-      });
-      setQuestions(list);
+      const [faqList, cats] = await Promise.all([
+        appContainer.expertQaService.listPublicFaqsAsync({
+          contentId,
+          ageGroupFilter: activeAgeKey,
+        }),
+        appContainer.expertQaService.listCategoriesAsync(),
+      ]);
+      setContentFaqs(faqList);
+      setCategories(cats);
+      if (cats.length === 0) {
+        setCategoryId('');
+      }
     } finally {
-      setIsLoading(false);
+      setIsLoadingFaqs(false);
     }
   }, [contentId, activeAgeKey, flags.expertQaEnabled]);
 
   useEffect(() => {
     if (!flagsLoaded || !flags.expertQaEnabled) return;
-    void loadQuestions();
-  }, [flagsLoaded, flags.expertQaEnabled, loadQuestions]);
+    void loadFaqsAndCategories();
+    const handler = () => void loadFaqsAndCategories();
+    window.addEventListener('meraj:expert-qa-changed', handler);
+    return () => window.removeEventListener('meraj:expert-qa-changed', handler);
+  }, [flagsLoaded, flags.expertQaEnabled, loadFaqsAndCategories]);
 
   if (!flagsLoaded || !flags.expertQaEnabled) {
     return null;
@@ -121,14 +131,12 @@ export function ContentExpertQaSection({
     setIsSubmitting(true);
     try {
       const res = await appContainer.expertQaService.submitQuestionAsync(currentUser, {
-        category: 'content',
+        categoryId: categories.length > 0 && categoryId ? categoryId : undefined,
         subject,
         questionText,
-        preferredPrivacy: preferPrivate ? 'private' : 'public_ok',
         contentId,
         contentTitle,
         contentRouteHash,
-        contentAgeGroups: contentAgeGroupKeys,
       });
       if (!res.ok) {
         setFeedback({
@@ -139,9 +147,9 @@ export function ContentExpertQaSection({
         });
         return;
       }
+      setCategoryId('');
       setSubject('');
       setQuestionText('');
-      setPreferPrivate(false);
       setFeedback({
         variant: 'success',
         message: t('expertQa.form.success'),
@@ -169,11 +177,6 @@ export function ContentExpertQaSection({
               aria-hidden="true"
             />
             <span>{t('expertQa.contentBox.title')}</span>
-            {questions.length > 0 && (
-              <span className="text-xs font-semibold text-[var(--color-muted)] tabular-nums-strict">
-                ({formatNumber(questions.length, language)})
-              </span>
-            )}
           </h2>
           <p className="text-xs text-[var(--color-muted)]">
             {t('expertQa.contentBox.subtitle')}
@@ -192,7 +195,7 @@ export function ContentExpertQaSection({
                 role="tab"
                 aria-selected={activeMode === 'expert'}
                 onClick={() => setActiveMode('expert')}
-                className={`inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 text-xs font-semibold rounded-[calc(var(--radius-control)-2px)] transition-colors ${
+                className={`inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 text-xs font-semibold rounded-[calc(var(--radius-control)-2px)] transition-colors whitespace-nowrap ${
                   activeMode === 'expert'
                     ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)]'
                     : 'text-[var(--color-text)] hover:bg-[var(--color-surface)]'
@@ -206,7 +209,7 @@ export function ContentExpertQaSection({
                 role="tab"
                 aria-selected={activeMode === 'ai'}
                 onClick={() => setActiveMode('ai')}
-                className={`inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 text-xs font-semibold rounded-[calc(var(--radius-control)-2px)] transition-colors ${
+                className={`inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 text-xs font-semibold rounded-[calc(var(--radius-control)-2px)] transition-colors whitespace-nowrap ${
                   activeMode === 'ai'
                     ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)]'
                     : 'text-[var(--color-text)] hover:bg-[var(--color-surface)]'
@@ -227,7 +230,7 @@ export function ContentExpertQaSection({
         </div>
       </div>
 
-      {/* Mode B: Offline AI Assistant Placeholder (strictly zero external calls) */}
+      {/* Mode B: Preserved Offline AI Assistant Placeholder (strictly zero external calls) */}
       {activeMode === 'ai' && flags.aiAssistantPlaceholderEnabled ? (
         <div className="rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -266,9 +269,60 @@ export function ContentExpertQaSection({
           </div>
         </div>
       ) : (
-        /* Mode A: Human Expert Q&A for this Content */
+        /* Mode A: Content FAQs (if any) + Personal Quick Ask Form */
         <div className="space-y-4">
-          {/* Quick Ask Trigger */}
+          {/* Section 1: Content-Specific FAQs (compact accordion, child-safe) */}
+          {!isLoadingFaqs && contentFaqs.length > 0 && (
+            <div className="space-y-2.5">
+              <h3 className="text-xs sm:text-sm font-bold text-[var(--color-text)]">
+                {t('expertQa.contentBox.faqHeading')}
+              </h3>
+              <div className="rounded-[var(--radius-control)] border border-[var(--color-border)] divide-y divide-[var(--color-border)] overflow-hidden">
+                {contentFaqs.map((faq) => {
+                  const isOpen = Boolean(expandedFaqIds[faq.id]);
+                  const panelId = `content-faq-panel-${faq.id}`;
+                  return (
+                    <div key={faq.id}>
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        aria-controls={panelId}
+                        onClick={() =>
+                          setExpandedFaqIds((prev) => ({
+                            ...prev,
+                            [faq.id]: !prev[faq.id],
+                          }))
+                        }
+                        className="w-full text-start px-3.5 py-3 flex items-center justify-between gap-3 hover:bg-[var(--color-surface-alt)]/60 transition-colors"
+                      >
+                        <span className="text-xs sm:text-sm font-semibold text-[var(--color-text)]">
+                          {faq.question}
+                        </span>
+                        <ChevronDown
+                          className={`w-4 h-4 text-[var(--color-muted)] shrink-0 transition-transform duration-200 ${
+                            isOpen ? 'rotate-180 text-[var(--color-primary)]' : ''
+                          }`}
+                          aria-hidden="true"
+                        />
+                      </button>
+                      {isOpen && (
+                        <div
+                          id={panelId}
+                          className="px-3.5 pb-3.5 pt-0.5 bg-[var(--color-surface-alt)]/40"
+                        >
+                          <p className="text-xs sm:text-sm text-[var(--color-text)] leading-relaxed whitespace-pre-line break-words">
+                            {faq.answer}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Section 2: Quick Ask Trigger */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] px-3.5 py-3">
             <p className="text-xs sm:text-sm font-medium text-[var(--color-text)]">
               {t('expertQa.contentBox.promptText')}
@@ -295,7 +349,7 @@ export function ContentExpertQaSection({
             </Button>
           </div>
 
-          {/* Collapsible Ask Form or Compact Login Gate */}
+          {/* Collapsible Personal Ask Form or Compact Login Gate */}
           {isAskOpen && (
             <div className="rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-4 space-y-3">
               {!currentUser || !currentUser.isActive ? (
@@ -330,6 +384,32 @@ export function ContentExpertQaSection({
                     </div>
                   )}
 
+                  {categories.length > 0 && (
+                    <div className="space-y-1">
+                      <label
+                        htmlFor={`content-qa-category-${contentId}`}
+                        className="block text-sm font-medium text-[var(--color-text)]"
+                      >
+                        {t('expertQa.form.categoryLabel')}
+                      </label>
+                      <select
+                        id={`content-qa-category-${contentId}`}
+                        value={categoryId}
+                        onChange={(e) => setCategoryId(e.target.value)}
+                        className="w-full min-h-[40px] rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] border border-[var(--color-border-strong)] px-3 py-2 text-sm"
+                      >
+                        <option value="">
+                          {t('expertQa.form.categoryOptionalPlaceholder')}
+                        </option>
+                        {categories.map((cat) => (
+                          <option key={cat.id} value={cat.id}>
+                            {cat.title}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
                   <FormField
                     id={`content-qa-subject-${contentId}`}
                     label={t('expertQa.form.subjectLabel')}
@@ -350,17 +430,10 @@ export function ContentExpertQaSection({
                     required
                   />
 
-                  <label className="flex items-start gap-2 text-xs text-[var(--color-text)] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={preferPrivate}
-                      onChange={(e) => setPreferPrivate(e.target.checked)}
-                      className="mt-0.5 w-4 h-4 accent-[var(--color-primary)] shrink-0"
-                    />
-                    <span>{t('expertQa.form.preferPrivateLabel')}</span>
-                  </label>
-
-                  <div className="flex justify-end">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <p className="text-xs text-[var(--color-muted)]">
+                      {t('expertQa.form.replyDeliveryHint')}
+                    </p>
                     <Button
                       type="submit"
                       variant="primary"
@@ -375,51 +448,6 @@ export function ContentExpertQaSection({
                   </div>
                 </form>
               )}
-            </div>
-          )}
-
-          {/* Public Answered Questions for This Content */}
-          {isLoading ? (
-            <p className="text-xs text-[var(--color-muted)]">{t('common.loading')}</p>
-          ) : questions.length === 0 ? (
-            <p className="text-xs sm:text-sm text-[var(--color-muted)]">
-              {t('expertQa.contentBox.empty')}
-            </p>
-          ) : (
-            <div className="space-y-3">
-              {questions.map((item) => (
-                <article
-                  key={item.id}
-                  className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)]/50 p-3.5 sm:p-4 space-y-2.5"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-bold text-[var(--color-text)]">
-                      {item.subject}
-                    </h3>
-                    <span className="text-[11px] text-[var(--color-muted)] tabular-nums-strict">
-                      {formatDate(item.answeredAt ?? item.createdAt, language)}
-                    </span>
-                  </div>
-                  <p className="text-xs sm:text-sm text-[var(--color-text)] leading-relaxed whitespace-pre-line break-words">
-                    {item.questionText}
-                  </p>
-                  {item.answerText && (
-                    <div className="rounded-[var(--radius-control)] bg-[var(--color-surface)] border border-[var(--color-border)] border-s-4 border-s-[var(--color-primary)] p-3 space-y-1.5">
-                      <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--color-primary)]">
-                        <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>
-                          {t('expertQa.answerHeader', {
-                            name: item.answeredByName || t('expertQa.defaultExpertName'),
-                          })}
-                        </span>
-                      </div>
-                      <p className="text-xs sm:text-sm text-[var(--color-text)] leading-relaxed whitespace-pre-line break-words">
-                        {item.answerText}
-                      </p>
-                    </div>
-                  )}
-                </article>
-              ))}
             </div>
           )}
         </div>
