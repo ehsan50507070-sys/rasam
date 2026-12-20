@@ -2376,6 +2376,39 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
     'UX Pack 2 Patch regressions (401 Login Gate + userId, PNG/WebP/JPEG custom icons with SVG ban, and Home Cultural Vow banner)',
   'tests.stage48.uxPack2PatchRegressions.desc':
     'Verifies all 4 participation/vow submission methods enforce 401 AUTH_REQUIRED for guests and persist userId for members, spoofed SVG channel icons are rejected while valid PNG data URLs persist, and Cultural Vow moved from desktop header to Home banner.',
+  'participation.ageChoice.child': 'Child (4–9)',
+  'participation.ageChoice.teen': 'Teen (10–15)',
+  'participation.ageChoice.youth': 'Youth & Adult (16+)',
+  'participation.ageChoice.selectAll': 'All Age Groups',
+  'participation.ageChoice.hint': 'Select at least one age group.',
+  'participation.trustedChannels.allAgesBadge': 'Suitable for all age groups',
+  'participation.trustedChannels.childFilterNotice':
+    'Child filter is active: only child-appropriate channels are shown.',
+  'participation.suggestChannel.error.ageGroupsRequired':
+    'Please select at least one suitable age group.',
+  'admin.nav.culturalVow': 'Cultural Vow',
+  'admin.trustedChannels.error.ageGroupsRequired':
+    'Please select at least one age group for the trusted channel.',
+  'admin.culturalVowPage.navDesc':
+    'Review volunteer Cultural Vow sign-ups and financial donation reports',
+  'admin.culturalVowPage.title': 'Cultural Vow Management',
+  'admin.culturalVowPage.subtitle':
+    'Review and manage volunteer participations and financial donation reports',
+  'admin.culturalVowPage.financeSettingsShortcut': 'Financial & Gateway Settings',
+  'admin.culturalVowPage.disabledBannerTitle':
+    'Public Cultural Vow page is currently disabled',
+  'admin.culturalVowPage.disabledBannerBody':
+    'Public Cultural Vow display is turned off in Settings; historical records remain accessible here.',
+  'admin.culturalVowPage.kpi.total': 'Total Entries',
+  'admin.culturalVowPage.kpi.participation': 'Volunteer Vows',
+  'admin.culturalVowPage.kpi.donation': 'Donation Reports',
+  'admin.culturalVowPage.kpi.newPending': 'New / Pending',
+  'admin.culturalVowPage.tab.participation': 'Volunteer Participation',
+  'admin.culturalVowPage.tab.donation': 'Financial Donation Reports',
+  'tests.stage48.uxPack2Patch2Regressions.name':
+    'UX Pack 2 Patch 2 regressions (multi-select channel ageGroups, zero-leak child filter, and standalone admin Cultural Vow page)',
+  'tests.stage48.uxPack2Patch2Regressions.desc':
+    'Verifies backward-compatible multi-select ageGroups (adult->youth, all->all 3), 1-click channel promotion transfer, empty ageGroups rejection, zero-leak child channel filtering, and standalone #/admin/cultural-vow route without altering ALL_PERMISSION_KEYS (10) or DB_VERSION (35).',
 };
 
 

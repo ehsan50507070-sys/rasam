@@ -10,7 +10,10 @@ import {
 } from '../domain/requests';
 import type { CanonicalAgeGroupKey } from '../domain/taxonomy';
 import {
+  deriveLegacyAgeGroupKey,
   ExtensionSettingsService,
+  normalizeChannelAgeGroups,
+  type ChannelAgeGroupKey,
   type TrustedChannelAgeKey,
   type TrustedChannelItem,
 } from './extensionSettingsService';
@@ -74,6 +77,7 @@ export interface ChannelSuggestionPayload {
   platform: OfficialChannelPlatform;
   channelLinkOrHandle: string;
   mainTopic: string;
+  ageGroups: ChannelAgeGroupKey[];
   suitableAgeKey: TrustedChannelAgeKey;
   submitterName: string;
   reviewStatus: SubmissionReviewStatus;
@@ -155,6 +159,7 @@ export interface SubmitChannelSuggestionInput {
   platform: string;
   channelLinkOrHandle: string;
   mainTopic?: string;
+  ageGroups?: readonly string[];
   suitableAgeKey?: TrustedChannelAgeKey | string;
   description?: string;
   submitterName?: string;
@@ -294,20 +299,6 @@ function normalizeCanonicalAge(raw: unknown): CanonicalAgeGroupKey {
     return lower;
   }
   return 'youth';
-}
-
-function normalizeTrustedAge(raw: unknown): TrustedChannelAgeKey {
-  if (typeof raw !== 'string') {
-    return 'all';
-  }
-  const lower = raw.trim().toLowerCase();
-  if (lower === 'child' || lower === 'teen' || lower === 'youth') {
-    return lower;
-  }
-  if (lower === 'adult') {
-    return 'youth';
-  }
-  return 'all';
 }
 
 function safeParseJson<T>(raw: string | null | undefined): T | null {
@@ -824,11 +815,38 @@ export class AudienceParticipationService {
       };
     }
 
+    if (input.ageGroups !== undefined) {
+      const validExplicit = input.ageGroups.filter((raw) => {
+        const lower = String(raw ?? '').trim().toLowerCase();
+        return (
+          lower === 'child' ||
+          lower === 'teen' ||
+          lower === 'youth' ||
+          lower === 'adult' ||
+          lower === 'all'
+        );
+      });
+      if (validExplicit.length === 0) {
+        return {
+          ok: false,
+          statusCode: 400,
+          errorCode: 'AGE_GROUPS_REQUIRED',
+          messageKey: 'participation.suggestChannel.error.ageGroupsRequired',
+        };
+      }
+    }
+
+    const ageGroups = normalizeChannelAgeGroups({
+      ageGroups: input.ageGroups,
+      ageGroupKey: input.suitableAgeKey,
+    });
+
     const payload: ChannelSuggestionPayload = {
       platform,
       channelLinkOrHandle: linkCheck.normalized,
       mainTopic: (input.mainTopic ?? '').trim().slice(0, 80),
-      suitableAgeKey: normalizeTrustedAge(input.suitableAgeKey),
+      ageGroups,
+      suitableAgeKey: deriveLegacyAgeGroupKey(ageGroups),
       submitterName: (
         input.submitterName?.trim() ||
         actor.displayName ||
@@ -870,17 +888,26 @@ export class AudienceParticipationService {
     item: ContentRequestItem,
     parsedPayload?: ChannelSuggestionPayload | null,
   ): AdminChannelSuggestionRow {
-    const payload =
+    const rawPayload: (Partial<ChannelSuggestionPayload> & { ageGroup?: string }) | null =
       parsedPayload ??
-      safeParseJson<ChannelSuggestionPayload>(item.payloadJson) ?? {
-        platform: 'eitaa',
-        channelLinkOrHandle: item.link ?? '',
-        mainTopic: '',
-        suitableAgeKey: 'all',
-        submitterName: '',
-        reviewStatus: 'pending',
-        promotedChannelId: null,
-      };
+      safeParseJson<Partial<ChannelSuggestionPayload> & { ageGroup?: string }>(
+        item.payloadJson,
+      );
+    const ageGroups = normalizeChannelAgeGroups({
+      ageGroups: rawPayload?.ageGroups,
+      ageGroupKey: rawPayload?.suitableAgeKey,
+      ageGroup: rawPayload?.ageGroup,
+    });
+    const payload: ChannelSuggestionPayload = {
+      platform: rawPayload?.platform ?? 'eitaa',
+      channelLinkOrHandle: rawPayload?.channelLinkOrHandle ?? item.link ?? '',
+      mainTopic: rawPayload?.mainTopic ?? '',
+      ageGroups,
+      suitableAgeKey: deriveLegacyAgeGroupKey(ageGroups),
+      submitterName: rawPayload?.submitterName ?? '',
+      reviewStatus: rawPayload?.reviewStatus ?? 'pending',
+      promotedChannelId: rawPayload?.promotedChannelId ?? null,
+    };
     return {
       id: item.id,
       userId: item.userId,
@@ -1034,7 +1061,8 @@ export class AudienceParticipationService {
         name: row.channelName,
         url: resolvedUrl,
         topic: row.payload.mainTopic,
-        ageGroupKey: row.payload.suitableAgeKey,
+        ageGroups: row.payload.ageGroups,
+        ageGroupKey: deriveLegacyAgeGroupKey(row.payload.ageGroups),
         description: row.description,
         isActive: true,
       });
@@ -1305,10 +1333,10 @@ export class AudienceParticipationService {
   public async listAdminCulturalVowsAsync(
     actor: AppUser | null,
   ): Promise<ParticipationActionResult<AdminCulturalVowRow[]>> {
-    const auth = await this.permissionPolicyService.authorizePermission(
+    const auth = await this.permissionPolicyService.authorizeAnyPermission(
       actor,
-      'requests.manage',
-      '#/admin/requests',
+      ['requests.manage', 'settings.manage'],
+      '#/admin/cultural-vow',
     );
     if (!auth.allowed) {
       return {
@@ -1344,10 +1372,10 @@ export class AudienceParticipationService {
       adminNote?: string | null;
     },
   ): Promise<ParticipationActionResult<AdminCulturalVowRow>> {
-    const auth = await this.permissionPolicyService.authorizePermission(
+    const auth = await this.permissionPolicyService.authorizeAnyPermission(
       actor,
-      'requests.manage',
-      '#/admin/requests',
+      ['requests.manage', 'settings.manage'],
+      '#/admin/cultural-vow',
     );
     if (!auth.allowed || !actor) {
       return {

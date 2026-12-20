@@ -101,6 +101,11 @@ const LazyAdminPortalsPage = lazy(() =>
 const LazyAdminRequestsPage = lazy(() =>
   import('../admin/pages/AdminRequestsPage').then((m) => ({ default: m.AdminRequestsPage })),
 );
+const LazyAdminCulturalVowPage = lazy(() =>
+  import('../admin/pages/AdminCulturalVowPage').then((m) => ({
+    default: m.AdminCulturalVowPage,
+  })),
+);
 const LazyAdminSmartImportPage = lazy(() =>
   import('../admin/pages/AdminSmartImportPage').then((m) => ({
     default: m.AdminSmartImportPage,
@@ -565,6 +570,10 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
         return withLazyFallback(<LazyAdminCommentsPage currentRoute={routeState.fullHash} />);
       case 'requests':
         return withLazyFallback(<LazyAdminRequestsPage currentRoute={routeState.fullHash} />);
+      case 'cultural-vow':
+        return withLazyFallback(
+          <LazyAdminCulturalVowPage currentRoute={routeState.fullHash} />,
+        );
       case 'layout':
         return withLazyFallback(<LazyAdminLayoutPage currentRoute={routeState.fullHash} />);
       case 'portals':

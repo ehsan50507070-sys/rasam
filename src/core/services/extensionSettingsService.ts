@@ -21,7 +21,15 @@ export type ExtensionToggleKey =
   | typeof EXTENSION_TRUSTED_CHANNELS_ENABLED_KEY
   | typeof EXTENSION_CULTURAL_VOW_ENABLED_KEY;
 
-export type TrustedChannelAgeKey = 'all' | 'child' | 'teen' | 'youth';
+export type ChannelAgeGroupKey = 'child' | 'teen' | 'youth';
+
+export const CHANNEL_AGE_GROUP_KEYS: readonly ChannelAgeGroupKey[] = [
+  'child',
+  'teen',
+  'youth',
+] as const;
+
+export type TrustedChannelAgeKey = 'all' | ChannelAgeGroupKey;
 
 export const TRUSTED_CHANNEL_AGE_KEYS: readonly TrustedChannelAgeKey[] = [
   'all',
@@ -41,6 +49,9 @@ export interface TrustedChannelItem {
   name: string;
   url: string;
   topic: string;
+  /** Canonical multi-select age groups (1..3 items in order child, teen, youth) */
+  ageGroups: ChannelAgeGroupKey[];
+  /** Legacy single-value projection ('all' when multiple, or the single key) */
   ageGroupKey: TrustedChannelAgeKey;
   description: string;
   isActive: boolean;
@@ -55,7 +66,9 @@ export interface TrustedChannelInput {
   name: string;
   url: string;
   topic?: string;
+  ageGroups?: readonly string[];
   ageGroupKey?: string;
+  ageGroup?: string;
   description?: string;
   isActive: boolean;
   sortOrder?: number;
@@ -88,18 +101,92 @@ export interface ExtensionServiceResult<T = undefined> {
   messageKey?: string;
 }
 
-function normalizeAgeKey(raw: unknown): TrustedChannelAgeKey {
-  if (typeof raw !== 'string') {
-    return 'all';
-  }
-  const lower = raw.trim().toLowerCase();
-  if (lower === 'child' || lower === 'teen' || lower === 'youth') {
-    return lower;
-  }
-  if (lower === 'adult') {
-    return 'youth';
+export function deriveLegacyAgeGroupKey(
+  ageGroups: readonly ChannelAgeGroupKey[],
+): TrustedChannelAgeKey {
+  if (ageGroups.length === 1) {
+    return ageGroups[0];
   }
   return 'all';
+}
+
+/**
+ * Normalizes either a multi-select `ageGroups` array or legacy single-value
+ * `ageGroupKey`/`ageGroup` string into a deduplicated canonical array of
+ * `'child' | 'teen' | 'youth'`.
+ *
+ * Backward-compatibility mapping:
+ * - `'adult'` -> `'youth'`
+ * - `'all'` or empty/missing -> `['child', 'teen', 'youth']`
+ * - single key (e.g. `'teen'`) -> `['teen']`
+ */
+export function normalizeChannelAgeGroups(source: {
+  ageGroups?: unknown;
+  ageGroupKey?: unknown;
+  ageGroup?: unknown;
+}): ChannelAgeGroupKey[] {
+  const collected = new Set<ChannelAgeGroupKey>();
+
+  if (Array.isArray(source.ageGroups) && source.ageGroups.length > 0) {
+    for (const rawItem of source.ageGroups) {
+      if (typeof rawItem !== 'string') {
+        continue;
+      }
+      const lower = rawItem.trim().toLowerCase();
+      if (lower === 'child' || lower === 'teen' || lower === 'youth') {
+        collected.add(lower);
+      } else if (lower === 'adult') {
+        collected.add('youth');
+      } else if (lower === 'all') {
+        collected.add('child');
+        collected.add('teen');
+        collected.add('youth');
+      }
+    }
+    if (collected.size > 0) {
+      return CHANNEL_AGE_GROUP_KEYS.filter((k) => collected.has(k));
+    }
+  }
+
+  const legacyRaw =
+    source.ageGroupKey !== undefined ? source.ageGroupKey : source.ageGroup;
+  if (typeof legacyRaw === 'string') {
+    const lower = legacyRaw.trim().toLowerCase();
+    if (lower === 'child' || lower === 'teen' || lower === 'youth') {
+      return [lower];
+    }
+    if (lower === 'adult') {
+      return ['youth'];
+    }
+  }
+
+  return [...CHANNEL_AGE_GROUP_KEYS];
+}
+
+/**
+ * Child-safety rule (Zero Leak):
+ * When the visitor's active age filter is strictly `'child'`, ONLY channels
+ * that explicitly include `'child'` in their `ageGroups` may be shown.
+ */
+export function isTrustedChannelAllowedForAgeFilter(
+  channel: Pick<TrustedChannelItem, 'ageGroups' | 'ageGroupKey'>,
+  activeAgeKey: string | null | undefined,
+): boolean {
+  const normalizedActive = (activeAgeKey ?? '').trim().toLowerCase();
+  if (normalizedActive !== 'child') {
+    return true;
+  }
+  const groups = normalizeChannelAgeGroups(channel);
+  return groups.includes('child');
+}
+
+export function filterTrustedChannelsForAgeContext(
+  channels: readonly TrustedChannelItem[],
+  activeAgeKey: string | null | undefined,
+): TrustedChannelItem[] {
+  return channels.filter((ch) =>
+    isTrustedChannelAllowedForAgeFilter(ch, activeAgeKey),
+  );
 }
 
 function generateTrustedChannelId(index: number): string {
@@ -169,7 +256,12 @@ export function parseTrustedChannelsJson(
         typeof record.description === 'string'
           ? record.description.trim().slice(0, 400)
           : '';
-      const ageGroupKey = normalizeAgeKey(record.ageGroupKey);
+      const ageGroups = normalizeChannelAgeGroups({
+        ageGroups: record.ageGroups,
+        ageGroupKey: record.ageGroupKey,
+        ageGroup: record.ageGroup,
+      });
+      const ageGroupKey = deriveLegacyAgeGroupKey(ageGroups);
       const isActive = record.isActive !== false;
       const sortOrder =
         typeof record.sortOrder === 'number' && Number.isFinite(record.sortOrder)
@@ -185,6 +277,7 @@ export function parseTrustedChannelsJson(
         name,
         url: urlCheck.normalizedUrl,
         topic,
+        ageGroups,
         ageGroupKey,
         description,
         isActive,
@@ -203,20 +296,24 @@ export function serializeTrustedChannels(
   items: readonly TrustedChannelItem[],
 ): string {
   return JSON.stringify(
-    items.map((item, idx) => ({
-      id: item.id,
-      platform: item.platform,
-      name: item.name.trim(),
-      url: item.url.trim(),
-      topic: item.topic.trim(),
-      ageGroupKey: item.ageGroupKey,
-      description: item.description.trim(),
-      isActive: Boolean(item.isActive),
-      sortOrder: idx,
-      ...(item.customIconDataUrl
-        ? { customIconDataUrl: item.customIconDataUrl }
-        : {}),
-    })),
+    items.map((item, idx) => {
+      const normalizedAgeGroups = normalizeChannelAgeGroups(item);
+      return {
+        id: item.id,
+        platform: item.platform,
+        name: item.name.trim(),
+        url: item.url.trim(),
+        topic: item.topic.trim(),
+        ageGroups: normalizedAgeGroups,
+        ageGroupKey: deriveLegacyAgeGroupKey(normalizedAgeGroups),
+        description: item.description.trim(),
+        isActive: Boolean(item.isActive),
+        sortOrder: idx,
+        ...(item.customIconDataUrl
+          ? { customIconDataUrl: item.customIconDataUrl }
+          : {}),
+      };
+    }),
   );
 }
 
@@ -565,6 +662,33 @@ export class ExtensionSettingsService {
         };
       }
 
+      if (input.ageGroups !== undefined) {
+        const explicitNormalized = input.ageGroups.filter((raw) => {
+          const lower = String(raw ?? '').trim().toLowerCase();
+          return (
+            lower === 'child' ||
+            lower === 'teen' ||
+            lower === 'youth' ||
+            lower === 'adult' ||
+            lower === 'all'
+          );
+        });
+        if (explicitNormalized.length === 0) {
+          return {
+            ok: false,
+            statusCode: 400,
+            errorCode: 'AGE_GROUPS_REQUIRED',
+            messageKey: 'admin.trustedChannels.error.ageGroupsRequired',
+          };
+        }
+      }
+
+      const ageGroups = normalizeChannelAgeGroups({
+        ageGroups: input.ageGroups,
+        ageGroupKey: input.ageGroupKey,
+        ageGroup: input.ageGroup,
+      });
+
       const id =
         typeof input.id === 'string' && input.id.trim().length > 0
           ? input.id.trim().slice(0, 64)
@@ -576,7 +700,8 @@ export class ExtensionSettingsService {
         name,
         url: urlCheck.normalizedUrl,
         topic: (input.topic ?? '').trim().slice(0, 80),
-        ageGroupKey: normalizeAgeKey(input.ageGroupKey),
+        ageGroups,
+        ageGroupKey: deriveLegacyAgeGroupKey(ageGroups),
         description: (input.description ?? '').trim().slice(0, 400),
         isActive: Boolean(input.isActive),
         sortOrder: i,

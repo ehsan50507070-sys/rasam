@@ -88,6 +88,9 @@ import {
   EXTENSION_CULTURAL_VOW_ENABLED_KEY,
   EXTENSION_TRUSTED_CHANNELS_ENABLED_KEY,
   ExtensionSettingsService,
+  filterTrustedChannelsForAgeContext,
+  normalizeChannelAgeGroups,
+  parseTrustedChannelsJson,
 } from '../../core/services/extensionSettingsService';
 import {
   OfflineStubPaymentAdapter,
@@ -121,6 +124,10 @@ import {
   BackupScheduler,
   WEEKLY_BACKUP_INTERVAL_MS,
 } from '../../infrastructure/jobs/BackupScheduler';
+import {
+  canSeeAdminNavItem,
+  findAdminRouteSpec,
+} from '../../web/admin/adminNavConfig';
 import { syncDisplayAndAgeDom } from '../../web/components/themes/ThemeSyncController';
 import { enResources } from '../../web/resources/en';
 import { faAdminResources } from '../../web/resources/fa/admin';
@@ -2551,6 +2558,396 @@ export const stage48Tests: readonly UnitTestCase[] = [
           loadedTrusted.length === 1 &&
           loadedTrusted[0].customIconDataUrl === validPngDataUrl,
         'ExtensionSettingsService.saveTrustedChannelsAsync must persist and return valid customIconDataUrl',
+      );
+    },
+  },
+  {
+    id: 'stage48.uxPack2Patch2Regressions',
+    nameKey: 'tests.stage48.uxPack2Patch2Regressions.name',
+    descriptionKey: 'tests.stage48.uxPack2Patch2Regressions.desc',
+    run: async () => {
+      // 1. Immutable guardrails must remain locked
+      assert(
+        envConfig.databaseVersion === 35,
+        `DB_VERSION must stay 35, got ${envConfig.databaseVersion}`,
+      );
+      assert(
+        FEATURE_FLAG_KEYS.length === 7 && ALL_PERMISSION_KEYS.length === 10,
+        'FEATURE_FLAG_KEYS (7) and ALL_PERMISSION_KEYS (10) must remain unchanged',
+      );
+
+      // 2. Backward-compatible ageGroups normalization & legacy JSON parsing
+      assert(
+        JSON.stringify(normalizeChannelAgeGroups({ ageGroupKey: 'adult' })) ===
+          JSON.stringify(['youth']),
+        'Legacy adult ageGroupKey must normalize to ["youth"]',
+      );
+      assert(
+        JSON.stringify(normalizeChannelAgeGroups({ ageGroupKey: 'all' })) ===
+          JSON.stringify(['child', 'teen', 'youth']),
+        'Legacy all ageGroupKey must normalize to ["child", "teen", "youth"]',
+      );
+      assert(
+        JSON.stringify(normalizeChannelAgeGroups({})) ===
+          JSON.stringify(['child', 'teen', 'youth']),
+        'Missing ageGroupKey/ageGroups must normalize to all 3 canonical age groups',
+      );
+      assert(
+        JSON.stringify(normalizeChannelAgeGroups({ ageGroup: 'teen' })) ===
+          JSON.stringify(['teen']),
+        'Legacy single ageGroup "teen" must normalize to ["teen"]',
+      );
+      assert(
+        JSON.stringify(
+          normalizeChannelAgeGroups({ ageGroups: ['youth', 'child', 'adult', 'child'] }),
+        ) === JSON.stringify(['child', 'youth']),
+        'Multi-select ageGroups must deduplicate, map adult->youth, and preserve canonical order',
+      );
+
+      const legacyJson = JSON.stringify([
+        {
+          id: 'legacy_adult',
+          platform: 'eitaa',
+          name: 'کانال بزرگسال قدیمی',
+          url: 'https://eitaa.com/legacy_adult',
+          topic: 'اندیشه',
+          ageGroupKey: 'adult',
+          description: '',
+          isActive: true,
+          sortOrder: 1,
+        },
+        {
+          id: 'legacy_all',
+          platform: 'bale',
+          name: 'کانال عمومی قدیمی',
+          url: 'https://ble.ir/legacy_all',
+          topic: 'خانواده',
+          ageGroupKey: 'all',
+          description: '',
+          isActive: true,
+          sortOrder: 2,
+        },
+        {
+          id: 'legacy_teen',
+          platform: 'rubika',
+          name: 'کانال نوجوان قدیمی',
+          url: 'https://rubika.ir/legacy_teen',
+          topic: 'نوجوان',
+          ageGroup: 'teen',
+          description: '',
+          isActive: true,
+          sortOrder: 3,
+        },
+      ]);
+      const parsedLegacy = parseTrustedChannelsJson(legacyJson);
+      assert(
+        parsedLegacy.length === 3 &&
+          JSON.stringify(parsedLegacy[0].ageGroups) === JSON.stringify(['youth']) &&
+          JSON.stringify(parsedLegacy[1].ageGroups) ===
+            JSON.stringify(['child', 'teen', 'youth']) &&
+          JSON.stringify(parsedLegacy[2].ageGroups) === JSON.stringify(['teen']),
+        'parseTrustedChannelsJson must migrate legacy single-value records to ageGroups seamlessly',
+      );
+
+      // 3. Setup mock repositories/services for Trusted Channels, Suggestions & Cultural Vow
+      const settingsMap = new Map<string, SiteSetting>();
+      const requestRecords: ContentRequestItem[] = [];
+      let nextRequestId = 1;
+
+      const fixedClock: IClock = {
+        now: () => new Date('2026-10-02T09:00:00.000Z'),
+        nowUtcIso: () => '2026-10-02T09:00:00.000Z',
+        nowJalali: () => '1405/07/10 12:30',
+        toJalali: () => '1405/07/10 12:30',
+      };
+      const noopLogger = {
+        info: () => undefined,
+        warn: () => undefined,
+        error: () => undefined,
+        debug: () => undefined,
+      } as unknown as ILogger;
+      const mockAdminRepo = {
+        getSiteSettingByKey: async (key: string) => settingsMap.get(key) ?? null,
+        upsertSiteSetting: async (setting: SiteSetting) => {
+          settingsMap.set(setting.key, setting);
+          return setting;
+        },
+        upsertSiteSettings: async (settings: SiteSetting[]) => {
+          for (const setting of settings) {
+            settingsMap.set(setting.key, setting);
+          }
+        },
+        getAllSiteSettings: async () => Array.from(settingsMap.values()),
+        addAuditLog: async () => 1,
+      } as unknown as IAdminRepository;
+      const mockRequestRepo: IContentRequestRepository = {
+        createContentRequest: async (input) => {
+          const item: ContentRequestItem = { ...input, id: nextRequestId++ };
+          requestRecords.push(item);
+          return item;
+        },
+        getAllContentRequests: async () => [...requestRecords],
+        getContentRequestsByUserId: async (userId) =>
+          requestRecords.filter((r) => r.userId === userId),
+        getContentRequestById: async (id) =>
+          requestRecords.find((r) => r.id === id) ?? null,
+        updateContentRequest: async (item) => {
+          const idx = requestRecords.findIndex((r) => r.id === item.id);
+          if (idx >= 0) {
+            requestRecords[idx] = item;
+          }
+        },
+        deleteContentRequest: async (id) => {
+          const idx = requestRecords.findIndex((r) => r.id === id);
+          if (idx >= 0) {
+            requestRecords.splice(idx, 1);
+          }
+        },
+      };
+      const mockFileStorage = {
+        saveAsync: async () => {
+          throw new Error('Not expected in this test');
+        },
+        readAsync: async () => null,
+        deleteAsync: async () => {},
+      } as unknown as IFileStorage;
+
+      const superAdminActor: AppUser = {
+        id: 1,
+        email: 'admin@rassam.local',
+        normalizedEmail: 'admin@rassam.local',
+        emailConfirmed: true,
+        phoneNumber: null,
+        normalizedPhoneNumber: null,
+        phoneNumberConfirmed: false,
+        passwordHash: '',
+        passwordSalt: '',
+        displayName: 'مدیر کل',
+        ageGroupId: null,
+        personalizationEnabled: true,
+        mustChangePassword: false,
+        isActive: true,
+        role: 'SuperAdmin',
+        failedLoginCount: 0,
+        lockoutEnd: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        lastLoginAt: null,
+      };
+      const settingsStaffActor: AppUser = {
+        ...superAdminActor,
+        id: 22,
+        email: 'settings-staff@rassam.local',
+        normalizedEmail: 'settings-staff@rassam.local',
+        displayName: 'ادمین تنظیمات',
+        role: 'Staff',
+      };
+      const memberActor: AppUser = {
+        ...superAdminActor,
+        id: 88,
+        email: 'member88@rassam.local',
+        normalizedEmail: 'member88@rassam.local',
+        displayName: 'عضو فعال',
+        role: 'Member',
+      };
+
+      const mockPolicy = {
+        authorizePermission: async (actor: AppUser | null) => ({
+          allowed: actor !== null && actor.role === 'SuperAdmin',
+          statusCode: actor !== null && actor.role === 'SuperAdmin' ? 200 : 403,
+          reason: actor !== null && actor.role === 'SuperAdmin' ? 'OK' : 'FORBIDDEN',
+        }),
+        authorizeAnyPermission: async (
+          actor: AppUser | null,
+          permissions: readonly string[],
+        ) => {
+          const allowed =
+            actor !== null &&
+            (actor.role === 'SuperAdmin' ||
+              (actor.id === settingsStaffActor.id &&
+                permissions.includes('settings.manage')));
+          return {
+            allowed,
+            statusCode: allowed ? 200 : 403,
+            reason: allowed ? 'OK' : 'FORBIDDEN',
+          };
+        },
+      } as unknown as PermissionPolicyService;
+
+      const extService = new ExtensionSettingsService(
+        mockAdminRepo,
+        mockPolicy,
+        noopLogger,
+      );
+      const participationService = new AudienceParticipationService({
+        contentRequestRepository: mockRequestRepo,
+        adminRepository: mockAdminRepo,
+        fileStorage: mockFileStorage,
+        extensionSettingsService: extService,
+        permissionPolicyService: mockPolicy,
+        clock: fixedClock,
+        logger: noopLogger,
+      });
+
+      // 4. Reject empty ageGroups on saveTrustedChannelsAsync and persist multi-select ageGroups
+      const emptyTrustedRes = await extService.saveTrustedChannelsAsync(superAdminActor, [
+        {
+          id: 'tc_empty',
+          name: 'کانال بدون رده سنی',
+          platform: 'eitaa',
+          url: 'https://eitaa.com/no_age',
+          topic: 'تست',
+          ageGroups: [],
+          isActive: true,
+          sortOrder: 1,
+        },
+      ]);
+      assert(
+        !emptyTrustedRes.ok &&
+          emptyTrustedRes.statusCode === 400 &&
+          emptyTrustedRes.errorCode === 'AGE_GROUPS_REQUIRED',
+        'saveTrustedChannelsAsync must reject explicit empty ageGroups with 400 AGE_GROUPS_REQUIRED',
+      );
+
+      const multiTrustedRes = await extService.saveTrustedChannelsAsync(superAdminActor, [
+        {
+          id: 'tc_teen_youth',
+          name: 'کانال نوجوان و جوان',
+          platform: 'eitaa',
+          url: 'https://eitaa.com/teen_youth',
+          topic: 'فکر و اندیشه',
+          ageGroups: ['teen', 'youth'],
+          isActive: true,
+          sortOrder: 1,
+        },
+        {
+          id: 'tc_child_only',
+          name: 'کانال ویژه کودک',
+          platform: 'bale',
+          url: 'https://ble.ir/child_only',
+          topic: 'قصه',
+          ageGroups: ['child'],
+          isActive: true,
+          sortOrder: 2,
+        },
+        {
+          id: 'tc_all_three',
+          name: 'کانال خانواده و همه سنین',
+          platform: 'aparat',
+          url: 'https://www.aparat.com/all_ages_channel',
+          topic: 'خانواده',
+          ageGroups: ['child', 'teen', 'youth'],
+          isActive: true,
+          sortOrder: 3,
+        },
+      ]);
+      const reloadedTrusted = await extService.listPublicTrustedChannelsAsync();
+      assert(
+        multiTrustedRes.ok &&
+          reloadedTrusted.length === 3 &&
+          JSON.stringify(reloadedTrusted[0].ageGroups) ===
+            JSON.stringify(['teen', 'youth']) &&
+          reloadedTrusted[0].ageGroupKey === 'all' &&
+          JSON.stringify(reloadedTrusted[1].ageGroups) === JSON.stringify(['child']) &&
+          reloadedTrusted[1].ageGroupKey === 'child',
+        'Multi-select trusted channel ageGroups must save and reload accurately',
+      );
+
+      // 5. Submit multi-age Channel Suggestion & 1-click promote preserves exact ageGroups
+      const emptySuggestionRes =
+        await participationService.submitChannelSuggestionAsync(memberActor, {
+          channelName: 'کانال تست بدون رده',
+          platform: 'eitaa',
+          channelLinkOrHandle: '@test_empty_age',
+          mainTopic: 'آموزش',
+          ageGroups: [],
+        });
+      assert(
+        !emptySuggestionRes.ok &&
+          emptySuggestionRes.statusCode === 400 &&
+          emptySuggestionRes.errorCode === 'AGE_GROUPS_REQUIRED',
+        'submitChannelSuggestionAsync must reject empty ageGroups with 400 AGE_GROUPS_REQUIRED',
+      );
+
+      const multiSuggestionRes =
+        await participationService.submitChannelSuggestionAsync(memberActor, {
+          channelName: 'کانال کودک و نوجوان',
+          platform: 'eitaa',
+          channelLinkOrHandle: '@child_teen_edu',
+          mainTopic: 'تربیت',
+          ageGroups: ['child', 'teen'],
+          description: 'محتوای قصه و مهارت مناسب کودک و نوجوان',
+        });
+      assert(
+        multiSuggestionRes.ok &&
+          multiSuggestionRes.data !== undefined &&
+          JSON.stringify(multiSuggestionRes.data.payload.ageGroups) ===
+            JSON.stringify(['child', 'teen']),
+        'submitChannelSuggestionAsync must persist multi-select ageGroups',
+      );
+
+      const promoteRes =
+        await participationService.approveAndPromoteChannelSuggestionAsync(
+          superAdminActor,
+          multiSuggestionRes.data!.id,
+        );
+      const afterPromote = await extService.listPublicTrustedChannelsAsync();
+      const promotedItem = afterPromote.find(
+        (ch) => ch.name === 'کانال کودک و نوجوان',
+      );
+      assert(
+        promoteRes.ok &&
+          promotedItem !== undefined &&
+          JSON.stringify(promotedItem.ageGroups) === JSON.stringify(['child', 'teen']),
+        '1-click approveAndPromoteChannelSuggestionAsync must copy exact ageGroups array to Trusted Channels',
+      );
+
+      // 6. Zero-Leak Child Safety on Trusted Channels directory
+      const childFiltered = filterTrustedChannelsForAgeContext(afterPromote, 'child');
+      assert(
+        childFiltered.length === 3 &&
+          childFiltered.every((ch) => ch.ageGroups.includes('child')) &&
+          !childFiltered.some((ch) => ch.id === 'tc_teen_youth'),
+        'Child active filter must enforce zero-leak and exclude teen/youth-only channels',
+      );
+      const youthFiltered = filterTrustedChannelsForAgeContext(afterPromote, 'youth');
+      const unfiltered = filterTrustedChannelsForAgeContext(afterPromote, null);
+      assert(
+        youthFiltered.length === 4 && unfiltered.length === 4,
+        'Non-child filters and null filter must not hide channels under child-only zero-leak rule',
+      );
+
+      // 7. Standalone Admin Cultural Vow route & RBAC without touching ALL_PERMISSION_KEYS
+      const vowRoute = findAdminRouteSpec('/admin/cultural-vow');
+      assert(
+        vowRoute !== null &&
+          vowRoute.id === 'cultural-vow' &&
+          vowRoute.hash === '#/admin/cultural-vow' &&
+          vowRoute.labelKey === 'admin.nav.culturalVow' &&
+          Array.isArray(vowRoute.requirement) &&
+          vowRoute.requirement.every((perm) =>
+            (ALL_PERMISSION_KEYS as readonly string[]).includes(perm),
+          ),
+        'Standalone /admin/cultural-vow route must be registered using only existing ALL_PERMISSION_KEYS',
+      );
+      assert(
+        canSeeAdminNavItem(superAdminActor, [], vowRoute!.requirement) &&
+          canSeeAdminNavItem(settingsStaffActor, ['requests.manage'], vowRoute!.requirement) &&
+          canSeeAdminNavItem(settingsStaffActor, ['settings.manage'], vowRoute!.requirement) &&
+          !canSeeAdminNavItem(
+            settingsStaffActor,
+            ['comments.moderate'],
+            vowRoute!.requirement,
+          ) &&
+          !canSeeAdminNavItem(memberActor, ['requests.manage'], vowRoute!.requirement),
+        'canSeeAdminNavItem must allow SuperAdmin and Staff with requests.manage or settings.manage, and deny others/Member',
+      );
+
+      // Staff with settings.manage can access listAdminCulturalVowsAsync via authorizeAnyPermission
+      const staffVowList =
+        await participationService.listAdminCulturalVowsAsync(settingsStaffActor);
+      assert(
+        staffVowList.ok && Array.isArray(staffVowList.data),
+        'listAdminCulturalVowsAsync must allow Staff authorized via settings.manage/requests.manage',
       );
     },
   },

@@ -1452,6 +1452,14 @@ export const faPublicResources = {
   "home.culturalVowBanner.title": "نذر فرهنگی و مشارکت در رسام",
   "home.culturalVowBanner.subtitle": "با نذر مهارت، وقت یا حمایت مالی خود می‌توانید در تولید، ترجمه و گسترش محتوای تربیتی رایگان برای کودکان، نوجوانان و خانواده‌ها سهیم باشید.",
   "home.culturalVowBanner.cta": "آشنایی و مشارکت در نذر فرهنگی",
+  "participation.ageChoice.child": "کودک (۴ تا ۹ سال)",
+  "participation.ageChoice.teen": "نوجوان (۱۰ تا ۱۵ سال)",
+  "participation.ageChoice.youth": "جوان و بزرگسال (۱۶ سال به بالا)",
+  "participation.ageChoice.selectAll": "همه رده‌های سنی",
+  "participation.ageChoice.hint": "حداقل یک رده سنی انتخاب کنید.",
+  "participation.trustedChannels.allAgesBadge": "مناسب همه رده‌های سنی",
+  "participation.trustedChannels.childFilterNotice": "بر اساس فیلتر سنی کودک، تنها کانال‌های مناسب کودکان نمایش داده می‌شوند.",
+  "participation.suggestChannel.error.ageGroupsRequired": "لطفاً حداقل یک رده سنی مناسب برای کانال انتخاب کنید.",
 } as const;
 
 

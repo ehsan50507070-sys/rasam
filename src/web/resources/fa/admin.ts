@@ -2230,6 +2230,20 @@ export const faAdminResources = {
   "admin.platformIcon.error.svgForbidden": "آپلود فایل SVG به دلایل امنیتی مجاز نیست؛ لطفاً فقط PNG، WebP یا JPEG انتخاب کنید.",
   "admin.platformIcon.error.tooLarge": "حجم فایل آیکون نباید بیشتر از ۲۰۰ کیلوبایت باشد.",
   "admin.platformIcon.error.invalidImage": "فایل انتخاب‌شده یک تصویر معتبر (PNG، WebP یا JPEG) نیست.",
+  "admin.nav.culturalVow": "نذر فرهنگی",
+  "admin.trustedChannels.error.ageGroupsRequired": "لطفاً حداقل یک رده سنی برای کانال معتبر انتخاب کنید.",
+  "admin.culturalVowPage.navDesc": "مشاهده و پیگیری اعلام آمادگی‌های نذر مشارکتی و گزارش‌های واریز نذر مالی",
+  "admin.culturalVowPage.title": "مدیریت نذر فرهنگی",
+  "admin.culturalVowPage.subtitle": "بررسی و پیگیری اعلام آمادگی‌های نذر مشارکتی (غیرمالی) و گزارش‌های واریز نذر مالی همراهان رسام",
+  "admin.culturalVowPage.financeSettingsShortcut": "تنظیمات اطلاعات مالی و درگاه",
+  "admin.culturalVowPage.disabledBannerTitle": "نمایش عمومی نذر فرهنگی در تنظیمات غیرفعال است",
+  "admin.culturalVowPage.disabledBannerBody": "نمایش عمومی نذر فرهنگی در تنظیمات غیرفعال است؛ سوابق همچنان اینجا قابل مشاهده‌اند.",
+  "admin.culturalVowPage.kpi.total": "کل موارد ثبت‌شده",
+  "admin.culturalVowPage.kpi.participation": "نذرهای مشارکتی",
+  "admin.culturalVowPage.kpi.donation": "گزارش‌های نذر مالی",
+  "admin.culturalVowPage.kpi.newPending": "جدید / در انتظار بررسی",
+  "admin.culturalVowPage.tab.participation": "نذرهای مشارکتی (غیرمالی)",
+  "admin.culturalVowPage.tab.donation": "گزارش‌های واریز نذر مالی",
 } as const;
 
 

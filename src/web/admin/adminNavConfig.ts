@@ -91,6 +91,14 @@ export const ADMIN_ROUTES: readonly AdminRouteSpec[] = [
     permissionDescKey: 'permissions.requests.manage.desc',
   },
   {
+    id: 'cultural-vow',
+    path: '/admin/cultural-vow',
+    hash: '#/admin/cultural-vow',
+    labelKey: 'admin.nav.culturalVow',
+    requirement: ['requests.manage', 'settings.manage'],
+    permissionDescKey: 'admin.culturalVowPage.navDesc',
+  },
+  {
     id: 'comments',
     path: '/admin/comments',
     hash: '#/admin/comments',

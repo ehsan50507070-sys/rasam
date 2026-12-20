@@ -2,7 +2,6 @@ import {
   CheckCircle2,
   ClipboardList,
   ExternalLink,
-  HeartHandshake,
   Link2,
   MessageSquareQuote,
   Radio,
@@ -41,7 +40,6 @@ import { appContainer } from '../../services/appContainer';
 import { AdminLayout } from '../AdminLayout';
 import {
   AdminChannelSuggestionsTab,
-  AdminCulturalVowTab,
   AdminSubmissionsTab,
   AdminTrustedChannelsTab,
 } from '../components/AdminParticipationTabs';
@@ -54,8 +52,7 @@ type AdminParticipationTabId =
   | 'requests'
   | 'submissions'
   | 'channel_suggestions'
-  | 'trusted_channels'
-  | 'cultural_vow';
+  | 'trusted_channels';
 
 const EMPTY_COUNTS: ContentRequestStatusCounts = {
   total: 0,
@@ -316,11 +313,6 @@ export function AdminRequestsPage({ currentRoute }: AdminRequestsPageProps) {
                   labelKey: 'admin.participation.tabs.trustedChannels' as ResourceKey,
                   icon: ShieldCheck,
                 },
-                {
-                  id: 'cultural_vow',
-                  labelKey: 'admin.participation.tabs.culturalVow' as ResourceKey,
-                  icon: HeartHandshake,
-                },
               ] as const
             ).map((tab) => {
               const Icon = tab.icon;
@@ -348,7 +340,6 @@ export function AdminRequestsPage({ currentRoute }: AdminRequestsPageProps) {
         {activeTab === 'submissions' && <AdminSubmissionsTab />}
         {activeTab === 'channel_suggestions' && <AdminChannelSuggestionsTab />}
         {activeTab === 'trusted_channels' && <AdminTrustedChannelsTab />}
-        {activeTab === 'cultural_vow' && <AdminCulturalVowTab />}
 
         {activeTab === 'requests' && (
           <>

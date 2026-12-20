@@ -13,25 +13,25 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type {
   AdminChannelSuggestionRow,
   AdminContentSubmissionRow,
-  AdminCulturalVowRow,
-  CulturalVowSkillKey,
-  CulturalVowWorkflowStatus,
   SubmissionReviewStatus,
 } from '../../../core/services/audienceParticipationService';
-import type { TrustedChannelItem } from '../../../core/services/extensionSettingsService';
+import {
+  CHANNEL_AGE_GROUP_KEYS,
+  deriveLegacyAgeGroupKey,
+  normalizeChannelAgeGroups,
+  type ChannelAgeGroupKey,
+  type TrustedChannelItem,
+} from '../../../core/services/extensionSettingsService';
 import {
   OFFICIAL_CHANNEL_PLATFORMS,
   type OfficialChannelPlatform,
 } from '../../../core/services/officialChannelsService';
 import { useAuth } from '../../auth/AuthContext';
+import { ChannelAgeGroupCheckboxes } from '../../components/participation/ChannelAgeGroupCheckboxes';
 import { PlatformIcon } from '../../components/PlatformIcon';
 import { Alert, Button, FormField, Tag, type TagVariant } from '../../components/ui';
 import type { ResourceKey } from '../../resources/fa';
-import {
-  formatJalaliDateTimePersian,
-  formatNumber,
-  toPersianDigits,
-} from '../../resources/formatters';
+import { formatJalaliDateTimePersian } from '../../resources/formatters';
 import { t } from '../../resources/i18n';
 import { appContainer } from '../../services/appContainer';
 import { CustomPlatformIconPicker } from './CustomPlatformIconPicker';
@@ -46,22 +46,27 @@ function getReviewStatusLabelKey(status: SubmissionReviewStatus): ResourceKey {
   return `admin.participation.status.${status}` as ResourceKey;
 }
 
-function getVowStatusVariant(status: CulturalVowWorkflowStatus): TagVariant {
-  if (status === 'completed' || status === 'accepted') return 'success';
-  if (status === 'in_review') return 'warning';
-  return 'neutral';
-}
-
-function getVowStatusLabelKey(status: CulturalVowWorkflowStatus): ResourceKey {
-  return `admin.participation.vowStatus.${status}` as ResourceKey;
-}
-
 function getPlatformLabelKey(platform: OfficialChannelPlatform): ResourceKey {
   return `channels.platform.${platform}` as ResourceKey;
 }
 
-function getSkillLabelKey(skill: CulturalVowSkillKey): ResourceKey {
-  return `culturalVow.skill.${skill}` as ResourceKey;
+function renderChannelAgeTags(ageGroups: readonly ChannelAgeGroupKey[]) {
+  const normalized = normalizeChannelAgeGroups({ ageGroups });
+  if (normalized.length === CHANNEL_AGE_GROUP_KEYS.length) {
+    return (
+      <Tag
+        label={t('participation.trustedChannels.allAgesBadge')}
+        variant="neutral"
+      />
+    );
+  }
+  return normalized.map((ageKey) => (
+    <Tag
+      key={ageKey}
+      label={t(`participation.age.${ageKey}` as ResourceKey)}
+      variant="neutral"
+    />
+  ));
 }
 
 // ==================== Tab 2: Admin Content Submissions ====================
@@ -642,12 +647,9 @@ export function AdminChannelSuggestionsTab() {
                       {row.payload.mainTopic && (
                         <span>• {row.payload.mainTopic}</span>
                       )}
-                      <span>
-                        •{' '}
-                        {t(
-                          `participation.age.${row.payload.suitableAgeKey}` as ResourceKey,
-                        )}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1">
+                        {renderChannelAgeTags(row.payload.ageGroups)}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -743,7 +745,10 @@ export function AdminTrustedChannelsTab() {
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
   const [topic, setTopic] = useState('');
-  const [ageGroupKey, setAgeGroupKey] = useState('all');
+  const [ageGroups, setAgeGroups] = useState<ChannelAgeGroupKey[]>([
+    ...CHANNEL_AGE_GROUP_KEYS,
+  ]);
+  const [ageError, setAgeError] = useState<string | null>(null);
   const [description, setDescription] = useState('');
   const [customIconDataUrl, setCustomIconDataUrl] = useState('');
   const [isActive, setIsActive] = useState(true);
@@ -773,14 +778,17 @@ export function AdminTrustedChannelsTab() {
     setName('');
     setUrl('');
     setTopic('');
-    setAgeGroupKey('all');
+    setAgeGroups([...CHANNEL_AGE_GROUP_KEYS]);
+    setAgeError(null);
     setDescription('');
     setCustomIconDataUrl('');
     setIsActive(true);
   };
 
   const persist = async (
-    nextList: Array<Omit<TrustedChannelItem, 'id' | 'sortOrder'> & { id?: string }>,
+    nextList: Array<
+      Omit<TrustedChannelItem, 'id' | 'sortOrder'> & { id?: string }
+    >,
     successKey: ResourceKey,
   ) => {
     setIsSaving(true);
@@ -811,13 +819,21 @@ export function AdminTrustedChannelsTab() {
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    setAgeError(null);
+    if (ageGroups.length === 0) {
+      setAgeError(t('admin.trustedChannels.error.ageGroupsRequired'));
+      return;
+    }
+
+    const normalizedAges = normalizeChannelAgeGroups({ ageGroups });
     const entry = {
       id: editingId ?? undefined,
       platform: platform as OfficialChannelPlatform,
       name: name.trim(),
       url: url.trim(),
       topic: topic.trim(),
-      ageGroupKey: ageGroupKey as TrustedChannelItem['ageGroupKey'],
+      ageGroups: normalizedAges,
+      ageGroupKey: deriveLegacyAgeGroupKey(normalizedAges),
       description: description.trim(),
       isActive,
       customIconDataUrl: customIconDataUrl || undefined,
@@ -837,7 +853,8 @@ export function AdminTrustedChannelsTab() {
     setName(item.name);
     setUrl(item.url);
     setTopic(item.topic);
-    setAgeGroupKey(item.ageGroupKey);
+    setAgeGroups(normalizeChannelAgeGroups(item));
+    setAgeError(null);
     setDescription(item.description);
     setCustomIconDataUrl(item.customIconDataUrl ?? '');
     setIsActive(item.isActive);
@@ -908,32 +925,30 @@ export function AdminTrustedChannelsTab() {
             value={topic}
             onChange={setTopic}
           />
+        </div>
 
-          <FormField
-            id="trusted-ch-age"
-            label={t('admin.trustedChannels.field.ageGroup')}
-            kind="select"
-            value={ageGroupKey}
-            onChange={setAgeGroupKey}
-            options={[
-              { value: 'all', label: t('participation.age.all') },
-              { value: 'child', label: t('participation.age.child') },
-              { value: 'teen', label: t('participation.age.teen') },
-              { value: 'youth', label: t('participation.age.youth') },
-            ]}
-          />
+        <ChannelAgeGroupCheckboxes
+          idPrefix="trusted-ch-age"
+          label={t('admin.trustedChannels.field.ageGroup')}
+          value={ageGroups}
+          onChange={(next) => {
+            setAgeGroups(next);
+            setAgeError(null);
+          }}
+          disabled={isSaving}
+          errorText={ageError}
+        />
 
-          <div className="flex items-end pb-2">
-            <label className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-[var(--color-text)] cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={isActive}
-                onChange={(e) => setIsActive(e.target.checked)}
-                className="w-4 h-4 accent-[var(--color-primary)] rounded"
-              />
-              <span>{t('admin.trustedChannels.field.isActive')}</span>
-            </label>
-          </div>
+        <div>
+          <label className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-[var(--color-text)] cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={isActive}
+              onChange={(e) => setIsActive(e.target.checked)}
+              className="w-4 h-4 accent-[var(--color-primary)] rounded"
+            />
+            <span>{t('admin.trustedChannels.field.isActive')}</span>
+          </label>
         </div>
 
         <FormField
@@ -1005,7 +1020,7 @@ export function AdminTrustedChannelsTab() {
                   />
                 </span>
                 <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-sm font-bold text-[var(--color-text)]">
                       {ch.name}
                     </span>
@@ -1018,6 +1033,7 @@ export function AdminTrustedChannelsTab() {
                       variant={ch.isActive ? 'success' : 'neutral'}
                     />
                     {ch.topic && <Tag label={ch.topic} variant="primary" />}
+                    {renderChannelAgeTags(ch.ageGroups)}
                   </div>
                   <a
                     href={ch.url}
@@ -1078,281 +1094,6 @@ export function AdminTrustedChannelsTab() {
             </article>
           ))}
         </div>
-      )}
-    </div>
-  );
-}
-
-// ==================== Tab 5: Admin Cultural Vow ====================
-
-export function AdminCulturalVowTab() {
-  const { currentUser } = useAuth();
-  const [rows, setRows] = useState<AdminCulturalVowRow[]>([]);
-  const [kindFilter, setKindFilter] = useState<
-    'all' | 'participation' | 'donation'
-  >('all');
-  const [isLoading, setIsLoading] = useState(true);
-  const [feedback, setFeedback] = useState<{
-    variant: 'success' | 'error';
-    message: string;
-  } | null>(null);
-  const [drafts, setDrafts] = useState<
-    Record<number, { status: CulturalVowWorkflowStatus; note: string }>
-  >({});
-
-  const loadRows = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const res =
-        await appContainer.audienceParticipationService.listAdminCulturalVowsAsync(
-          currentUser,
-        );
-      if (res.ok && res.data) {
-        setRows(res.data);
-        const init: Record<
-          number,
-          { status: CulturalVowWorkflowStatus; note: string }
-        > = {};
-        for (const r of res.data) {
-          const st =
-            r.kind === 'donation'
-              ? r.donation?.vowStatus ?? 'new'
-              : r.participation?.vowStatus ?? 'new';
-          init[r.id] = { status: st, note: r.adminNote ?? '' };
-        }
-        setDrafts(init);
-      }
-    } finally {
-      setIsLoading(false);
-    }
-  }, [currentUser]);
-
-  useEffect(() => {
-    void loadRows();
-  }, [loadRows]);
-
-  const handleSave = async (id: number) => {
-    const draft = drafts[id];
-    if (!draft) return;
-    setFeedback(null);
-    const res =
-      await appContainer.audienceParticipationService.updateCulturalVowByAdminAsync(
-        currentUser,
-        id,
-        { vowStatus: draft.status, adminNote: draft.note },
-      );
-    if (!res.ok) {
-      setFeedback({
-        variant: 'error',
-        message: res.messageKey
-          ? t(res.messageKey as ResourceKey)
-          : t('admin.forbidden.title'),
-      });
-      return;
-    }
-    setFeedback({
-      variant: 'success',
-      message: t('admin.participation.vow.saved'),
-    });
-    await loadRows();
-  };
-
-  const filteredRows = rows.filter((r) =>
-    kindFilter === 'all' ? true : r.kind === kindFilter,
-  );
-
-  return (
-    <div className="space-y-4">
-      {feedback && (
-        <Alert
-          variant={feedback.variant}
-          message={feedback.message}
-          onDismiss={() => setFeedback(null)}
-        />
-      )}
-
-      <div className="flex flex-wrap gap-2">
-        {(
-          [
-            ['all', 'admin.participation.vow.filterAll'],
-            ['participation', 'admin.participation.vow.filterParticipation'],
-            ['donation', 'admin.participation.vow.filterDonation'],
-          ] as const
-        ).map(([val, labelKey]) => (
-          <button
-            key={val}
-            type="button"
-            onClick={() => setKindFilter(val)}
-            className={`px-3.5 py-1.5 rounded-[var(--radius-control)] text-xs sm:text-sm font-medium border transition-colors ${
-              kindFilter === val
-                ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
-                : 'bg-[var(--color-surface)] text-[var(--color-text)] border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]'
-            }`}
-          >
-            {t(labelKey)}
-          </button>
-        ))}
-      </div>
-
-      {isLoading ? (
-        <div className="h-28 rounded-[var(--radius-card)] bg-[var(--color-surface)] border border-[var(--color-border)] animate-pulse" />
-      ) : filteredRows.length === 0 ? (
-        <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-8 text-center text-sm text-[var(--color-muted)]">
-          {t('admin.participation.vow.empty')}
-        </div>
-      ) : (
-        filteredRows.map((row) => {
-          const currentStatus: CulturalVowWorkflowStatus =
-            row.kind === 'donation'
-              ? row.donation?.vowStatus ?? 'new'
-              : row.participation?.vowStatus ?? 'new';
-          const draft = drafts[row.id] ?? {
-            status: currentStatus,
-            note: row.adminNote ?? '',
-          };
-
-          return (
-            <article
-              key={row.id}
-              className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-4 sm:p-5 space-y-3"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Tag
-                      label={
-                        row.kind === 'donation'
-                          ? t('admin.participation.vow.kindDonation')
-                          : t('admin.participation.vow.kindParticipation')
-                      }
-                      variant={row.kind === 'donation' ? 'primary' : 'neutral'}
-                    />
-                    <Tag
-                      label={t(getVowStatusLabelKey(currentStatus))}
-                      variant={getVowStatusVariant(currentStatus)}
-                    />
-                    <h3 className="text-sm sm:text-base font-bold text-[var(--color-text)]">
-                      {row.kind === 'donation'
-                        ? row.donation?.donorName || row.title
-                        : row.participation?.fullName || row.title}
-                    </h3>
-                  </div>
-
-                  {row.kind === 'participation' && row.participation && (
-                    <div className="space-y-1.5 text-xs text-[var(--color-muted)]">
-                      <p>
-                        {t('admin.participation.submissions.contactLabel')}:{' '}
-                        <strong className="text-[var(--color-text)]">
-                          {row.participation.contactInfo}
-                        </strong>
-                        {row.participation.availability && (
-                          <> • {row.participation.availability}</>
-                        )}
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {row.participation.skills.map((skill) => (
-                          <Tag
-                            key={skill}
-                            label={t(getSkillLabelKey(skill))}
-                            variant="neutral"
-                          />
-                        ))}
-                      </div>
-                      {row.participation.notes && (
-                        <p className="text-[var(--color-text)] whitespace-pre-wrap pt-1">
-                          {row.participation.notes}
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {row.kind === 'donation' && row.donation && (
-                    <div className="space-y-1 text-xs text-[var(--color-muted)]">
-                      <p className="font-semibold text-[var(--color-text)] tabular-nums-strict">
-                        {t('admin.participation.vow.amountLabel', {
-                          amount: formatNumber(
-                            row.donation.amountToman.toLocaleString('en-US'),
-                          ),
-                        })}{' '}
-                        • {t('admin.participation.vow.trackingLabel')}:{' '}
-                        <code dir="ltr" className="font-mono">
-                          {toPersianDigits(row.donation.trackingCode)}
-                        </code>
-                      </p>
-                      {row.donation.intentionNote && (
-                        <p className="text-[var(--color-text)] whitespace-pre-wrap">
-                          {row.donation.intentionNote}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                <span className="text-[11px] text-[var(--color-muted)] tabular-nums-strict">
-                  {formatJalaliDateTimePersian(row.createdAt)}
-                </span>
-              </div>
-
-              <div className="pt-3 border-t border-[var(--color-border)] grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-                <div className="md:col-span-3">
-                  <select
-                    value={draft.status}
-                    onChange={(e) =>
-                      setDrafts((prev) => ({
-                        ...prev,
-                        [row.id]: {
-                          ...draft,
-                          status: e.target.value as CulturalVowWorkflowStatus,
-                        },
-                      }))
-                    }
-                    className="w-full min-h-[38px] px-3 py-1.5 rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] border border-[var(--color-border-strong)] text-xs sm:text-sm"
-                  >
-                    <option value="new">
-                      {t('admin.participation.vowStatus.new')}
-                    </option>
-                    <option value="in_review">
-                      {t('admin.participation.vowStatus.in_review')}
-                    </option>
-                    <option value="accepted">
-                      {t('admin.participation.vowStatus.accepted')}
-                    </option>
-                    <option value="completed">
-                      {t('admin.participation.vowStatus.completed')}
-                    </option>
-                  </select>
-                </div>
-                <div className="md:col-span-6">
-                  <input
-                    type="text"
-                    value={draft.note}
-                    onChange={(e) =>
-                      setDrafts((prev) => ({
-                        ...prev,
-                        [row.id]: { ...draft, note: e.target.value },
-                      }))
-                    }
-                    placeholder={t(
-                      'admin.participation.submissions.notePlaceholder',
-                    )}
-                    className="w-full min-h-[38px] px-3 py-1.5 rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] placeholder:text-[var(--color-muted)] border border-[var(--color-border-strong)] text-xs sm:text-sm"
-                  />
-                </div>
-                <div className="md:col-span-3 flex justify-end">
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="sm"
-                    startIcon={<Save className="w-3.5 h-3.5" />}
-                    onClick={() => void handleSave(row.id)}
-                  >
-                    {t('admin.participation.submissions.saveReview')}
-                  </Button>
-                </div>
-              </div>
-            </article>
-          );
-        })
       )}
     </div>
   );

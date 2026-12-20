@@ -1,6 +1,10 @@
 import { Radio, Send } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import {
+  CHANNEL_AGE_GROUP_KEYS,
+  type ChannelAgeGroupKey,
+} from '../../../core/services/extensionSettingsService';
+import {
   OFFICIAL_CHANNEL_PLATFORMS,
   type OfficialChannelPlatform,
 } from '../../../core/services/officialChannelsService';
@@ -9,6 +13,7 @@ import { Alert, Button, FormField } from '../ui';
 import type { ResourceKey } from '../../resources/fa';
 import { t } from '../../resources/i18n';
 import { appContainer } from '../../services/appContainer';
+import { ChannelAgeGroupCheckboxes } from './ChannelAgeGroupCheckboxes';
 
 function getPlatformLabelKey(platform: OfficialChannelPlatform): ResourceKey {
   return `channels.platform.${platform}` as ResourceKey;
@@ -21,13 +26,16 @@ export function SuggestChannelTab() {
   const [platform, setPlatform] = useState<string>('eitaa');
   const [channelLinkOrHandle, setChannelLinkOrHandle] = useState('');
   const [mainTopic, setMainTopic] = useState('');
-  const [suitableAgeKey, setSuitableAgeKey] = useState('all');
+  const [ageGroups, setAgeGroups] = useState<ChannelAgeGroupKey[]>([
+    ...CHANNEL_AGE_GROUP_KEYS,
+  ]);
   const [description, setDescription] = useState('');
   const [submitterName, setSubmitterName] = useState(
     () => currentUser?.displayName ?? '',
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [ageError, setAgeError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const handleSubmit = async (event: FormEvent) => {
@@ -37,7 +45,14 @@ export function SuggestChannelTab() {
     }
 
     setErrorMsg(null);
+    setAgeError(null);
     setSuccessMsg(null);
+
+    if (ageGroups.length === 0) {
+      setAgeError(t('participation.suggestChannel.error.ageGroupsRequired'));
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -49,7 +64,7 @@ export function SuggestChannelTab() {
             platform,
             channelLinkOrHandle,
             mainTopic,
-            suitableAgeKey,
+            ageGroups,
             description,
             submitterName,
           },
@@ -69,7 +84,7 @@ export function SuggestChannelTab() {
       setPlatform('eitaa');
       setChannelLinkOrHandle('');
       setMainTopic('');
-      setSuitableAgeKey('all');
+      setAgeGroups([...CHANNEL_AGE_GROUP_KEYS]);
       setDescription('');
       setSuccessMsg(t('participation.suggestChannel.success'));
     } finally {
@@ -176,21 +191,6 @@ export function SuggestChannelTab() {
           />
 
           <FormField
-            id="suggest-channel-age"
-            label={t('participation.suggestChannel.field.ageGroup')}
-            kind="select"
-            value={suitableAgeKey}
-            onChange={setSuitableAgeKey}
-            disabled={isSubmitting}
-            options={[
-              { value: 'all', label: t('participation.age.all') },
-              { value: 'child', label: t('participation.age.child') },
-              { value: 'teen', label: t('participation.age.teen') },
-              { value: 'youth', label: t('participation.age.youth') },
-            ]}
-          />
-
-          <FormField
             id="suggest-channel-submitter"
             label={t('participation.suggestChannel.field.submitterName')}
             value={submitterName}
@@ -198,6 +198,19 @@ export function SuggestChannelTab() {
             disabled={isSubmitting}
           />
         </div>
+
+        <ChannelAgeGroupCheckboxes
+          idPrefix="suggest-channel-age"
+          label={t('participation.suggestChannel.field.ageGroup')}
+          value={ageGroups}
+          onChange={(next) => {
+            setAgeGroups(next);
+            setAgeError(null);
+            setErrorMsg(null);
+          }}
+          disabled={isSubmitting}
+          errorText={ageError}
+        />
 
         <FormField
           id="suggest-channel-description"

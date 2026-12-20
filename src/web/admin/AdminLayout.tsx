@@ -7,6 +7,7 @@ import {
   FolderTree,
   Globe,
   HardDriveUpload,
+  HeartHandshake,
   Home,
   Inbox,
   KeyRound,
@@ -60,6 +61,8 @@ function renderNavIcon(id: string) {
       return <FolderTree className={iconClass} aria-hidden="true" />;
     case 'requests':
       return <Inbox className={iconClass} aria-hidden="true" />;
+    case 'cultural-vow':
+      return <HeartHandshake className={iconClass} aria-hidden="true" />;
     case 'comments':
       return <MessageSquare className={iconClass} aria-hidden="true" />;
     case 'users':
