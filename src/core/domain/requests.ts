@@ -12,7 +12,9 @@ export type ParticipationRecordType =
   | 'cultural_vow_participation'
   | 'cultural_vow_donation'
   | 'expert_qa'
-  | 'expert_faq';
+  | 'expert_faq'
+  | 'club_ledger'
+  | 'club_daily_streak';
 
 export interface ContentRequestItem {
   id: number;

@@ -16,6 +16,7 @@ import type {
   PublicGameDetailData,
 } from '../../core/domain/games';
 import { useAuth } from '../auth/AuthContext';
+import { emitClubCoinEarnedToast } from '../components/club/ClubRewardToast';
 import { Alert, Button } from '../components/ui';
 import { useAge } from '../context/AgeContext';
 import { usePageMeta } from '../hooks/usePageMeta';
@@ -59,6 +60,29 @@ export function GamePlayPage({ currentRoute, slug }: GamePlayPageProps) {
 
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const gameSessionIdRef = useRef<string>(`gs-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  const activeGameSecondsRef = useRef<number>(0);
+
+  // Track active visible play time for the current game session (anti-cheat for Club coins)
+  useEffect(() => {
+    gameSessionIdRef.current = `gs-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    activeGameSecondsRef.current = 0;
+
+    if (!detail || !currentUser || !currentUser.isActive) {
+      return;
+    }
+
+    const timerId = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        return;
+      }
+      activeGameSecondsRef.current += 1;
+    }, 1000);
+
+    return () => {
+      window.clearInterval(timerId);
+    };
+  }, [detail?.game.id, frameKey, currentUser?.id, currentUser?.isActive]);
 
   usePageMeta({
     currentRoute,
@@ -168,6 +192,29 @@ export function GamePlayPage({ currentRoute, slug }: GamePlayPageProps) {
           best: toPersianDigits(submitRes.data.currentUserBestScore),
         }),
       });
+
+      // Club 4-A: Award Club coins independently of Game Score / Leaderboard
+      try {
+        const clubRes = await appContainer.clubService.claimGameCompleteRewardAsync(
+          currentUser,
+          {
+            gameId: detail.game.id,
+            gameTitle: detail.game.title,
+            sessionId: gameSessionIdRef.current,
+            elapsedSeconds: activeGameSecondsRef.current,
+          },
+        );
+        if (clubRes.ok && clubRes.data?.granted && clubRes.data.coinsGranted > 0) {
+          emitClubCoinEarnedToast({
+            coins: clubRes.data.coinsGranted,
+            balance: clubRes.data.balance,
+            activityType: 'game_complete',
+            title: detail.game.title,
+          });
+        }
+      } catch {
+        // Never disrupt game completion flow
+      }
     },
     [currentUser, detail, effectiveAgeGroup],
   );

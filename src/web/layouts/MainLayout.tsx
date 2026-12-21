@@ -93,6 +93,7 @@ export function MainLayout({
   const [officialChannels, setOfficialChannels] = useState<OfficialChannelItem[]>([]);
   const [isCulturalVowEnabled, setIsCulturalVowEnabled] = useState(true);
   const [isExpertQaEnabled, setIsExpertQaEnabled] = useState(true);
+  const [isClubModuleEnabled, setIsClubModuleEnabled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() => isBrowserOnline());
@@ -149,6 +150,7 @@ export function MainLayout({
   const isRequestsActive = normalizedPath === '/requests';
   const isCulturalVowActive = normalizedPath === '/cultural-vow';
   const isAskExpertActive = normalizedPath === '/ask-expert';
+  const isClubActive = normalizedPath === '/club';
 
   useEffect(() => {
     let active = true;
@@ -239,6 +241,7 @@ export function MainLayout({
       if (active) {
         setIsCulturalVowEnabled(flags.culturalVowEnabled);
         setIsExpertQaEnabled(flags.expertQaEnabled);
+        setIsClubModuleEnabled(flags.clubModuleEnabled);
       }
     };
 
@@ -614,6 +617,19 @@ export function MainLayout({
                   </a>
                 )}
 
+                {isClubModuleEnabled && (
+                  <a
+                    href="#/club"
+                    className={`whitespace-nowrap shrink-0 py-1 hover:underline underline-offset-4 transition-colors ${
+                      isClubActive
+                        ? 'font-bold text-[var(--color-text)] underline'
+                        : 'text-[var(--color-muted)] hover:text-[var(--color-text)]'
+                    }`}
+                  >
+                    {t('layout.nav.club')}
+                  </a>
+                )}
+
                 <a
                   href="#/health"
                   className={`whitespace-nowrap shrink-0 py-1 hover:underline underline-offset-4 transition-colors ${
@@ -773,6 +789,19 @@ export function MainLayout({
                     }`}
                   >
                     {t('layout.nav.requests')}
+                  </a>
+                )}
+                {isClubModuleEnabled && (
+                  <a
+                    href="#/club"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={`px-2.5 py-2 rounded-[var(--radius-control)] transition-colors ${
+                      isClubActive
+                        ? 'font-bold bg-[var(--color-surface-alt)] text-[var(--color-primary)]'
+                        : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+                    }`}
+                  >
+                    {t('layout.nav.club')}
                   </a>
                 )}
                 {isExpertQaEnabled && (
@@ -1071,6 +1100,13 @@ export function MainLayout({
                   <li>
                     <a href="#/requests" className="hover:text-[var(--color-text)] hover:underline underline-offset-4">
                       {t('layout.footer.linkRequests')}
+                    </a>
+                  </li>
+                )}
+                {isClubModuleEnabled && (
+                  <li>
+                    <a href="#/club" className="hover:text-[var(--color-text)] hover:underline underline-offset-4">
+                      {t('layout.footer.linkClub')}
                     </a>
                   </li>
                 )}

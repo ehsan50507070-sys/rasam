@@ -43,6 +43,7 @@ import {
 import { useAgeVisualTheme } from '../components/themes/AgeThemeController';
 import { VisualElementSlot } from '../components/themes/VisualElementSlot';
 import { useAge } from '../context/AgeContext';
+import { useClubContentReward } from '../hooks/useClubContentReward';
 import { useContentStudyAndOffline } from '../hooks/useContentStudyAndOffline';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { MainLayout } from '../layouts/MainLayout';
@@ -100,6 +101,14 @@ export function BookDetailPage({ currentRoute, slug }: BookDetailPageProps) {
     contentTitle: detail?.item.title ?? offlineFallbackPack?.title ?? '',
     currentUser,
     effectiveAgeGroup,
+  });
+
+  useClubContentReward({
+    contentId: detail?.item.id ?? null,
+    contentTitle: detail?.item.title ?? null,
+    format: detail ? 'Book' : null,
+    currentUser,
+    hasPlayableMediaElement: false,
   });
 
   usePageMeta({

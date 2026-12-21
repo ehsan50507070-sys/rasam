@@ -48,6 +48,8 @@ export interface AudioPlayerBoxProps {
     durationSeconds: number,
     options?: { forceFlush?: boolean; ended?: boolean },
   ) => void;
+  /** Club 4-A anti-cheat: emits real cumulative played delta seconds (excludes seeks/scrubbing) */
+  onRealPlaybackTick?: (playedDeltaSeconds: number, durationSeconds: number) => void;
   shareRouteHash?: string;
 }
 
@@ -71,12 +73,16 @@ export function AudioPlayerBox({
   resumePositionSeconds = null,
   onRestartFromBeginning,
   onPlaybackProgress,
+  onRealPlaybackTick,
   shareRouteHash,
 }: AudioPlayerBoxProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const initialSeekAppliedKeyRef = useRef<string | null>(null);
   const latestProgressCallbackRef = useRef(onPlaybackProgress);
   latestProgressCallbackRef.current = onPlaybackProgress;
+  const latestRealTickCallbackRef = useRef(onRealPlaybackTick);
+  latestRealTickCallbackRef.current = onRealPlaybackTick;
+  const lastRealPlayTimeRef = useRef<number | null>(null);
   const latestPlaybackSnapshotRef = useRef<{ pos: number; dur: number }>({ pos: 0, dur: 0 });
 
   const [isPlaying, setIsPlaying] = useState(false);
@@ -92,6 +98,7 @@ export function AudioPlayerBox({
     setDuration(0);
     setDismissedResumeBanner(false);
     initialSeekAppliedKeyRef.current = null;
+    lastRealPlayTimeRef.current = null;
   }, [blobUrl, contentId]);
 
   const applyInitialSeekIfReady = useCallback(
@@ -313,19 +320,39 @@ export function AudioPlayerBox({
               applyInitialSeekIfReady(audioRef.current);
             }
           }}
+          onSeeking={() => {
+            lastRealPlayTimeRef.current = null;
+          }}
+          onSeeked={() => {
+            lastRealPlayTimeRef.current = null;
+          }}
           onTimeUpdate={() => {
             if (audioRef.current) {
-              const exact = audioRef.current.currentTime || 0;
-              const dur = Number.isFinite(audioRef.current.duration) ? audioRef.current.duration : 0;
+              const el = audioRef.current;
+              const exact = el.currentTime || 0;
+              const dur = Number.isFinite(el.duration) ? el.duration : 0;
               setCurrentTime(exact);
               latestPlaybackSnapshotRef.current = { pos: exact, dur };
               onTimeChange?.(Math.floor(exact));
               if (onPlaybackProgress && dur > 0) {
                 onPlaybackProgress(exact, dur, { forceFlush: false });
               }
+              if (!el.paused && !el.seeking && dur > 0) {
+                const prev = lastRealPlayTimeRef.current;
+                if (prev !== null) {
+                  const delta = exact - prev;
+                  if (delta > 0 && delta <= 2.5) {
+                    latestRealTickCallbackRef.current?.(delta, dur);
+                  }
+                }
+                lastRealPlayTimeRef.current = exact;
+              } else {
+                lastRealPlayTimeRef.current = null;
+              }
             }
           }}
           onEnded={() => {
+            lastRealPlayTimeRef.current = null;
             setIsPlaying(false);
             if (audioRef.current && onPlaybackProgress) {
               const dur = Number.isFinite(audioRef.current.duration)
@@ -337,6 +364,7 @@ export function AudioPlayerBox({
             }
           }}
           onPause={() => {
+            lastRealPlayTimeRef.current = null;
             setIsPlaying(false);
             if (audioRef.current && onPlaybackProgress) {
               const exact = audioRef.current.currentTime || 0;

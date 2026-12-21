@@ -45,6 +45,7 @@ export function ContentExpertQaSection({
     expertQaEnabled: true,
     aiAssistantPlaceholderEnabled: false,
     aiDailyQuotaPerUser: DEFAULT_AI_DAILY_QUOTA_PER_USER,
+    clubModuleEnabled: false,
   });
   const [flagsLoaded, setFlagsLoaded] = useState(false);
   const [activeMode, setActiveMode] = useState<'expert' | 'ai'>('expert');

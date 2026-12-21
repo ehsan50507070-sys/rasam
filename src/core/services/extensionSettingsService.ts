@@ -19,6 +19,10 @@ export const EXTENSION_AI_ASSISTANT_PLACEHOLDER_ENABLED_KEY =
   'Extension.AiAssistantPlaceholderEnabled' as const;
 export const EXTENSION_AI_DAILY_QUOTA_PER_USER_KEY =
   'Extension.AiDailyQuotaPerUser' as const;
+export const EXTENSION_CLUB_MODULE_ENABLED_KEY =
+  'Extension.ClubModuleEnabled' as const;
+export const EXTENSION_CLUB_RULES_CONFIG_KEY =
+  'Extension.Club.RulesConfig' as const;
 export const EXTENSION_ADMIN_EITAA_URL_KEY = 'Extension.AdminEitaaUrl' as const;
 export const EXTENSION_TRUSTED_CHANNELS_KEY = 'Extension.TrustedChannels' as const;
 export const CULTURAL_VOW_FINANCE_CONFIG_KEY = 'CulturalVow.FinanceConfig' as const;
@@ -31,7 +35,8 @@ export type ExtensionToggleKey =
   | typeof EXTENSION_TRUSTED_CHANNELS_ENABLED_KEY
   | typeof EXTENSION_CULTURAL_VOW_ENABLED_KEY
   | typeof EXTENSION_EXPERT_QA_ENABLED_KEY
-  | typeof EXTENSION_AI_ASSISTANT_PLACEHOLDER_ENABLED_KEY;
+  | typeof EXTENSION_AI_ASSISTANT_PLACEHOLDER_ENABLED_KEY
+  | typeof EXTENSION_CLUB_MODULE_ENABLED_KEY;
 
 export type ChannelAgeGroupKey = 'child' | 'teen' | 'youth';
 
@@ -56,6 +61,7 @@ export interface ExtensionModuleFlags {
   expertQaEnabled: boolean;
   aiAssistantPlaceholderEnabled: boolean;
   aiDailyQuotaPerUser: number;
+  clubModuleEnabled: boolean;
 }
 
 export interface TrustedChannelItem {
@@ -417,6 +423,7 @@ export class ExtensionSettingsService {
       expertQaSetting,
       aiPlaceholderSetting,
       aiQuotaSetting,
+      clubSetting,
     ] = await Promise.all([
       this.repository.getSiteSettingByKey(EXTENSION_TRUSTED_CHANNELS_ENABLED_KEY),
       this.repository.getSiteSettingByKey(EXTENSION_CULTURAL_VOW_ENABLED_KEY),
@@ -425,6 +432,7 @@ export class ExtensionSettingsService {
         EXTENSION_AI_ASSISTANT_PLACEHOLDER_ENABLED_KEY,
       ),
       this.repository.getSiteSettingByKey(EXTENSION_AI_DAILY_QUOTA_PER_USER_KEY),
+      this.repository.getSiteSettingByKey(EXTENSION_CLUB_MODULE_ENABLED_KEY),
     ]);
     return {
       trustedChannelsEnabled: parseExtensionBooleanSetting(
@@ -438,6 +446,7 @@ export class ExtensionSettingsService {
         false,
       ),
       aiDailyQuotaPerUser: parseAiDailyQuotaSetting(aiQuotaSetting?.value),
+      clubModuleEnabled: parseExtensionBooleanSetting(clubSetting?.value, false),
     };
   }
 
@@ -465,7 +474,8 @@ export class ExtensionSettingsService {
       key !== EXTENSION_TRUSTED_CHANNELS_ENABLED_KEY &&
       key !== EXTENSION_CULTURAL_VOW_ENABLED_KEY &&
       key !== EXTENSION_EXPERT_QA_ENABLED_KEY &&
-      key !== EXTENSION_AI_ASSISTANT_PLACEHOLDER_ENABLED_KEY
+      key !== EXTENSION_AI_ASSISTANT_PLACEHOLDER_ENABLED_KEY &&
+      key !== EXTENSION_CLUB_MODULE_ENABLED_KEY
     ) {
       return {
         ok: false,

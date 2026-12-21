@@ -74,6 +74,7 @@ import { Alert, Breadcrumb, Button, type BreadcrumbItem } from '../components/ui
 import { useAgeVisualTheme } from '../components/themes/AgeThemeController';
 import { VisualElementSlot } from '../components/themes/VisualElementSlot';
 import { useAge } from '../context/AgeContext';
+import { useClubContentReward } from '../hooks/useClubContentReward';
 import { useContentStudyAndOffline } from '../hooks/useContentStudyAndOffline';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { MainLayout } from '../layouts/MainLayout';
@@ -413,6 +414,31 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
   }, [detail, primaryFile?.id]);
 
   const detailItemId = detail?.item.id ?? null;
+
+  const hasPlayableClubVideo = useMemo(
+    () =>
+      Boolean(
+        streamSource ||
+          qualityRenditions.length > 0 ||
+          mainMedia?.blobUrl ||
+          (isLoadingMedia && primaryFile?.storageType === FileStorageType.Local),
+      ),
+    [
+      streamSource,
+      qualityRenditions.length,
+      mainMedia?.blobUrl,
+      isLoadingMedia,
+      primaryFile?.storageType,
+    ],
+  );
+
+  const { onRealPlaybackTick: handleClubRealPlaybackTick } = useClubContentReward({
+    contentId: detail?.item.id ?? null,
+    contentTitle: detail?.item.title ?? null,
+    format: detail ? 'Film' : null,
+    currentUser,
+    hasPlayableMediaElement: hasPlayableClubVideo,
+  });
 
   useEffect(() => {
     if (!detailItemId) {
@@ -1345,6 +1371,7 @@ export function FilmDetailPage({ currentRoute, slug }: FilmDetailPageProps) {
             resumePositionSeconds={resumePositionSeconds}
             onRestartFromBeginning={handleRestartFromBeginning}
             onPlaybackProgress={handlePlaybackProgress}
+            onRealPlaybackTick={handleClubRealPlaybackTick}
             shareRouteHash={`/films/${encodeURIComponent(item.slug)}`}
           />
 

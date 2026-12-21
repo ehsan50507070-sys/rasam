@@ -91,7 +91,13 @@ import {
   ExpertQaService,
 } from '../../core/services/expertQaService';
 import {
+  DEFAULT_CLUB_RULES_CONFIG,
+  LocalPreviewClubAdapter,
+} from '../../core/services/clubBackendAdapter';
+import { ClubService } from '../../core/services/clubService';
+import {
   EXTENSION_AI_ASSISTANT_PLACEHOLDER_ENABLED_KEY,
+  EXTENSION_CLUB_MODULE_ENABLED_KEY,
   EXTENSION_CULTURAL_VOW_ENABLED_KEY,
   EXTENSION_EXPERT_QA_ENABLED_KEY,
   EXTENSION_TRUSTED_CHANNELS_ENABLED_KEY,
@@ -3547,6 +3553,690 @@ export const stage48Tests: readonly UnitTestCase[] = [
           aiResp.statusCode === 501 &&
           aiResp.errorCode === 'AI_ASSISTANT_OFFLINE_STUB',
         'OfflineStubAiAdapter must remain offline, disabled by default, and secret-free',
+      );
+    },
+  },
+  {
+    id: 'stage48.uxPack4AClubCoreAndRewards',
+    nameKey: 'tests.stage48.uxPack4AClubCoreAndRewards.name',
+    descriptionKey: 'tests.stage48.uxPack4AClubCoreAndRewards.desc',
+    run: async () => {
+      // 1. Immutable guardrails locked
+      assert(
+        envConfig.databaseVersion === 35,
+        `Club Part 4-A must keep DB_VERSION locked at 35, got ${envConfig.databaseVersion}`,
+      );
+      assert(
+        FEATURE_FLAG_KEYS.length === 7,
+        `FEATURE_FLAG_KEYS must stay 7, got ${FEATURE_FLAG_KEYS.length}`,
+      );
+      assert(
+        ALL_PERMISSION_KEYS.length === 10,
+        `ALL_PERMISSION_KEYS must stay 10, got ${ALL_PERMISSION_KEYS.length}`,
+      );
+
+      // Movable clock for multi-day calendar streak testing
+      let currentIso = '2026-11-01T10:00:00.000Z';
+      const movableClock: IClock = {
+        now: () => new Date(currentIso),
+        nowUtcIso: () => currentIso,
+        nowJalali: () => '1405/08/10 13:30',
+        toJalali: () => '1405/08/10 13:30',
+      };
+
+      const settingsMap = new Map<string, SiteSetting>();
+      const requestRecords: ContentRequestItem[] = [];
+      let nextRequestId = 1;
+
+      const noopLogger = {
+        info: () => undefined,
+        warn: () => undefined,
+        error: () => undefined,
+        debug: () => undefined,
+      } as unknown as ILogger;
+
+      const mockAdminRepo = {
+        getSiteSettingByKey: async (key: string) => settingsMap.get(key) ?? null,
+        upsertSiteSetting: async (setting: SiteSetting) => {
+          settingsMap.set(setting.key, setting);
+          return setting;
+        },
+        upsertSiteSettings: async (settings: SiteSetting[]) => {
+          for (const setting of settings) {
+            settingsMap.set(setting.key, setting);
+          }
+        },
+        getAllSiteSettings: async () => Array.from(settingsMap.values()),
+        addAuditLog: async () => 1,
+      } as unknown as IAdminRepository;
+
+      const mockRequestRepo: IContentRequestRepository = {
+        createContentRequest: async (input) => {
+          const item: ContentRequestItem = { ...input, id: nextRequestId++ };
+          requestRecords.push(item);
+          return item;
+        },
+        getAllContentRequests: async () => [...requestRecords],
+        getContentRequestsByUserId: async (userId) =>
+          requestRecords.filter((r) => r.userId === userId),
+        getContentRequestById: async (id) =>
+          requestRecords.find((r) => r.id === id) ?? null,
+        updateContentRequest: async (item) => {
+          const idx = requestRecords.findIndex((r) => r.id === item.id);
+          if (idx >= 0) {
+            requestRecords[idx] = item;
+          }
+        },
+        deleteContentRequest: async (id) => {
+          const idx = requestRecords.findIndex((r) => r.id === id);
+          if (idx >= 0) {
+            requestRecords.splice(idx, 1);
+          }
+        },
+      };
+
+      const mockFileStorage = {
+        saveAsync: async () => {
+          throw new Error('Not expected');
+        },
+        readAsync: async () => null,
+        deleteAsync: async () => {},
+      } as unknown as IFileStorage;
+
+      const superAdminActor: AppUser = {
+        id: 1,
+        email: 'admin@rassam.local',
+        normalizedEmail: 'admin@rassam.local',
+        emailConfirmed: true,
+        phoneNumber: null,
+        normalizedPhoneNumber: null,
+        phoneNumberConfirmed: false,
+        passwordHash: '',
+        passwordSalt: '',
+        displayName: 'مدیر کل',
+        ageGroupId: null,
+        personalizationEnabled: true,
+        mustChangePassword: false,
+        isActive: true,
+        role: 'SuperAdmin',
+        failedLoginCount: 0,
+        lockoutEnd: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        lastLoginAt: null,
+      };
+      const settingsStaffActor: AppUser = {
+        ...superAdminActor,
+        id: 41,
+        email: 'staff41@rassam.local',
+        normalizedEmail: 'staff41@rassam.local',
+        displayName: 'کارشناس تنظیمات',
+        role: 'Staff',
+      };
+      const memberA: AppUser = {
+        ...superAdminActor,
+        id: 201,
+        email: 'member201@rassam.local',
+        normalizedEmail: 'member201@rassam.local',
+        displayName: 'عضو کلاب الف',
+        role: 'Member',
+      };
+      const memberB: AppUser = {
+        ...superAdminActor,
+        id: 202,
+        email: 'member202@rassam.local',
+        normalizedEmail: 'member202@rassam.local',
+        displayName: 'عضو کلاب ب',
+        role: 'Member',
+      };
+      const inactiveMember: AppUser = {
+        ...memberA,
+        id: 203,
+        isActive: false,
+      };
+
+      const mockPolicy = {
+        authorizePermission: async (actor: AppUser | null) => ({
+          allowed: actor !== null && actor.role === 'SuperAdmin',
+          statusCode: actor !== null && actor.role === 'SuperAdmin' ? 200 : 403,
+          reason: actor !== null && actor.role === 'SuperAdmin' ? 'OK' : 'FORBIDDEN',
+        }),
+        authorizeAnyPermission: async (
+          actor: AppUser | null,
+          permissions: readonly string[],
+        ) => {
+          const allowed =
+            actor !== null &&
+            (actor.role === 'SuperAdmin' ||
+              (actor.id === settingsStaffActor.id &&
+                permissions.includes('settings.manage')));
+          return {
+            allowed,
+            statusCode: allowed ? 200 : 403,
+            reason: allowed ? 'OK' : 'FORBIDDEN',
+          };
+        },
+      } as unknown as PermissionPolicyService;
+
+      const extService = new ExtensionSettingsService(
+        mockAdminRepo,
+        mockPolicy,
+        noopLogger,
+      );
+      const clubAdapter = new LocalPreviewClubAdapter(
+        mockRequestRepo,
+        movableClock,
+      );
+      const clubService = new ClubService({
+        adapter: clubAdapter,
+        adminRepository: mockAdminRepo,
+        extensionSettingsService: extService,
+        permissionPolicyService: mockPolicy,
+        clock: movableClock,
+        logger: noopLogger,
+      });
+      const participationService = new AudienceParticipationService({
+        contentRequestRepository: mockRequestRepo,
+        adminRepository: mockAdminRepo,
+        fileStorage: mockFileStorage,
+        extensionSettingsService: extService,
+        permissionPolicyService: mockPolicy,
+        clock: movableClock,
+        logger: noopLogger,
+      });
+      const expertQaService = new ExpertQaService({
+        contentRequestRepository: mockRequestRepo,
+        adminRepository: mockAdminRepo,
+        permissionPolicyService: mockPolicy,
+        clock: movableClock,
+        logger: noopLogger,
+      });
+
+      // 2. Extension.ClubModuleEnabled MUST default to FALSE and block all claims while OFF
+      const defaultFlags = await extService.getPublicExtensionFlagsAsync();
+      assert(
+        defaultFlags.clubModuleEnabled === false,
+        'Extension.ClubModuleEnabled must default to false',
+      );
+      const disabledDash = await clubService.getUserDashboardAsync(memberA);
+      const disabledDaily = await clubService.claimDailyLoginRewardAsync(memberA);
+      const disabledView = await clubService.claimContentRewardAsync(memberA, {
+        contentId: 'c-1',
+        contentTitle: 'کلیپ نمونه',
+        format: 'Video',
+        watchedPercent: 80,
+        activeSeconds: 45,
+      });
+      const disabledSubGrant =
+        await clubService.grantApprovedContentSubmissionRewardAsync(superAdminActor, {
+          submissionId: 901,
+          targetUserId: memberA.id,
+          targetUserDisplayName: memberA.displayName,
+          submissionTitle: 'محتوای تستی',
+        });
+      assert(
+        !disabledDash.ok &&
+          disabledDash.statusCode === 403 &&
+          disabledDash.errorCode === 'CLUB_DISABLED' &&
+          !disabledDaily.ok &&
+          disabledDaily.statusCode === 403 &&
+          !disabledView.ok &&
+          disabledView.statusCode === 403 &&
+          disabledSubGrant.ok &&
+          disabledSubGrant.data?.granted === false &&
+          disabledSubGrant.data?.reasonCode === 'CLUB_DISABLED',
+        'Club module must block claims and skip approval grants while Extension.ClubModuleEnabled is false',
+      );
+
+      // Enable Club module via ExtensionSettingsService
+      const enableRes = await extService.setExtensionFlagAsync(
+        superAdminActor,
+        EXTENSION_CLUB_MODULE_ENABLED_KEY,
+        true,
+      );
+      assert(
+        enableRes.ok && enableRes.data?.clubModuleEnabled === true,
+        'Admin must be able to enable Extension.ClubModuleEnabled',
+      );
+
+      // Guest & inactive member rejected with 401 AUTH_REQUIRED
+      for (const unauth of [null, inactiveMember]) {
+        const denyDash = await clubService.getUserDashboardAsync(unauth);
+        const denyClaim = await clubService.claimDailyLoginRewardAsync(unauth);
+        assert(
+          !denyDash.ok &&
+            denyDash.statusCode === 401 &&
+            denyDash.errorCode === 'AUTH_REQUIRED' &&
+            !denyClaim.ok &&
+            denyClaim.statusCode === 401,
+          'Club endpoints must reject guests and inactive accounts with 401 AUTH_REQUIRED',
+        );
+      }
+
+      // 3. Admin rules validation & customization
+      const memberEditRules = await clubService.saveRulesConfigAsync(
+        memberA,
+        DEFAULT_CLUB_RULES_CONFIG,
+      );
+      assert(
+        !memberEditRules.ok && memberEditRules.statusCode === 403,
+        'Member must be forbidden from editing Club rules',
+      );
+
+      const badRules = await clubService.saveRulesConfigAsync(superAdminActor, {
+        ...DEFAULT_CLUB_RULES_CONFIG,
+        minMediaWatchPercent: 5, // invalid (< 10)
+      });
+      assert(
+        !badRules.ok && badRules.statusCode === 400,
+        'Invalid Club rules must be rejected with 400',
+      );
+
+      const customStreak: [number, number, number, number, number, number, number] = [
+        4, 8, 12, 16, 20, 30, 40,
+      ];
+      const savedRulesRes = await clubService.saveRulesConfigAsync(
+        settingsStaffActor,
+        {
+          contentViewCoins: 10,
+          minMediaWatchPercent: 60,
+          minNonMediaViewSeconds: 30,
+          dailyContentCoinCap: 20,
+          gameCompleteCoins: 15,
+          minGameDurationSeconds: 25,
+          dailyGameCoinCap: 30,
+          approvedContentSubmissionCoins: 45,
+          approvedNonFinancialVowCoins: 55,
+          dailyTotalCoinCap: 60,
+          dailyStreakRewards: customStreak,
+        },
+      );
+      assert(
+        savedRulesRes.ok &&
+          savedRulesRes.data?.contentViewCoins === 10 &&
+          savedRulesRes.data?.dailyStreakRewards[6] === 40,
+        'Authorized staff must be able to save custom Club rules',
+      );
+
+      // 4. 7-Day progressive daily login streak lifecycle (same-day block, Days 1..7, Day 8 wrap, missed-day reset)
+      let expectedBalanceA = 0;
+      for (let dayIdx = 0; dayIdx < 7; dayIdx++) {
+        currentIso = `2026-11-0${dayIdx + 1}T10:00:00.000Z`;
+        const claim = await clubService.claimDailyLoginRewardAsync(memberA);
+        expectedBalanceA += customStreak[dayIdx];
+        assert(
+          claim.ok &&
+            claim.data?.dayIndex === dayIdx + 1 &&
+            claim.data.coinsGranted === customStreak[dayIdx] &&
+            claim.data.balance === expectedBalanceA,
+          `Day ${dayIdx + 1} daily streak claim must grant ${customStreak[dayIdx]} coins`,
+        );
+
+        // Same-day duplicate must be blocked
+        const dupSameDay = await clubService.claimDailyLoginRewardAsync(memberA);
+        assert(
+          !dupSameDay.ok &&
+            dupSameDay.statusCode === 400 &&
+            dupSameDay.errorCode === 'ALREADY_CLAIMED_TODAY',
+          `Duplicate daily claim on Day ${dayIdx + 1} must be rejected`,
+        );
+      }
+
+      // Day 8 (consecutive after Day 7) wraps cleanly back to Day 1
+      currentIso = '2026-11-08T10:00:00.000Z';
+      const day8Wrap = await clubService.claimDailyLoginRewardAsync(memberA);
+      expectedBalanceA += customStreak[0];
+      assert(
+        day8Wrap.ok &&
+          day8Wrap.data?.dayIndex === 1 &&
+          day8Wrap.data.coinsGranted === customStreak[0] &&
+          day8Wrap.data.balance === expectedBalanceA,
+        'After completing Day 7, the next calendar day must wrap cleanly to Day 1',
+      );
+
+      // Day 9 -> Day 2, then skip Day 10 and claim on Day 11 -> resets to Day 1
+      currentIso = '2026-11-09T10:00:00.000Z';
+      const day9 = await clubService.claimDailyLoginRewardAsync(memberA);
+      expectedBalanceA += customStreak[1];
+      assert(
+        day9.ok && day9.data?.dayIndex === 2,
+        'Consecutive day after wrap must advance to Day 2',
+      );
+
+      currentIso = '2026-11-11T10:00:00.000Z'; // missed Nov 10
+      const afterGap = await clubService.claimDailyLoginRewardAsync(memberA);
+      expectedBalanceA += customStreak[0];
+      assert(
+        afterGap.ok &&
+          afterGap.data?.dayIndex === 1 &&
+          afterGap.data.coinsGranted === customStreak[0] &&
+          afterGap.data.balance === expectedBalanceA,
+        'Missing a calendar day must reset daily streak back to Day 1',
+      );
+
+      // 5. Anti-cheat Content View/Read rewards (Video %, Article seconds, External media fallback, dedup & dailyContentCoinCap)
+      currentIso = '2026-11-15T10:00:00.000Z';
+      const lowVideo = await clubService.claimContentRewardAsync(memberB, {
+        contentId: 'vid-10',
+        contentTitle: 'ویدیوی آموزشی ۱',
+        format: 'Video',
+        watchedPercent: 59,
+        activeSeconds: 40,
+      });
+      assert(
+        !lowVideo.ok &&
+          lowVideo.statusCode === 400 &&
+          lowVideo.errorCode === 'THRESHOLD_NOT_MET',
+        'Video watched below minMediaWatchPercent must be rejected with 400 THRESHOLD_NOT_MET',
+      );
+
+      const okVideo = await clubService.claimContentRewardAsync(memberB, {
+        contentId: 'vid-10',
+        contentTitle: 'ویدیوی آموزشی ۱',
+        format: 'Video',
+        watchedPercent: 60,
+        activeSeconds: 60,
+      });
+      const dupVideo = await clubService.claimContentRewardAsync(memberB, {
+        contentId: 'vid-10',
+        contentTitle: 'ویدیوی آموزشی ۱',
+        format: 'Video',
+        watchedPercent: 95,
+        activeSeconds: 95,
+      });
+      assert(
+        okVideo.ok &&
+          okVideo.data?.granted === true &&
+          okVideo.data.coinsGranted === 10 &&
+          dupVideo.ok &&
+          dupVideo.data?.granted === false &&
+          dupVideo.data.reasonCode === 'ALREADY_CLAIMED',
+        'Video >= minMediaWatchPercent must grant once and deduplicate same contentId',
+      );
+
+      const shortArticle = await clubService.claimContentRewardAsync(memberB, {
+        contentId: 'art-20',
+        contentTitle: 'مقاله نمونه',
+        format: 'Article',
+        activeSeconds: 20,
+      });
+      const okArticle = await clubService.claimContentRewardAsync(memberB, {
+        contentId: 'art-20',
+        contentTitle: 'مقاله نمونه',
+        format: 'Article',
+        activeSeconds: 30,
+      });
+      assert(
+        !shortArticle.ok &&
+          shortArticle.statusCode === 400 &&
+          shortArticle.errorCode === 'THRESHOLD_NOT_MET' &&
+          okArticle.ok &&
+          okArticle.data?.granted === true &&
+          okArticle.data.coinsGranted === 10 &&
+          okArticle.data.balance === 20,
+        'Non-media content must enforce minNonMediaViewSeconds and grant once',
+      );
+
+      // 3rd unique content today hits dailyContentCoinCap (20) — also checks external media fallback
+      const cappedContent = await clubService.claimContentRewardAsync(memberB, {
+        contentId: 'ext-30',
+        contentTitle: 'فیلم خارجی بدون مدت',
+        format: 'Film',
+        isExternalMediaWithoutDuration: true,
+        activeSeconds: 35,
+      });
+      assert(
+        cappedContent.ok &&
+          cappedContent.data?.granted === false &&
+          cappedContent.data.reasonCode === 'DAILY_CATEGORY_CAP_REACHED',
+        'dailyContentCoinCap must block extra content coins on the same day',
+      );
+
+      // 6. Educational Game Completion rewards (independent of Game Score/Leaderboard)
+      const shortGame = await clubService.claimGameCompleteRewardAsync(memberB, {
+        gameId: 501,
+        gameTitle: 'بازی جمع و تفریق',
+        sessionId: 'sess-short',
+        elapsedSeconds: 10,
+      });
+      const okGame1 = await clubService.claimGameCompleteRewardAsync(memberB, {
+        gameId: 501,
+        gameTitle: 'بازی جمع و تفریق',
+        sessionId: 'sess-1',
+        elapsedSeconds: 25,
+      });
+      const dupGame1 = await clubService.claimGameCompleteRewardAsync(memberB, {
+        gameId: 501,
+        gameTitle: 'بازی جمع و تفریق',
+        sessionId: 'sess-1',
+        elapsedSeconds: 40,
+      });
+      const okGame2 = await clubService.claimGameCompleteRewardAsync(memberB, {
+        gameId: 501,
+        gameTitle: 'بازی جمع و تفریق',
+        sessionId: 'sess-2',
+        elapsedSeconds: 30,
+      });
+      const cappedGame3 = await clubService.claimGameCompleteRewardAsync(memberB, {
+        gameId: 501,
+        gameTitle: 'بازی جمع و تفریق',
+        sessionId: 'sess-3',
+        elapsedSeconds: 30,
+      });
+      assert(
+        !shortGame.ok &&
+          shortGame.statusCode === 400 &&
+          shortGame.errorCode === 'MIN_GAME_DURATION_NOT_MET' &&
+          okGame1.ok &&
+          okGame1.data?.granted === true &&
+          okGame1.data.coinsGranted === 15 &&
+          dupGame1.ok &&
+          dupGame1.data?.granted === false &&
+          dupGame1.data.reasonCode === 'ALREADY_CLAIMED' &&
+          okGame2.ok &&
+          okGame2.data?.granted === true &&
+          okGame2.data.balance === 50 &&
+          cappedGame3.ok &&
+          cappedGame3.data?.granted === false &&
+          cappedGame3.data.reasonCode === 'DAILY_CATEGORY_CAP_REACHED',
+        'Game coins must enforce minGameDurationSeconds, per-session dedup, and dailyGameCoinCap',
+      );
+
+      // 7. Daily total automatic cap vs Admin-approved rewards (cap-exempt & idempotent) + Financial vow HARD BAN
+      // Member B has 50 auto coins today (dailyTotalCoinCap = 60); claim Day 1 streak (+4 -> 54).
+      const memberBDaily = await clubService.claimDailyLoginRewardAsync(memberB);
+      assert(
+        memberBDaily.ok && memberBDaily.data?.balance === 54,
+        'Member B daily login should bring today auto coins to 54',
+      );
+      // Lower dailyTotalCoinCap to 54 so Member B is right at the automatic daily cap
+      await clubService.saveRulesConfigAsync(superAdminActor, {
+        contentViewCoins: 10,
+        minMediaWatchPercent: 60,
+        minNonMediaViewSeconds: 30,
+        dailyContentCoinCap: 100,
+        gameCompleteCoins: 15,
+        minGameDurationSeconds: 25,
+        dailyGameCoinCap: 100,
+        approvedContentSubmissionCoins: 45,
+        approvedNonFinancialVowCoins: 55,
+        dailyTotalCoinCap: 54,
+        dailyStreakRewards: customStreak,
+      });
+
+      const autoCapped = await clubService.claimContentRewardAsync(memberB, {
+        contentId: 'book-99',
+        contentTitle: 'کتاب نمونه',
+        format: 'Book',
+        activeSeconds: 45,
+      });
+      assert(
+        autoCapped.ok &&
+          autoCapped.data?.granted === false &&
+          autoCapped.data.reasonCode === 'DAILY_TOTAL_CAP_REACHED',
+        'Automatic activities must stop once dailyTotalCoinCap is reached',
+      );
+
+      // Admin-approved content submission MUST bypass dailyTotalCoinCap & be idempotent
+      const subReward1 = await clubService.grantApprovedContentSubmissionRewardAsync(
+        superAdminActor,
+        {
+          submissionId: 501,
+          targetUserId: memberB.id,
+          targetUserDisplayName: memberB.displayName,
+          submissionTitle: 'کلیپ ارسالی مفید',
+        },
+      );
+      const subRewardDup =
+        await clubService.grantApprovedContentSubmissionRewardAsync(superAdminActor, {
+          submissionId: 501,
+          targetUserId: memberB.id,
+          targetUserDisplayName: memberB.displayName,
+          submissionTitle: 'کلیپ ارسالی مفید',
+        });
+      assert(
+        subReward1.ok &&
+          subReward1.data?.granted === true &&
+          subReward1.data.coinsGranted === 45 &&
+          subReward1.data.balance === 99 &&
+          subRewardDup.ok &&
+          subRewardDup.data?.granted === false &&
+          subRewardDup.data.reasonCode === 'ALREADY_CLAIMED',
+        'Approved content submission must grant once (bypassing dailyTotalCoinCap) and remain idempotent',
+      );
+
+      // Admin-approved NON-FINANCIAL cultural vow MUST bypass dailyTotalCoinCap & be idempotent
+      const vowReward1 = await clubService.grantApprovedNonFinancialVowRewardAsync(
+        superAdminActor,
+        {
+          vowId: 701,
+          vowKind: 'participation',
+          targetUserId: memberB.id,
+          targetUserDisplayName: memberB.displayName,
+          vowTitle: 'ترجمه و زیرنویس محتوا',
+        },
+      );
+      const vowRewardDup = await clubService.grantApprovedNonFinancialVowRewardAsync(
+        superAdminActor,
+        {
+          vowId: 701,
+          vowKind: 'participation',
+          targetUserId: memberB.id,
+          targetUserDisplayName: memberB.displayName,
+          vowTitle: 'ترجمه و زیرنویس محتوا',
+        },
+      );
+      assert(
+        vowReward1.ok &&
+          vowReward1.data?.granted === true &&
+          vowReward1.data.coinsGranted === 55 &&
+          vowReward1.data.balance === 154 &&
+          vowRewardDup.ok &&
+          vowRewardDup.data?.granted === false &&
+          vowRewardDup.data.reasonCode === 'ALREADY_CLAIMED',
+        'Approved non-financial cultural vow must grant once (bypassing dailyTotalCoinCap) and remain idempotent',
+      );
+
+      // FINANCIAL donation vow MUST NEVER earn Club coins (hard 400 rejection)
+      const financialVowAttempt =
+        await clubService.grantApprovedNonFinancialVowRewardAsync(superAdminActor, {
+          vowId: 702,
+          vowKind: 'donation',
+          targetUserId: memberB.id,
+          targetUserDisplayName: memberB.displayName,
+          vowTitle: 'کمک مالی',
+        });
+      const memberBDashAfter = await clubService.getUserDashboardAsync(memberB);
+      assert(
+        !financialVowAttempt.ok &&
+          financialVowAttempt.statusCode === 400 &&
+          financialVowAttempt.errorCode === 'FINANCIAL_VOW_NOT_ELIGIBLE' &&
+          memberBDashAfter.ok &&
+          memberBDashAfter.data?.balance === 154,
+        'Financial donation cultural vow must be strictly rejected (400 FINANCIAL_VOW_NOT_ELIGIBLE) and never add coins',
+      );
+
+      // 8. Complete record isolation from standard requests, participation & Expert Q&A
+      const stdRequests = requestRecords.filter(isStandardContentRequest);
+      const userSubs = await participationService.listAdminContentSubmissionsAsync(
+        superAdminActor,
+      );
+      const channelSugs =
+        await participationService.listAdminChannelSuggestionsAsync(superAdminActor);
+      const vows =
+        await participationService.listAdminCulturalVowsAsync(superAdminActor);
+      const qaQuestions =
+        await expertQaService.listAdminQuestionsAsync(superAdminActor);
+      const publicFaqs = await expertQaService.listPublicFaqsAsync();
+      assert(
+        requestRecords.length > 0 &&
+          stdRequests.length === 0 &&
+          userSubs.ok &&
+          userSubs.data?.length === 0 &&
+          channelSugs.ok &&
+          channelSugs.data?.length === 0 &&
+          vows.ok &&
+          vows.data?.length === 0 &&
+          qaQuestions.ok &&
+          qaQuestions.data?.length === 0 &&
+          publicFaqs.length === 0,
+        'club_ledger and club_daily_streak records must be 100% isolated from requests, participation, vows, and Expert Q&A',
+      );
+
+      // 9. Admin ledger totals & standalone #/admin/club route RBAC
+      const adminLedger = await clubService.listAdminLedgerAsync(superAdminActor);
+      const totalCoinsGranted = (adminLedger.data ?? []).reduce(
+        (sum, e) => sum + (e.delta > 0 ? e.delta : 0),
+        0,
+      );
+      const uniqueMembersCount = new Set(
+        (adminLedger.data ?? []).map((e) => e.userId),
+      ).size;
+      assert(
+        adminLedger.ok &&
+          adminLedger.data !== undefined &&
+          uniqueMembersCount === 2 &&
+          totalCoinsGranted === expectedBalanceA + 154,
+        'Admin ledger must report accurate totalCoinsGranted and uniqueMembersCount',
+      );
+
+      const filteredVowsLedger = await clubService.listAdminLedgerAsync(
+        superAdminActor,
+        { activityType: 'cultural_vow_participation_approved' },
+      );
+      assert(
+        filteredVowsLedger.ok &&
+          filteredVowsLedger.data?.length === 1 &&
+          filteredVowsLedger.data[0].userId === memberB.id,
+        'Admin ledger activityType filter must return exact matching entries',
+      );
+
+      const clubRoute = findAdminRouteSpec('/admin/club');
+      assert(
+        clubRoute !== null &&
+          clubRoute.id === 'club' &&
+          clubRoute.hash === '#/admin/club' &&
+          Array.isArray(clubRoute.requirement) &&
+          clubRoute.requirement.every((p) =>
+            (ALL_PERMISSION_KEYS as readonly string[]).includes(p),
+          ) &&
+          canSeeAdminNavItem(superAdminActor, [], clubRoute.requirement) &&
+          canSeeAdminNavItem(
+            settingsStaffActor,
+            ['settings.manage'],
+            clubRoute.requirement,
+          ) &&
+          canSeeAdminNavItem(
+            settingsStaffActor,
+            ['requests.manage'],
+            clubRoute.requirement,
+          ) &&
+          !canSeeAdminNavItem(
+            settingsStaffActor,
+            ['backup.manage'],
+            clubRoute.requirement,
+          ) &&
+          !canSeeAdminNavItem(memberA, ['settings.manage'], clubRoute.requirement),
+        'Standalone /admin/club route must enforce existing RBAC permissions without altering ALL_PERMISSION_KEYS',
       );
     },
   },

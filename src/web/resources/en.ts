@@ -2605,6 +2605,153 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
     'UX Pack 3 rebuild regressions (FAQs, empty-default admin categories, personal Ask Expert, promote-to-FAQ, zero-leak child filter, AI stub)',
   'tests.stage48.uxPack3ExpertQaAndAiStub.desc':
     'Verifies default categories are [], category CRUD & safe unlinking on delete, FAQ CRUD with zero-leak child safety, 401 Login Gate on guest submission, expert_qa/expert_faq isolation, anonymized promoteQuestionToFaq, no desktop header link, and locked DB_VERSION=35 / FEATURE_FLAG_KEYS=7 / ALL_PERMISSION_KEYS=10.',
+  'layout.nav.club': 'Club',
+  'layout.footer.linkClub': 'Rassam Club',
+  'club.page.title': 'Rassam Club',
+  'club.page.subtitle':
+    'Earn coins by watching or reading content, completing educational games, contributing culturally, and checking in daily.',
+  'club.disabled.title': 'Rassam Club is currently disabled',
+  'club.disabled.body':
+    'The site administrator has currently disabled the Rassam Club module. Once enabled, you can track your coins and daily streaks here.',
+  'club.guest.title': 'Sign in to access Rassam Club and earn coins',
+  'club.guest.subtitle':
+    'Sign in to record your earned coins in your club ledger and claim your 7-day daily check-in reward.',
+  'club.mode.localPreview': 'Local Preview Mode (Chabokan Backend Ready)',
+  'club.mode.backendHttp': 'Connected to Club Backend',
+  'club.unit.coin': 'Coins',
+  'club.kpi.balance': 'Coin Balance',
+  'club.kpi.streak': 'Daily Streak',
+  'club.kpi.streakDayOfSeven': 'Day {day} of 7',
+  'club.kpi.todayAutoCap': 'Today Auto Cap',
+  'club.kpi.adminRewardsExemptNote':
+    'Admin-approved contribution rewards (submissions & non-financial vows) are exempt from the automatic daily cap.',
+  'club.tab.streak': '7-Day Check-In',
+  'club.tab.ways': 'Ways to Earn',
+  'club.tab.history': 'Coin History',
+  'club.streak.heading': '7-Day Progressive Daily Check-In',
+  'club.streak.subheading':
+    'Visit Rassam Club each calendar day to claim that day’s progressive coin reward.',
+  'club.streak.dayLabel': 'Day {day}',
+  'club.streak.claimTodayButton': 'Claim Today’s Reward (+{coins} Coins)',
+  'club.streak.claimedButton': 'Claimed Today',
+  'club.streak.alreadyClaimedToday':
+    'You have already claimed today’s daily check-in reward.',
+  'club.streak.claimSuccess':
+    'Great! +{coins} coins for Day {day} have been added to your Club balance.',
+  'club.streak.statusClaimedToday':
+    'Today’s reward is claimed. Come back tomorrow for the next day.',
+  'club.streak.statusReadyToday':
+    'Today’s reward is ready to claim (+{coins} coins).',
+  'club.streak.cardState.claimed': 'Claimed',
+  'club.streak.cardState.today': 'Ready Today',
+  'club.streak.cardState.upcoming': 'Upcoming',
+  'club.streak.resetRuleNote':
+    'Missing a calendar day or completing Day 7 resets the consecutive streak back to Day 1.',
+  'club.error.dailyCapReached':
+    'You have reached today’s automatic coin earning cap.',
+  'club.ways.todayQuotaLabel': 'Today’s Quota',
+  'club.ways.content.title': 'Watch & Read Content',
+  'club.ways.content.desc':
+    'Watch at least {percent}% of a video/film/audio item or spend at least {seconds} active seconds reading articles, books, or slides to earn coins once per unique item.',
+  'club.ways.content.cta': 'Browse Content Bank',
+  'club.ways.game.title': 'Complete Educational Games',
+  'club.ways.game.desc':
+    'Play actively for at least {seconds} seconds and finish a round in educational games (fully independent of game score and leaderboard) to earn coins.',
+  'club.ways.game.cta': 'Open Educational Games',
+  'club.ways.submission.title': 'Submit Helpful Content (Admin Approved)',
+  'club.ways.submission.desc':
+    'Submit helpful content to admins; once approved, your coin reward is automatically credited with no daily cap.',
+  'club.ways.submission.cta': 'Submit Content',
+  'club.ways.vow.title': 'Non-Financial Cultural Vow (Admin Approved)',
+  'club.ways.vow.desc':
+    'Participate in a non-financial cultural vow; once accepted or completed by an admin, you earn coins. Financial donations are never eligible for coins.',
+  'club.ways.vow.cta': 'Cultural Vow',
+  'club.ways.streak.title': '7-Day Daily Check-In',
+  'club.ways.streak.desc':
+    'Check in daily at Rassam Club to collect progressive coin rewards from Day 1 through Day 7.',
+  'club.ways.streak.cta': 'View 7-Day Calendar',
+  'club.history.ledgerTitle': 'Coin Transaction Ledger',
+  'club.history.totalEntries': '{count} transactions',
+  'club.history.emptyTitle': 'No coin transactions yet',
+  'club.history.emptyBody':
+    'Claim your daily reward, watch or read content, finish a game, or contribute to start earning coins.',
+  'club.history.col.date': 'Date & Time',
+  'club.history.col.type': 'Activity',
+  'club.history.col.title': 'Details',
+  'club.history.col.coins': 'Coins',
+  'club.rewardsSection.title': 'Club Rewards & Store',
+  'club.rewardsSection.empty':
+    'The rewards store, prize wheel, and raffles will unlock in upcoming phases; your earned coins remain safely stored.',
+  'club.toast.coinsEarned': '+{coins} Rassam Club coins earned',
+  'club.toast.balanceSummary': 'Current balance: {balance} coins',
+  'club.toast.openClubLink': 'Open Club',
+  'club.activity.daily_login': 'Daily Check-In',
+  'club.activity.content_view': 'Content Watch / Read',
+  'club.activity.game_complete': 'Educational Game Completed',
+  'club.activity.content_submission_approved': 'Approved Content Submission',
+  'club.activity.cultural_vow_participation_approved':
+    'Approved Non-Financial Cultural Vow',
+  'admin.nav.club': 'Rassam Club',
+  'admin.extensions.clubModule.name': 'Rassam Club Module (Coins & Rewards)',
+  'admin.extensions.clubModule.desc':
+    'Enable the public Rassam Club page in navigation, coin ledger, 7-day check-in streak, and anti-cheat earning paths (disabled by default)',
+  'admin.club.navDesc':
+    'Manage Rassam Club coin rules, 7-day streak rewards, and user coin ledger',
+  'admin.club.title': 'Rassam Club Management',
+  'admin.club.subtitle':
+    'Configure coin values, anti-cheat watch/read/game thresholds, daily caps, and inspect the user coin ledger.',
+  'admin.club.openSettingsShortcut': 'Toggle Module in Settings',
+  'admin.club.disabledBannerTitle':
+    'Rassam Club is currently disabled for public visitors',
+  'admin.club.disabledBannerBody':
+    'You can configure and save rules here in advance, but the public Club page and coin rewards stay inactive until you enable "Rassam Club Module" in Site Settings.',
+  'admin.club.kpi.totalTransactions': 'Total Ledger Transactions',
+  'admin.club.kpi.totalCoinsGranted': 'Total Coins Granted',
+  'admin.club.kpi.activeMembers': 'Members with Coins',
+  'admin.club.tab.rules': 'Rules & Coin Values',
+  'admin.club.tab.ledger': 'Transaction Ledger',
+  'admin.club.section.content': 'Content Watch & Read (All Formats)',
+  'admin.club.section.games': 'Educational Games (Independent of Game Score)',
+  'admin.club.section.contributionsAndCap':
+    'Admin-Approved Contributions & Daily Cap',
+  'admin.club.section.dailyStreak': '7-Day Progressive Daily Check-In Rewards',
+  'admin.club.section.dailyStreakHint':
+    'Set the coin reward for each consecutive day from Day 1 to Day 7 (non-negative integers).',
+  'admin.club.field.contentViewCoins': 'Coins per Unique Content Item',
+  'admin.club.field.minMediaWatchPercent':
+    'Minimum Real Video/Film/Audio Watch % (10–100%)',
+  'admin.club.field.minNonMediaViewSeconds':
+    'Minimum Active Reading Time (Seconds)',
+  'admin.club.field.dailyContentCoinCap': 'Daily Content Coin Cap',
+  'admin.club.field.gameCompleteCoins': 'Coins per Completed Educational Game',
+  'admin.club.field.minGameDurationSeconds':
+    'Minimum Active Game Duration (Seconds)',
+  'admin.club.field.dailyGameCoinCap': 'Daily Game Coin Cap',
+  'admin.club.field.approvedContentSubmissionCoins':
+    'Coins for Admin-Approved Content Submission',
+  'admin.club.field.approvedNonFinancialVowCoins':
+    'Coins for Admin-Approved Non-Financial Cultural Vow',
+  'admin.club.field.vowNonFinancialOnlyHint':
+    'Financial donations are strictly ineligible for Club coins; only non-financial participation vows earn coins.',
+  'admin.club.field.dailyTotalCoinCap':
+    'Daily Total Automatic Coin Cap (Content + Games + Daily Check-In)',
+  'admin.club.field.dailyTotalCapHint':
+    'Admin-approved rewards (content submissions & non-financial vows) bypass this daily cap.',
+  'admin.club.rules.saveButton': 'Save Club Rules',
+  'admin.club.rules.resetDefaultsButton': 'Reset to Defaults',
+  'admin.club.rules.saved': 'Rassam Club rules saved successfully.',
+  'admin.club.error.invalidRules':
+    'Invalid Club rules input. Watch percentage must be 10–100, minimum seconds 5–3600, and coin values non-negative integers.',
+  'admin.club.grantConfirmedNote': ' (+{coins} Rassam Club coins granted)',
+  'admin.club.ledger.searchPlaceholder': 'Search by user, description, or ID...',
+  'admin.club.ledger.activityFilterLabel': 'Filter by Activity',
+  'admin.club.ledger.filterAll': 'All Activities',
+  'admin.club.ledger.empty': 'No ledger transactions match the current filter.',
+  'admin.club.ledger.col.user': 'User',
+  'tests.stage48.uxPack4AClubCoreAndRewards.name':
+    'Rassam Club Part 4-A regressions (core, ledger, 5 anti-cheat earning paths, 7-day streak & financial vow ban)',
+  'tests.stage48.uxPack4AClubCoreAndRewards.desc':
+    'Verifies Extension.ClubModuleEnabled defaults to false, 7-day calendar streak (consecutive/duplicate/gap/day-8 wrap), anti-cheat watch % and dwell/game thresholds & daily caps, idempotent cap-exempt submission & non-financial vow grants, hard 400 rejection of financial donations, club_ledger isolation, and locked DB_VERSION=35 / FEATURE_FLAG_KEYS=7 / ALL_PERMISSION_KEYS=10.',
 };
 
 

@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { envConfig } from './infrastructure/config/envConfig';
 import { AuthProvider } from './web/auth/AuthContext';
 import { AgeGateModal } from './web/components/AgeGateModal';
+import { ClubRewardToast } from './web/components/club/ClubRewardToast';
 import { ErrorBoundary } from './web/components/ErrorBoundary';
 import { RouteLoadingFallback } from './web/components/RouteLoadingFallback';
 import { AgeProvider } from './web/context/AgeContext';
@@ -56,6 +57,9 @@ const LazyCulturalVowPage = lazy(() =>
 );
 const LazyAskExpertPage = lazy(() =>
   import('./web/pages/AskExpertPage').then((m) => ({ default: m.AskExpertPage })),
+);
+const LazyClubPage = lazy(() =>
+  import('./web/pages/ClubPage').then((m) => ({ default: m.ClubPage })),
 );
 const LazyHealthPage = lazy(() =>
   import('./web/pages/HealthPage').then((m) => ({ default: m.HealthPage })),
@@ -145,6 +149,11 @@ const routes: HashRouteConfig[] = [
       withRouteSuspense(<LazyAskExpertPage currentRoute={currentRoute} />),
   },
   {
+    path: '/club',
+    render: (currentRoute) =>
+      withRouteSuspense(<LazyClubPage currentRoute={currentRoute} />),
+  },
+  {
     path: '/health',
     render: (currentRoute) =>
       withRouteSuspense(<LazyHealthPage currentRoute={currentRoute} />),
@@ -206,6 +215,7 @@ function LocalizedAppShell() {
     <ErrorBoundary key={language}>
       <HashRouter routes={routes} defaultRoute={envConfig.defaultHashRoute} />
       <AgeGateModal />
+      <ClubRewardToast />
     </ErrorBoundary>
   );
 }

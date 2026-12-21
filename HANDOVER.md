@@ -314,6 +314,25 @@
 
 ---
 
+## ۸.۱۱. ماژول توسعه‌ای کلاب رسام — بخش ۴-الف (هسته، دفترکل سکه، ۵ مسیر واقعی کسب سکه و حضور روزانه ۷روزه — بدون تغییر در `DB_VERSION = 35`)
+
+گام اول از ماژول توسعه‌ای **کلاب رسام** با معماری آماده اتصال به بک‌اند چابکان و بدون هیچ تغییری در `DB_VERSION = 35`، `FEATURE_FLAG_KEYS` (۷ کلید) و `ALL_PERMISSION_KEYS` (۱۰ کلید) پیاده‌سازی شد:
+1. **هسته کلاب و آداپتور آماده بک‌اند (`clubBackendAdapter.ts`, `clubService.ts`):**
+   - تعریف قرارداد `ClubBackendAdapter` و پیاده‌سازی پیش‌نمایش محلی `LocalPreviewClubAdapter` (`mode: 'local_preview'`) برای ذخیره رکوردهای `club_ledger` و `club_daily_streak` داخل استور موجود `contentRequests` (شمول خودکار در `.bak` و ایزوله‌سازی کامل از درخواست‌ها، ارسال‌ها، کانال‌ها، نذرها و پرسش‌وپاسخ‌ها).
+   - مدیریت متمرکز قوانین در `siteSettings` تحت کلید `Extension.Club.RulesConfig` و کلید فعال‌سازی `Extension.ClubModuleEnabled` با مقدار پیش‌فرض **`false`** (تا زمان روشن‌کردن توسط ادمین در تنظیمات، لینک `#/club` در هدر، کشوی موبایل و فوتر پنهان است و هیچ سکه‌ای ثبت نمی‌شود).
+   - تضمین یکتایی idempotent با `dedupKey`، محاسبه موجودی منحصراً از جمع `delta` تراکنش‌های دفترکل و تفکیک سقف خودکار روزانه (`dailyTotalCoinCap`) از پاداش‌های تأیید ادمین.
+2. **اتصال واقعی و ضدتقلب هر ۵ مسیر کسب سکه:**
+   - **مشاهده/مطالعه محتوا (`useClubContentReward.ts`, `VideoPlayerBox.tsx`, `AudioPlayerBox.tsx`, `ContentDetailPage.tsx`, `FilmDetailPage.tsx`, `BookDetailPage.tsx`):** برای ویدیو/فیلم/صوت شمارش زمان پخش واقعی (`!paused && !seeking` با رد پرش جلو/عقب) تا رسیدن به درصد `minMediaWatchPercent` (پیش‌فرض ۶۰٪)؛ و برای مقاله/کتاب/PDF/تصویر/اسلاید و رسانه خارجی بدون مدت، شمارش ثانیه‌های حضور فعال (`visibilityState === 'visible'`) تا `minNonMediaViewSeconds` (پیش‌فرض ۳۰ ثانیه) با کلید یکتای `content_view:{userId}:{contentId}`.
+   - **تکمیل بازی آموزشی (`GamePlayPage.tsx`):** کاملاً مستقل از سیستم امتیاز و جدول رتبه‌بندی بازی؛ مشروط به حضور فعال حداقل `minGameDurationSeconds` (پیش‌فرض ۳۰ ثانیه) و یکتاسازی به ازای هر `sessionId` (`game_complete:{userId}:{gameId}:{sessionId}`) با سقف روزانه بازی.
+   - **تأیید ارسال محتوا (`AdminParticipationTabs.tsx`):** اعطای خودکار و یک‌بارمصرف سکه هنگام تغییر وضعیت ارسال کاربر به `'approved'` (`content_submission:{submissionId}`)، معاف از سقف روزانه خودکار.
+   - **تأیید نذر فرهنگی غیرمالی (`AdminCulturalVowPage.tsx`):** اعطای یک‌بارمصرف سکه منحصراً برای نذرهای `kind === 'participation'` با وضعیت `'accepted'` یا `'completed'` (`cultural_vow_participation:{vowId}`)، معاف از سقف روزانه؛ نذرهای مالی (`kind === 'donation'`) در لایه سرویس با خطای قطعی `400 FINANCIAL_VOW_NOT_ELIGIBLE` مسدود می‌شوند.
+   - **امتیاز حضور روزانه ۷روزه (`ClubPage.tsx`):** محاسبه بر اساس تاریخ تقویمی (`YYYY-MM-DD`) با آرایه ۷تایی قابل ویرایش توسط ادمین (`dailyStreakRewards`، پیش‌فرض `[5, 10, 15, 20, 25, 35, 50]`)، جلوگیری از دریافت تکراری در یک روز و بازنشانی خودکار به روز اول پس از روز هفتم یا ایجاد وقفه تقویمی.
+3. **رابط کاربری عمومی (`#/club` — `ClubPage.tsx`, `ClubRewardToast.tsx`) و میز مدیریت (`#/admin/club` — `AdminClubPage.tsx`):**
+   - صفحه عمومی `#/club` با گیت ورود مهمان (`ParticipationLoginGate`)، کارت‌های خلاصه موجودی/حضور متوالی/سقف روزانه و ۳ تب (تقویم ۷روزه، راه‌های کسب سکه با قوانین زنده ادمین و دفترکل تراکنش‌ها + بخش آماده جوایز مراحل ۴-ب و ۴-ج) همراه با Toast غیرمزاحم هنگام دریافت سکه.
+   - صفحه مستقل `#/admin/club` در سایدبار ادمین با مجوزهای موجود `['settings.manage', 'requests.manage']` (۲ تب: ویرایش کامل قوانین و جدول جستجو/فیلترپذیر دفترکل تراکنش‌ها) و کلید روشن/خاموش «ماژول کلاب رسام» در `AdminExtensionModulesPanel.tsx`.
+
+---
+
 ## ۹. قوانین و مرزهای غیرقابل‌تغییر پروژه (Immutable Guardrails)
 
 1. **قفل کلیدهای سیستم:**

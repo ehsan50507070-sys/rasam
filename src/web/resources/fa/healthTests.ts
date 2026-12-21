@@ -856,6 +856,8 @@ export const faHealthTestsResources = {
   "tests.stage48.uxPack2Patch2Regressions.desc": "تأیید می‌کند آرایه ageGroups با سازگاری عقب‌رو (adult→youth، all→هر ۳ رده) ذخیره و در ارتقای ۱کلیکی کانال پیشنهادی عیناً منتقل می‌شود، رده خالی رد می‌گردد، در فیلتر کودک نشت صفر برقرار است و صفحه مستقل #/admin/cultural-vow بدون تغییر در ALL_PERMISSION_KEYS (۱۰) و DB_VERSION=35 ثبت شده است.",
   "tests.stage48.uxPack3ExpertQaAndAiStub.name": "رگرسیون بازسازی بسته ۳ (سوالات متداول + دسته‌بندی خالی پیش‌فرض ادمین + پرسش شخصی + تبدیل به FAQ + صفر نشت کودک + پایه هوش مصنوعی)",
   "tests.stage48.uxPack3ExpertQaAndAiStub.desc": "تأیید می‌کند لیست دسته‌بندی‌ها پیش‌فرض [] است و CRUD/حذف امن دارد، FaqItem با قانون صفر نشت کودک فیلتر می‌شود، ثبت سؤال مهمان ۴۰۱ می‌دهد، expert_qa و expert_faq ایزوله‌اند، تبدیل سؤال به FAQ بی‌نام است، لینک در هدر دسکتاپ نیست و DB_VERSION=35، FEATURE_FLAG_KEYS=7 و ALL_PERMISSION_KEYS=10 ثابت مانده‌اند.",
+  "tests.stage48.uxPack4AClubCoreAndRewards.name": "رگرسیون کلاب رسام بخش ۴-الف (هسته، دفترکل، ۵ مسیر ضدتقلب کسب سکه، حضور ۷روزه و منع نذر مالی)",
+  "tests.stage48.uxPack4AClubCoreAndRewards.desc": "تأیید می‌کند Extension.ClubModuleEnabled پیش‌فرض خاموش است، چرخه حضور ۷روزه با روزهای متوالی/تکراری/وقفه و بازنشانی پس از روز ۷ دقیق کار می‌کند، آستانه درصد واقعی ویدیو/صوت و زمان مطالعه/بازی و سقف‌های روزانه اعمال می‌شوند، تأیید ارسال محتوا و نذر غیرمالی یک‌بارمصرف و معاف از سقف روزانه‌اند، نذر مالی ۴۰۰ رد می‌شود، club_ledger ایزوله است و DB_VERSION=35، FEATURE_FLAG_KEYS=7 و ALL_PERMISSION_KEYS=10 قفل مانده‌اند.",
 } as const;
 
 

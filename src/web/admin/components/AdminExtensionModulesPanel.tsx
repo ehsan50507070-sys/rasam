@@ -5,6 +5,7 @@ import {
   DEFAULT_CULTURAL_VOW_FINANCE_CONFIG,
   EXTENSION_AI_ASSISTANT_PLACEHOLDER_ENABLED_KEY,
   EXTENSION_AI_DAILY_QUOTA_PER_USER_KEY,
+  EXTENSION_CLUB_MODULE_ENABLED_KEY,
   EXTENSION_CULTURAL_VOW_ENABLED_KEY,
   EXTENSION_EXPERT_QA_ENABLED_KEY,
   EXTENSION_TRUSTED_CHANNELS_ENABLED_KEY,
@@ -28,6 +29,7 @@ export function AdminExtensionModulesPanel() {
     expertQaEnabled: true,
     aiAssistantPlaceholderEnabled: false,
     aiDailyQuotaPerUser: DEFAULT_AI_DAILY_QUOTA_PER_USER,
+    clubModuleEnabled: false,
   });
   const [aiQuotaInput, setAiQuotaInput] = useState(
     String(DEFAULT_AI_DAILY_QUOTA_PER_USER),
@@ -216,6 +218,12 @@ export function AdminExtensionModulesPanel() {
       enabled: flags.aiAssistantPlaceholderEnabled,
       nameKey: 'admin.extensions.aiPlaceholder.name',
       descKey: 'admin.extensions.aiPlaceholder.desc',
+    },
+    {
+      key: EXTENSION_CLUB_MODULE_ENABLED_KEY,
+      enabled: flags.clubModuleEnabled,
+      nameKey: 'admin.extensions.clubModule.name',
+      descKey: 'admin.extensions.clubModule.desc',
     },
   ];
 

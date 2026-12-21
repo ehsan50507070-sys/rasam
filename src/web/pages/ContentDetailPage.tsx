@@ -83,6 +83,7 @@ import {
 import { VisualElementSlot } from '../components/themes/VisualElementSlot';
 import { useAgeVisualTheme } from '../components/themes/AgeThemeController';
 import { useAge } from '../context/AgeContext';
+import { useClubContentReward } from '../hooks/useClubContentReward';
 import { useContentStudyAndOffline } from '../hooks/useContentStudyAndOffline';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { MainLayout } from '../layouts/MainLayout';
@@ -461,6 +462,40 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
         f.kind === ContentFileKind.Attachment,
     );
   }, [detail, primaryFile?.id, previewPdfFile?.id]);
+
+  const hasPlayableClubMediaElement = useMemo(() => {
+    const fmt = detail?.item.format;
+    if (fmt === 'Video' || fmt === 'Film') {
+      return Boolean(
+        streamSource ||
+          qualityRenditions.length > 0 ||
+          mainMedia?.blobUrl ||
+          (isLoadingMedia && primaryFile?.storageType === FileStorageType.Local),
+      );
+    }
+    if (fmt === 'Audio') {
+      return Boolean(
+        mainMedia?.blobUrl ||
+          (isLoadingMedia && primaryFile?.storageType === FileStorageType.Local),
+      );
+    }
+    return false;
+  }, [
+    detail?.item.format,
+    streamSource,
+    qualityRenditions.length,
+    mainMedia?.blobUrl,
+    isLoadingMedia,
+    primaryFile?.storageType,
+  ]);
+
+  const { onRealPlaybackTick: handleClubRealPlaybackTick } = useClubContentReward({
+    contentId: detail?.item.id ?? null,
+    contentTitle: detail?.item.title ?? null,
+    format: detail?.item.format ?? null,
+    currentUser,
+    hasPlayableMediaElement: hasPlayableClubMediaElement,
+  });
 
   // Load main media and optional preview PDF only when item/files change (not on age/theme switch while item stays allowed)
   const detailItemId = detail?.item.id ?? null;
@@ -1253,6 +1288,7 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
             resumePositionSeconds={resumePositionSeconds}
             onRestartFromBeginning={handleRestartFromBeginning}
             onPlaybackProgress={handlePlaybackProgress}
+            onRealPlaybackTick={handleClubRealPlaybackTick}
             shareRouteHash={`/content/${encodeURIComponent(item.slug)}`}
           />
           {renderPrimaryDownloadBar(primaryFile)}
@@ -1280,6 +1316,7 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
             resumePositionSeconds={resumePositionSeconds}
             onRestartFromBeginning={handleRestartFromBeginning}
             onPlaybackProgress={handlePlaybackProgress}
+            onRealPlaybackTick={handleClubRealPlaybackTick}
             shareRouteHash={`/content/${encodeURIComponent(item.slug)}`}
           />
           {renderPrimaryDownloadBar(primaryFile)}

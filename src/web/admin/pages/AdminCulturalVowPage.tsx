@@ -133,9 +133,40 @@ export function AdminCulturalVowPage({
       });
       return;
     }
+    let successMessage = t('admin.participation.vow.saved');
+    const targetRow = rows.find((r) => r.id === id);
+    if (
+      targetRow &&
+      targetRow.kind === 'participation' &&
+      (draft.status === 'accepted' || draft.status === 'completed') &&
+      targetRow.userId > 0
+    ) {
+      try {
+        const coinRes =
+          await appContainer.clubService.grantApprovedNonFinancialVowRewardAsync(
+            currentUser,
+            {
+              vowId: targetRow.id,
+              vowKind: 'participation',
+              targetUserId: targetRow.userId,
+              targetUserDisplayName:
+                targetRow.participation?.fullName || `#${targetRow.userId}`,
+              vowTitle: targetRow.title,
+            },
+          );
+        if (coinRes.ok && coinRes.data?.granted && coinRes.data.coinsGranted > 0) {
+          successMessage = `${successMessage} — ${t('admin.club.grantConfirmedNote', {
+            coins: toPersianDigits(coinRes.data.coinsGranted),
+          })}`;
+        }
+      } catch {
+        // Non-fatal: vow status update itself succeeded
+      }
+    }
+
     setFeedback({
       variant: 'success',
-      message: t('admin.participation.vow.saved'),
+      message: successMessage,
     });
     await loadData();
   };

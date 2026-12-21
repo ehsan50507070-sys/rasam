@@ -107,6 +107,14 @@ export const ADMIN_ROUTES: readonly AdminRouteSpec[] = [
     permissionDescKey: 'admin.expertQa.navDesc',
   },
   {
+    id: 'club',
+    path: '/admin/club',
+    hash: '#/admin/club',
+    labelKey: 'admin.nav.club',
+    requirement: ['settings.manage', 'requests.manage'],
+    permissionDescKey: 'admin.club.navDesc',
+  },
+  {
     id: 'comments',
     path: '/admin/comments',
     hash: '#/admin/comments',

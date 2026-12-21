@@ -31,7 +31,10 @@ import { ChannelAgeGroupCheckboxes } from '../../components/participation/Channe
 import { PlatformIcon } from '../../components/PlatformIcon';
 import { Alert, Button, FormField, Tag, type TagVariant } from '../../components/ui';
 import type { ResourceKey } from '../../resources/fa';
-import { formatJalaliDateTimePersian } from '../../resources/formatters';
+import {
+  formatJalaliDateTimePersian,
+  toPersianDigits,
+} from '../../resources/formatters';
 import { t } from '../../resources/i18n';
 import { appContainer } from '../../services/appContainer';
 import { CustomPlatformIconPicker } from './CustomPlatformIconPicker';
@@ -153,9 +156,35 @@ export function AdminSubmissionsTab() {
       });
       return;
     }
+    let successMessage = t('admin.participation.submissions.saved');
+    if (draft.status === 'approved') {
+      const targetRow = rows.find((r) => r.id === id);
+      if (targetRow && targetRow.userId > 0) {
+        try {
+          const coinRes =
+            await appContainer.clubService.grantApprovedContentSubmissionRewardAsync(
+              currentUser,
+              {
+                submissionId: targetRow.id,
+                targetUserId: targetRow.userId,
+                targetUserDisplayName: targetRow.payload.submitterName || `#${targetRow.userId}`,
+                submissionTitle: targetRow.title,
+              },
+            );
+          if (coinRes.ok && coinRes.data?.granted && coinRes.data.coinsGranted > 0) {
+            successMessage = `${successMessage} — ${t('admin.club.grantConfirmedNote', {
+              coins: toPersianDigits(coinRes.data.coinsGranted),
+            })}`;
+          }
+        } catch {
+          // Non-fatal: submission approval itself succeeded
+        }
+      }
+    }
+
     setFeedback({
       variant: 'success',
-      message: t('admin.participation.submissions.saved'),
+      message: successMessage,
     });
     await loadRows();
   };

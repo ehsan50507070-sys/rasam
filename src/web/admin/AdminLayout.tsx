@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useAuth } from '../auth/AuthContext';
+import { ClubCoinIcon } from '../components/club/ClubRewardToast';
 import { Button, Tag } from '../components/ui';
 import { useLocale } from '../context/LocaleContext';
 import type { ResourceKey } from '../resources/fa';
@@ -66,6 +67,8 @@ function renderNavIcon(id: string) {
       return <HeartHandshake className={iconClass} aria-hidden="true" />;
     case 'expert-qa':
       return <HelpCircle className={iconClass} aria-hidden="true" />;
+    case 'club':
+      return <ClubCoinIcon className={iconClass} />;
     case 'comments':
       return <MessageSquare className={iconClass} aria-hidden="true" />;
     case 'users':

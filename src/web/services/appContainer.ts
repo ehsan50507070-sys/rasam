@@ -31,6 +31,11 @@ import {
   type AiAssistantAdapter,
 } from '../../core/services/aiAssistantAdapter';
 import { AudienceParticipationService } from '../../core/services/audienceParticipationService';
+import {
+  LocalPreviewClubAdapter,
+  type ClubBackendAdapter,
+} from '../../core/services/clubBackendAdapter';
+import { ClubService } from '../../core/services/clubService';
 import { ExpertQaService } from '../../core/services/expertQaService';
 import { ExtensionSettingsService } from '../../core/services/extensionSettingsService';
 import { OfflineReadingService } from '../../core/services/offlineReadingService';
@@ -207,6 +212,8 @@ export interface AppContainer {
   aiAssistantAdapter: AiAssistantAdapter;
   audienceParticipationService: AudienceParticipationService;
   expertQaService: ExpertQaService;
+  clubBackendAdapter: ClubBackendAdapter;
+  clubService: ClubService;
   fileUploadService: FileUploadService;
   taxonomyService: TaxonomyService;
   contentManagementService: ContentManagementService;
@@ -482,6 +489,18 @@ const audienceParticipationService = new AudienceParticipationService({
 const expertQaService = new ExpertQaService({
   contentRequestRepository,
   adminRepository,
+  permissionPolicyService,
+  clock,
+  logger,
+});
+const clubBackendAdapter: ClubBackendAdapter = new LocalPreviewClubAdapter(
+  contentRequestRepository,
+  clock,
+);
+const clubService = new ClubService({
+  adapter: clubBackendAdapter,
+  adminRepository,
+  extensionSettingsService,
   permissionPolicyService,
   clock,
   logger,
@@ -1140,6 +1159,8 @@ export const appContainer: AppContainer = {
   aiAssistantAdapter,
   audienceParticipationService,
   expertQaService,
+  clubBackendAdapter,
+  clubService,
   fileUploadService,
   taxonomyService,
   contentManagementService,

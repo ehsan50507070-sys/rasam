@@ -103,6 +103,8 @@ export interface VideoPlayerBoxProps {
     durationSeconds: number,
     options?: { forceFlush?: boolean; ended?: boolean },
   ) => void;
+  /** Club 4-A anti-cheat: emits real cumulative played delta seconds (excludes seeks/scrubbing) */
+  onRealPlaybackTick?: (playedDeltaSeconds: number, durationSeconds: number) => void;
   shareRouteHash?: string;
 }
 
@@ -330,6 +332,7 @@ export function VideoPlayerBox({
   resumePositionSeconds = null,
   onRestartFromBeginning,
   onPlaybackProgress,
+  onRealPlaybackTick,
   shareRouteHash,
 }: VideoPlayerBoxProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -342,6 +345,9 @@ export function VideoPlayerBox({
   const initialSeekAppliedKeyRef = useRef<string | null>(null);
   const latestProgressCallbackRef = useRef(onPlaybackProgress);
   latestProgressCallbackRef.current = onPlaybackProgress;
+  const latestRealTickCallbackRef = useRef(onRealPlaybackTick);
+  latestRealTickCallbackRef.current = onRealPlaybackTick;
+  const lastRealPlayTimeRef = useRef<number | null>(null);
   const latestPlaybackSnapshotRef = useRef<{ pos: number; dur: number }>({ pos: 0, dur: 0 });
 
   const [playbackRate, setPlaybackRate] = useState<number>(1);
@@ -654,6 +660,7 @@ export function VideoPlayerBox({
   useEffect(() => {
     setDismissedResumeBanner(false);
     initialSeekAppliedKeyRef.current = null;
+    lastRealPlayTimeRef.current = null;
   }, [contentId, effectiveProgressiveSrc, streamUrl]);
 
   const applyInitialSeekIfReady = useCallback(
@@ -901,7 +908,11 @@ export function VideoPlayerBox({
             preload="metadata"
             playsInline
             onLoadedMetadata={handleLoadedMetadata}
+            onSeeking={() => {
+              lastRealPlayTimeRef.current = null;
+            }}
             onSeeked={() => {
+              lastRealPlayTimeRef.current = null;
               if (videoRef.current) {
                 const exact = videoRef.current.currentTime || 0;
                 const dur = Number.isFinite(videoRef.current.duration) ? videoRef.current.duration : 0;
@@ -911,8 +922,9 @@ export function VideoPlayerBox({
             }}
             onTimeUpdate={() => {
               if (videoRef.current) {
-                const exact = videoRef.current.currentTime || 0;
-                const dur = Number.isFinite(videoRef.current.duration) ? videoRef.current.duration : 0;
+                const el = videoRef.current;
+                const exact = el.currentTime || 0;
+                const dur = Number.isFinite(el.duration) ? el.duration : 0;
                 setCurrentTimeSec(exact);
                 latestPlaybackSnapshotRef.current = { pos: exact, dur };
                 if (onTimeChange) {
@@ -921,9 +933,22 @@ export function VideoPlayerBox({
                 if (onPlaybackProgress && dur > 0) {
                   onPlaybackProgress(exact, dur, { forceFlush: false });
                 }
+                if (!el.paused && !el.seeking && dur > 0) {
+                  const prev = lastRealPlayTimeRef.current;
+                  if (prev !== null) {
+                    const delta = exact - prev;
+                    if (delta > 0 && delta <= 2.5) {
+                      latestRealTickCallbackRef.current?.(delta, dur);
+                    }
+                  }
+                  lastRealPlayTimeRef.current = exact;
+                } else {
+                  lastRealPlayTimeRef.current = null;
+                }
               }
             }}
             onPause={() => {
+              lastRealPlayTimeRef.current = null;
               if (videoRef.current && onPlaybackProgress) {
                 const exact = videoRef.current.currentTime || 0;
                 const dur = Number.isFinite(videoRef.current.duration) ? videoRef.current.duration : 0;

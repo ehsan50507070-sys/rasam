@@ -111,6 +111,11 @@ const LazyAdminExpertQaPage = lazy(() =>
     default: m.AdminExpertQaPage,
   })),
 );
+const LazyAdminClubPage = lazy(() =>
+  import('../admin/pages/AdminClubPage').then((m) => ({
+    default: m.AdminClubPage,
+  })),
+);
 const LazyAdminSmartImportPage = lazy(() =>
   import('../admin/pages/AdminSmartImportPage').then((m) => ({
     default: m.AdminSmartImportPage,
@@ -582,6 +587,10 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
       case 'expert-qa':
         return withLazyFallback(
           <LazyAdminExpertQaPage currentRoute={routeState.fullHash} />,
+        );
+      case 'club':
+        return withLazyFallback(
+          <LazyAdminClubPage currentRoute={routeState.fullHash} />,
         );
       case 'layout':
         return withLazyFallback(<LazyAdminLayoutPage currentRoute={routeState.fullHash} />);
