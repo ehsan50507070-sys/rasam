@@ -96,6 +96,12 @@ import {
 } from '../../core/services/clubBackendAdapter';
 import { ClubService } from '../../core/services/clubService';
 import {
+  CLUB_STORE_IMAGE_MAX_RAW_BYTES,
+  validateClubStoreImageBytes,
+  validateClubStoreImageDataUrl,
+} from '../../core/services/clubStoreImageService';
+import { computeWheelTargetRotation } from '../../web/components/club/ClubWheelSvg';
+import {
   EXTENSION_AI_ASSISTANT_PLACEHOLDER_ENABLED_KEY,
   EXTENSION_CLUB_MODULE_ENABLED_KEY,
   EXTENSION_CULTURAL_VOW_ENABLED_KEY,
@@ -4237,6 +4243,538 @@ export const stage48Tests: readonly UnitTestCase[] = [
           ) &&
           !canSeeAdminNavItem(memberA, ['settings.manage'], clubRoute.requirement),
         'Standalone /admin/club route must enforce existing RBAC permissions without altering ALL_PERMISSION_KEYS',
+      );
+    },
+  },
+  {
+    id: 'stage48.uxPack4BClubStoreOrdersWheel',
+    nameKey: 'tests.stage48.uxPack4BClubStoreOrdersWheel.name',
+    descriptionKey: 'tests.stage48.uxPack4BClubStoreOrdersWheel.desc',
+    run: async () => {
+      // 1. Immutable guardrails locked
+      assert(
+        envConfig.databaseVersion === 35 &&
+          FEATURE_FLAG_KEYS.length === 7 &&
+          ALL_PERMISSION_KEYS.length === 10,
+        'Part 4-B must keep DB_VERSION=35, FEATURE_FLAG_KEYS=7, and ALL_PERMISSION_KEYS=10 locked',
+      );
+
+      const settingsMap = new Map<string, SiteSetting>();
+      const requestRecords: ContentRequestItem[] = [];
+      let nextRequestId = 1;
+      let currentNow = new Date('2026-12-21T10:00:00.000Z');
+
+      const mockClock: IClock = {
+        now: () => new Date(currentNow.getTime()),
+        nowUtcIso: () => currentNow.toISOString(),
+        nowJalali: () => '1405/09/30 13:30',
+        toJalali: () => '1405/09/30 13:30',
+      };
+      const noopLogger = {
+        info: () => undefined,
+        warn: () => undefined,
+        error: () => undefined,
+        debug: () => undefined,
+      } as unknown as ILogger;
+      const mockAdminRepo = {
+        getSiteSettingByKey: async (key: string) => settingsMap.get(key) ?? null,
+        upsertSiteSetting: async (setting: SiteSetting) => {
+          settingsMap.set(setting.key, setting);
+          return setting;
+        },
+        upsertSiteSettings: async (settings: SiteSetting[]) => {
+          for (const setting of settings) {
+            settingsMap.set(setting.key, setting);
+          }
+        },
+        getAllSiteSettings: async () => Array.from(settingsMap.values()),
+        addAuditLog: async () => 1,
+      } as unknown as IAdminRepository;
+      const mockRequestRepo: IContentRequestRepository = {
+        createContentRequest: async (input) => {
+          const item: ContentRequestItem = { ...input, id: nextRequestId++ };
+          requestRecords.push(item);
+          return item;
+        },
+        getAllContentRequests: async () => [...requestRecords],
+        getContentRequestsByUserId: async (userId) =>
+          requestRecords.filter((r) => r.userId === userId),
+        getContentRequestById: async (id) =>
+          requestRecords.find((r) => r.id === id) ?? null,
+        updateContentRequest: async (item) => {
+          const idx = requestRecords.findIndex((r) => r.id === item.id);
+          if (idx >= 0) {
+            requestRecords[idx] = item;
+          }
+        },
+        deleteContentRequest: async (id) => {
+          const idx = requestRecords.findIndex((r) => r.id === id);
+          if (idx >= 0) {
+            requestRecords.splice(idx, 1);
+          }
+        },
+      };
+      const mockFileStorage = {
+        saveAsync: async () => {
+          throw new Error('Not expected in Part 4-B test');
+        },
+        readAsync: async () => null,
+        deleteAsync: async () => {},
+      } as unknown as IFileStorage;
+      const mockPolicy = {
+        authorizePermission: async (actor: AppUser | null) => ({
+          allowed: actor !== null && actor.role === 'SuperAdmin',
+          statusCode: actor !== null && actor.role === 'SuperAdmin' ? 200 : 403,
+          reason: actor !== null && actor.role === 'SuperAdmin' ? 'OK' : 'FORBIDDEN',
+        }),
+        authorizeAnyPermission: async (actor: AppUser | null) => ({
+          allowed: actor !== null && actor.role === 'SuperAdmin',
+          statusCode: actor !== null && actor.role === 'SuperAdmin' ? 200 : 403,
+          reason: actor !== null && actor.role === 'SuperAdmin' ? 'OK' : 'FORBIDDEN',
+        }),
+      } as unknown as PermissionPolicyService;
+
+      const superAdmin: AppUser = {
+        id: 1,
+        email: 'admin@rassam.local',
+        normalizedEmail: 'admin@rassam.local',
+        emailConfirmed: true,
+        phoneNumber: null,
+        normalizedPhoneNumber: null,
+        phoneNumberConfirmed: false,
+        passwordHash: '',
+        passwordSalt: '',
+        displayName: 'مدیر کل',
+        ageGroupId: null,
+        personalizationEnabled: true,
+        mustChangePassword: false,
+        isActive: true,
+        role: 'SuperAdmin',
+        failedLoginCount: 0,
+        lockoutEnd: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        lastLoginAt: null,
+      };
+      const memberA: AppUser = {
+        ...superAdmin,
+        id: 601,
+        email: 'club4b_a@rassam.local',
+        normalizedEmail: 'club4b_a@rassam.local',
+        displayName: 'عضو کلاب الف',
+        role: 'Member',
+      };
+      const memberZero: AppUser = {
+        ...superAdmin,
+        id: 602,
+        email: 'club4b_b@rassam.local',
+        normalizedEmail: 'club4b_b@rassam.local',
+        displayName: 'عضو کلاب بدون سکه',
+        role: 'Member',
+      };
+
+      const extService = new ExtensionSettingsService(
+        mockAdminRepo,
+        mockPolicy,
+        noopLogger,
+      );
+      const adapter = new LocalPreviewClubAdapter(mockRequestRepo, mockClock);
+      const clubService = new ClubService({
+        adapter,
+        adminRepository: mockAdminRepo,
+        extensionSettingsService: extService,
+        permissionPolicyService: mockPolicy,
+        clock: mockClock,
+        logger: noopLogger,
+      });
+      const participationService = new AudienceParticipationService({
+        contentRequestRepository: mockRequestRepo,
+        adminRepository: mockAdminRepo,
+        fileStorage: mockFileStorage,
+        extensionSettingsService: extService,
+        permissionPolicyService: mockPolicy,
+        clock: mockClock,
+        logger: noopLogger,
+      });
+      const expertQaService = new ExpertQaService({
+        contentRequestRepository: mockRequestRepo,
+        adminRepository: mockAdminRepo,
+        permissionPolicyService: mockPolicy,
+        clock: mockClock,
+        logger: noopLogger,
+      });
+
+      // Enable Club module for testing
+      await extService.setExtensionFlagAsync(
+        superAdmin,
+        EXTENSION_CLUB_MODULE_ENABLED_KEY,
+        true,
+      );
+
+      // 2. Empty defaults (100% admin-controlled, zero hardcoded pre-populated store items or wheel slices)
+      const defaultItems = await clubService.listStoreItemsAsync();
+      const defaultWheel = await clubService.getWheelConfigAsync();
+      assert(
+        defaultItems.length === 0 && defaultWheel.segments.length === 0,
+        'Default StoreItems and WheelConfig.segments must both start completely empty ([])',
+      );
+
+      // 3. Store image Magic Bytes security (strict SVG ban, valid PNG/WebP/JPG accepted)
+      assert(
+        validateClubStoreImageBytes(VALID_PNG_BYTES, 'book.png').valid &&
+          validateClubStoreImageBytes(VALID_WEBP_BYTES, 'gift.webp').valid &&
+          validateClubStoreImageBytes(VALID_JPEG_BYTES, 'card.jpg').valid,
+        'Valid PNG/WebP/JPEG store images must pass Magic Bytes validation',
+      );
+      const svgBytes = new TextEncoder().encode(
+        '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+      );
+      const svgExtCheck = validateClubStoreImageBytes(VALID_PNG_BYTES, 'bad.svg');
+      const spoofedSvgCheck = validateClubStoreImageBytes(svgBytes, 'fake.png');
+      assert(
+        !svgExtCheck.valid &&
+          svgExtCheck.errorCode === 'SVG_FORBIDDEN' &&
+          !spoofedSvgCheck.valid &&
+          spoofedSvgCheck.errorCode === 'SVG_FORBIDDEN',
+        'SVG files and spoofed SVG-as-PNG payloads must be strictly rejected with SVG_FORBIDDEN',
+      );
+      const oversizedBytes = new Uint8Array(CLUB_STORE_IMAGE_MAX_RAW_BYTES + 16);
+      oversizedBytes.set(VALID_PNG_BYTES, 0);
+      assert(
+        validateClubStoreImageBytes(oversizedBytes, 'huge.png').errorCode ===
+          'FILE_TOO_LARGE',
+        'Store images exceeding 512 KB must fail with FILE_TOO_LARGE',
+      );
+
+      const validPngDataUrl = `data:image/png;base64,${encodeBytesToBase64(VALID_PNG_BYTES)}`;
+      const svgDataUrl = `data:image/svg+xml;base64,${encodeBytesToBase64(svgBytes)}`;
+      assert(
+        validateClubStoreImageDataUrl(validPngDataUrl).valid &&
+          !validateClubStoreImageDataUrl(svgDataUrl).valid,
+        'validateClubStoreImageDataUrl must allow verified PNG data URL and block SVG data URL',
+      );
+
+      const badImgItem = await clubService.saveStoreItemAsync(superAdmin, {
+        title: 'کالای با تصویر SVG',
+        coinPrice: 20,
+        stock: 5,
+        isActive: true,
+        imageDataUrl: svgDataUrl,
+      });
+      assert(
+        !badImgItem.ok && badImgItem.errorCode === 'INVALID_ITEM_IMAGE',
+        'saveStoreItemAsync must reject SVG imageDataUrl',
+      );
+
+      const createdItemRes = await clubService.saveStoreItemAsync(superAdmin, {
+        title: 'کتاب هدیه فرهنگی رسام',
+        description: 'نسخه چاپی ویژه اعضای فعال کلاب',
+        coinPrice: 40,
+        stock: 2,
+        isActive: true,
+        deliveryHint: 'کد پیگیری تا ۲۴ ساعت ثبت می‌شود',
+        imageDataUrl: validPngDataUrl,
+      });
+      assert(
+        createdItemRes.ok &&
+          createdItemRes.data !== undefined &&
+          createdItemRes.data.stock === 2 &&
+          createdItemRes.data.imageDataUrl === validPngDataUrl,
+        'Admin must be able to create a valid StoreItem with verified PNG image',
+      );
+      const itemId = createdItemRes.data!.id;
+
+      // 4. Store purchase: guest 401, insufficient balance, stock decrement, out-of-stock, delivery & idempotent cancel/refund
+      const guestBuy = await clubService.purchaseStoreItemAsync(null, { itemId });
+      assert(
+        !guestBuy.ok && guestBuy.statusCode === 401,
+        'Guest store purchase must return 401 AUTH_REQUIRED',
+      );
+
+      const poorBuy = await clubService.purchaseStoreItemAsync(memberA, { itemId });
+      assert(
+        !poorBuy.ok && poorBuy.errorCode === 'INSUFFICIENT_BALANCE',
+        'Purchase with insufficient balance must fail without altering stock',
+      );
+
+      // Grant 100 coins to memberA (4 approved submissions x 25 = 100 coins)
+      for (let s = 1; s <= 4; s += 1) {
+        await clubService.grantApprovedContentSubmissionRewardAsync(superAdmin, {
+          submissionId: 900 + s,
+          targetUserId: memberA.id,
+          targetUserDisplayName: memberA.displayName,
+          submissionTitle: `محتوای تأییدشده ${s}`,
+        });
+      }
+      assert(
+        (await adapter.getUserBalance(memberA.id)) === 100,
+        'memberA starting balance must equal 100 coins',
+      );
+
+      const buy1 = await clubService.purchaseStoreItemAsync(memberA, {
+        itemId,
+        userNote: 'ارسال به آیدی @member_a',
+      });
+      assert(
+        buy1.ok &&
+          buy1.data?.purchased === true &&
+          buy1.data.newBalance === 60 &&
+          buy1.data.order?.source === 'store' &&
+          buy1.data.order?.status === 'pending_delivery' &&
+          buy1.data.order?.userNote === 'ارسال به آیدی @member_a' &&
+          buy1.data.updatedItem?.stock === 1,
+        'First store purchase must deduct 40 coins, decrement stock 2->1, and create pending_delivery order',
+      );
+
+      const buy2 = await clubService.purchaseStoreItemAsync(memberA, { itemId });
+      assert(
+        buy2.ok &&
+          buy2.data?.newBalance === 20 &&
+          buy2.data.updatedItem?.stock === 0,
+        'Second store purchase must bring balance to 20 and stock to 0',
+      );
+
+      // Grant 50 more coins so balance is 70, verify OUT_OF_STOCK still blocks
+      await clubService.grantApprovedContentSubmissionRewardAsync(superAdmin, {
+        submissionId: 999,
+        targetUserId: memberA.id,
+        targetUserDisplayName: memberA.displayName,
+        submissionTitle: 'محتوای اضافه',
+      });
+      await clubService.grantApprovedContentSubmissionRewardAsync(superAdmin, {
+        submissionId: 1000,
+        targetUserId: memberA.id,
+        targetUserDisplayName: memberA.displayName,
+        submissionTitle: 'محتوای اضافه ۲',
+      });
+      const buy3 = await clubService.purchaseStoreItemAsync(memberA, { itemId });
+      assert(
+        !buy3.ok && buy3.errorCode === 'OUT_OF_STOCK',
+        'Purchase when item stock is 0 must fail with OUT_OF_STOCK',
+      );
+
+      // Admin marks order 1 delivered with adminNote
+      const order1Id = buy1.data!.order!.id;
+      const order2Id = buy2.data!.order!.id;
+      const deliverRes = await clubService.updateOrderStatusAsync(superAdmin, {
+        orderId: order1Id,
+        status: 'delivered',
+        adminNote: 'کد هدیه شما: RASSAM-4B-2026',
+      });
+      assert(
+        deliverRes.ok &&
+          deliverRes.data?.order.status === 'delivered' &&
+          deliverRes.data.order.adminNote === 'کد هدیه شما: RASSAM-4B-2026',
+        'Admin must be able to mark order delivered with visible adminNote',
+      );
+
+      // Admin cancels order 2 with coin refund & stock restore, then repeats to verify 100% idempotency
+      const balanceBeforeCancel = await adapter.getUserBalance(memberA.id); // 70
+      const cancelOnce = await clubService.updateOrderStatusAsync(superAdmin, {
+        orderId: order2Id,
+        status: 'cancelled',
+        adminNote: 'لغو به درخواست کاربر',
+        refundCoinsOnCancel: true,
+        restoreStockOnCancel: true,
+      });
+      const stockAfterCancel1 = (await clubService.listStoreItemsAsync()).find(
+        (it) => it.id === itemId,
+      )?.stock;
+      const balanceAfterCancel1 = await adapter.getUserBalance(memberA.id);
+      assert(
+        cancelOnce.ok &&
+          cancelOnce.data?.refundedCoins === 40 &&
+          cancelOnce.data.stockRestoredNow === true &&
+          cancelOnce.data.order.refunded === true &&
+          balanceAfterCancel1 === balanceBeforeCancel + 40 &&
+          stockAfterCancel1 === 1,
+        'Cancelling store order must refund 40 coins and restore 1 unit of stock',
+      );
+
+      const cancelTwice = await clubService.updateOrderStatusAsync(superAdmin, {
+        orderId: order2Id,
+        status: 'cancelled',
+        adminNote: 'لغو مجدد',
+        refundCoinsOnCancel: true,
+        restoreStockOnCancel: true,
+      });
+      const stockAfterCancel2 = (await clubService.listStoreItemsAsync()).find(
+        (it) => it.id === itemId,
+      )?.stock;
+      const balanceAfterCancel2 = await adapter.getUserBalance(memberA.id);
+      assert(
+        cancelTwice.ok &&
+          cancelTwice.data?.refundedCoins === 0 &&
+          cancelTwice.data.stockRestoredNow === false &&
+          balanceAfterCancel2 === balanceAfterCancel1 &&
+          stockAfterCancel2 === 1,
+        'Repeated cancel/refund calls on the same order must be strictly idempotent (zero double refund or double stock restore)',
+      );
+
+      // 5. Wheel of Fortune: guest 401, <2 segments blocked, free/paid quotas, deterministic weighted outcomes
+      const guestSpin = await clubService.spinWheelAsync(null);
+      assert(
+        !guestSpin.ok && guestSpin.statusCode === 401,
+        'Guest wheel spin must return 401 AUTH_REQUIRED',
+      );
+
+      const noSegSpin = await clubService.spinWheelAsync(memberA);
+      assert(
+        !noSegSpin.ok && noSegSpin.errorCode === 'INSUFFICIENT_SEGMENTS',
+        'Wheel spin with fewer than 2 active segments must fail with INSUFFICIENT_SEGMENTS',
+      );
+
+      const saveWheelRes = await clubService.saveWheelConfigAsync(superAdmin, {
+        enabled: true,
+        freeSpinsPerDay: 1,
+        paidSpinEnabled: true,
+        paidSpinCoinCost: 15,
+        maxPaidSpinsPerDay: 2,
+        segments: [
+          {
+            id: 'w_coins',
+            label: '۲۰ سکه',
+            rewardType: 'coins',
+            coinAmount: 20,
+            weight: 40,
+            colorHex: '#0f766e',
+            isActive: true,
+          },
+          {
+            id: 'w_prize',
+            label: 'هدیه فرهنگی',
+            rewardType: 'custom_prize',
+            prizeTitle: 'پک هدیه گردونه رسام',
+            weight: 40,
+            colorHex: '#b45309',
+            isActive: true,
+          },
+          {
+            id: 'w_empty',
+            label: 'شانس مجدد',
+            rewardType: 'empty',
+            weight: 20,
+            colorHex: '#64748b',
+            isActive: true,
+          },
+        ],
+      });
+      assert(
+        saveWheelRes.ok && saveWheelRes.data?.segments.length === 3,
+        'Admin must be able to save valid WheelConfig with 3 active segments',
+      );
+
+      // Spin 1 (free): random=0.1 -> cumulative 40/100 -> w_coins (+20)
+      const balBeforeWheel = await adapter.getUserBalance(memberA.id); // 110
+      const spin1 = await clubService.spinWheelAsync(memberA, currentNow, () => 0.1);
+      assert(
+        spin1.ok &&
+          spin1.data?.spun === true &&
+          spin1.data.spinMode === 'free' &&
+          spin1.data.segmentIndex === 0 &&
+          spin1.data.coinsSpent === 0 &&
+          spin1.data.coinsWon === 20 &&
+          spin1.data.newBalance === balBeforeWheel + 20 &&
+          spin1.data.status.freeSpinsRemainingToday === 0 &&
+          spin1.data.status.nextSpinMode === 'paid',
+        'First wheel spin must use free quota and award +20 coins immediately',
+      );
+
+      // Spin 2 (paid, -15 coins): random=0.5 -> cumulative 80/100 -> w_prize (ClubOrder source:'wheel', coinCost:0)
+      const spin2 = await clubService.spinWheelAsync(memberA, currentNow, () => 0.5);
+      assert(
+        spin2.ok &&
+          spin2.data?.spun === true &&
+          spin2.data.spinMode === 'paid' &&
+          spin2.data.segmentIndex === 1 &&
+          spin2.data.coinsSpent === 15 &&
+          spin2.data.coinsWon === 0 &&
+          spin2.data.newBalance === balBeforeWheel + 20 - 15 &&
+          spin2.data.order?.source === 'wheel' &&
+          spin2.data.order?.coinCost === 0 &&
+          spin2.data.order?.itemTitle === 'پک هدیه گردونه رسام' &&
+          spin2.data.status.paidSpinsRemainingToday === 1,
+        'Second wheel spin must debit 15 coins and create a pending wheel custom_prize order',
+      );
+
+      // Spin 3 (paid, -15 coins): random=0.95 -> w_empty (no reward, no order)
+      const spin3 = await clubService.spinWheelAsync(memberA, currentNow, () => 0.95);
+      assert(
+        spin3.ok &&
+          spin3.data?.spun === true &&
+          spin3.data.segmentIndex === 2 &&
+          spin3.data.coinsSpent === 15 &&
+          spin3.data.coinsWon === 0 &&
+          spin3.data.orderId === undefined &&
+          spin3.data.status.paidSpinsRemainingToday === 0 &&
+          spin3.data.status.canSpin === false,
+        'Third wheel spin on empty slice must debit 15 coins with no reward or order',
+      );
+
+      // Spin 4 (same day): DAILY_LIMIT_REACHED
+      const spin4 = await clubService.spinWheelAsync(memberA, currentNow, () => 0.1);
+      assert(
+        !spin4.ok && spin4.errorCode === 'DAILY_LIMIT_REACHED',
+        'Fourth spin on the same day must be blocked with DAILY_LIMIT_REACHED',
+      );
+
+      // Member with 0 coins after using free spin cannot take paid spin -> INSUFFICIENT_BALANCE
+      await clubService.spinWheelAsync(memberZero, currentNow, () => 0.95); // free empty spin
+      const paidNoCoins = await clubService.spinWheelAsync(
+        memberZero,
+        currentNow,
+        () => 0.1,
+      );
+      assert(
+        !paidNoCoins.ok && paidNoCoins.errorCode === 'INSUFFICIENT_BALANCE',
+        'Paid wheel spin with 0 balance must fail with INSUFFICIENT_BALANCE',
+      );
+
+      // Next calendar day: free quota resets cleanly
+      currentNow = new Date('2026-12-22T10:00:00.000Z');
+      const nextDayStatus = await clubService.getWheelUserStatusAsync(
+        memberA,
+        currentNow,
+      );
+      assert(
+        nextDayStatus.ok &&
+          nextDayStatus.data?.freeSpinsRemainingToday === 1 &&
+          nextDayStatus.data.nextSpinMode === 'free',
+        'Wheel daily free spin quota must reset on the next calendar day',
+      );
+
+      // Verify SVG wheel target rotation math lands exact slice midpoint at 12 o'clock (0 mod 360)
+      const targetRot = computeWheelTargetRotation(0, 1, 6, 5); // slice 1 center at 90 deg -> needs +270 mod 360
+      assert(
+        targetRot === 2070 && ((90 + targetRot) % 360) === 0,
+        'computeWheelTargetRotation must align target slice center exactly under 12-o-clock pointer',
+      );
+
+      // 6. Complete isolation: club_order & club_wheel_spin must NEVER leak into classic requests, participation, vows, Q&A, or ledger
+      const stdRequests = requestRecords.filter(isStandardContentRequest);
+      const userSubs = await participationService.listAdminContentSubmissionsAsync(
+        superAdmin,
+      );
+      const channelSugs =
+        await participationService.listAdminChannelSuggestionsAsync(superAdmin);
+      const vows =
+        await participationService.listAdminCulturalVowsAsync(superAdmin);
+      const qaQuestions =
+        await expertQaService.listAdminQuestionsAsync(superAdmin);
+      const publicFaqs = await expertQaService.listPublicFaqsAsync();
+      const adminOrders = await clubService.listAdminOrdersAsync(superAdmin);
+      const memberOrders = await clubService.listUserOrdersAsync(memberA);
+      assert(
+        stdRequests.length === 0 &&
+          userSubs.data?.length === 0 &&
+          channelSugs.data?.length === 0 &&
+          vows.data?.length === 0 &&
+          qaQuestions.data?.length === 0 &&
+          publicFaqs.length === 0 &&
+          adminOrders.ok &&
+          adminOrders.data?.length === 3 &&
+          memberOrders.ok &&
+          memberOrders.data?.length === 3,
+        'club_order and club_wheel_spin records must remain 100% isolated from all other systems and expose exact 3 orders (2 store + 1 wheel)',
       );
     },
   },

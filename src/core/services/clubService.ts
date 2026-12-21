@@ -5,19 +5,37 @@ import type { AppUser } from '../domain/auth';
 import type { ContentFormat } from '../domain/content';
 import {
   EXTENSION_CLUB_RULES_CONFIG_KEY,
+  EXTENSION_CLUB_STORE_ENABLED_KEY,
+  EXTENSION_CLUB_STORE_ITEMS_KEY,
+  EXTENSION_CLUB_WHEEL_CONFIG_KEY,
   ExtensionSettingsService,
+  parseExtensionBooleanSetting,
 } from './extensionSettingsService';
 import {
   parseClubRulesConfigJson,
+  parseClubStoreItemsJson,
+  parseClubWheelConfigJson,
   sanitizeClubText,
   validateClubRulesInput,
+  validateClubStoreItemInput,
+  validateClubWheelConfigInput,
   type ClubActivityType,
   type ClubAdapterMode,
   type ClubBackendAdapter,
   type ClubDailyQuotaSummary,
   type ClubDailyStreakState,
   type ClubLedgerEntry,
+  type ClubOrder,
+  type ClubOrderSource,
+  type ClubOrderStatus,
   type ClubRulesConfig,
+  type ClubStoreItem,
+  type ClubStoreItemInput,
+  type ClubStorePurchaseOutcome,
+  type ClubUpdateOrderStatusPayload,
+  type ClubWheelConfig,
+  type ClubWheelSpinOutcome,
+  type ClubWheelUserStatus,
 } from './clubBackendAdapter';
 import { PermissionPolicyService } from './permissionPolicyService';
 
@@ -46,6 +64,17 @@ export interface ClubUserDashboardData {
   quotaToday: ClubDailyQuotaSummary;
   rules: ClubRulesConfig;
   ledger: ClubLedgerEntry[];
+  storeEnabled: boolean;
+  storeItems: ClubStoreItem[];
+  wheelConfig: ClubWheelConfig;
+  wheelStatus: ClubWheelUserStatus;
+  orders: ClubOrder[];
+}
+
+export interface ClubAdminOrdersFilter {
+  source?: ClubOrderSource | 'all';
+  status?: ClubOrderStatus | 'all';
+  query?: string;
 }
 
 export interface ClaimContentRewardInput {
@@ -213,13 +242,23 @@ export class ClubService {
     }
 
     const effectiveNow = now ?? this.clock.now();
-    const rules = await this.getRulesConfigAsync();
-    const [balance, streakState, quotaToday, ledger] = await Promise.all([
-      this.adapter.getUserBalance(actor.id),
-      this.adapter.getDailyStreakState(actor.id, rules, effectiveNow),
-      this.adapter.getDailyQuotaSummary(actor.id, effectiveNow),
-      this.adapter.listUserLedger(actor.id),
+    const [rules, storeEnabled, allStoreItems, wheelConfig] = await Promise.all([
+      this.getRulesConfigAsync(),
+      this.getStoreEnabledAsync(),
+      this.listStoreItemsAsync(),
+      this.getWheelConfigAsync(),
     ]);
+    const [balance, streakState, quotaToday, ledger, orders, wheelStatus] =
+      await Promise.all([
+        this.adapter.getUserBalance(actor.id),
+        this.adapter.getDailyStreakState(actor.id, rules, effectiveNow),
+        this.adapter.getDailyQuotaSummary(actor.id, effectiveNow),
+        this.adapter.listUserLedger(actor.id),
+        this.adapter.listUserOrders(actor.id),
+        this.adapter.getWheelUserStatus(actor.id, wheelConfig, effectiveNow),
+      ]);
+
+    const activeStoreItems = allStoreItems.filter((item) => item.isActive);
 
     return {
       ok: true,
@@ -232,6 +271,11 @@ export class ClubService {
         quotaToday,
         rules,
         ledger,
+        storeEnabled,
+        storeItems: activeStoreItems,
+        wheelConfig,
+        wheelStatus,
+        orders,
       },
     };
   }
@@ -755,5 +799,546 @@ export class ClubService {
     });
 
     return { ok: true, statusCode: 200, data: filtered };
+  }
+
+  // =========================================================================
+  // Part 4-B: Club Store Configuration, CRUD & Purchases
+  // =========================================================================
+
+  public async getStoreEnabledAsync(): Promise<boolean> {
+    const setting = await this.adminRepository.getSiteSettingByKey(
+      EXTENSION_CLUB_STORE_ENABLED_KEY,
+    );
+    return parseExtensionBooleanSetting(setting?.value, true);
+  }
+
+  public async setStoreEnabledAsync(
+    actor: AppUser | null,
+    enabled: boolean,
+  ): Promise<ClubServiceResult<boolean>> {
+    const auth = await this.authorizeClubAdminAsync(actor);
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    await this.adminRepository.upsertSiteSettings([
+      {
+        key: EXTENSION_CLUB_STORE_ENABLED_KEY,
+        value: enabled ? '1' : '0',
+      },
+    ]);
+
+    this.logger.info('ADMIN_CLUB_STORE_ENABLED_UPDATED', {
+      actorId: actor.id,
+      enabled,
+    });
+
+    return { ok: true, statusCode: 200, data: enabled };
+  }
+
+  public async listStoreItemsAsync(): Promise<ClubStoreItem[]> {
+    const setting = await this.adminRepository.getSiteSettingByKey(
+      EXTENSION_CLUB_STORE_ITEMS_KEY,
+    );
+    return parseClubStoreItemsJson(setting?.value);
+  }
+
+  private async persistStoreItemsAsync(items: ClubStoreItem[]): Promise<void> {
+    const ordered = items.map((item, idx) => ({ ...item, order: idx }));
+    await this.adminRepository.upsertSiteSettings([
+      {
+        key: EXTENSION_CLUB_STORE_ITEMS_KEY,
+        value: JSON.stringify(ordered),
+      },
+    ]);
+  }
+
+  public async saveStoreItemAsync(
+    actor: AppUser | null,
+    input: ClubStoreItemInput,
+  ): Promise<ClubServiceResult<ClubStoreItem>> {
+    const auth = await this.authorizeClubAdminAsync(actor);
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    const existingList = await this.listStoreItemsAsync();
+    const existing = input.id
+      ? existingList.find((i) => i.id === input.id)
+      : undefined;
+    const nowIso = this.clock.nowUtcIso();
+    const validation = validateClubStoreItemInput(
+      {
+        ...input,
+        order: input.order ?? existing?.order ?? existingList.length,
+      },
+      nowIso,
+      existing,
+    );
+    if (!validation.valid) {
+      return {
+        ok: false,
+        statusCode: 400,
+        errorCode: validation.errorCode,
+        messageKey:
+          validation.errorCode === 'INVALID_ITEM_IMAGE'
+            ? 'admin.club.store.imageError.invalidImage'
+            : 'admin.club.store.error.invalidItem',
+      };
+    }
+
+    const nextList = existing
+      ? existingList.map((it) => (it.id === existing.id ? validation.normalized : it))
+      : [...existingList, validation.normalized];
+    await this.persistStoreItemsAsync(nextList);
+
+    this.logger.info('ADMIN_CLUB_STORE_ITEM_SAVED', {
+      actorId: actor.id,
+      itemId: validation.normalized.id,
+      coinPrice: validation.normalized.coinPrice,
+    });
+
+    return {
+      ok: true,
+      statusCode: existing ? 200 : 201,
+      data: validation.normalized,
+    };
+  }
+
+  public async toggleStoreItemActiveAsync(
+    actor: AppUser | null,
+    itemId: string,
+    isActive: boolean,
+  ): Promise<ClubServiceResult<ClubStoreItem>> {
+    const auth = await this.authorizeClubAdminAsync(actor);
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    const existingList = await this.listStoreItemsAsync();
+    const target = existingList.find((i) => i.id === itemId);
+    if (!target) {
+      return {
+        ok: false,
+        statusCode: 404,
+        errorCode: 'ITEM_NOT_FOUND',
+      };
+    }
+
+    const updated: ClubStoreItem = {
+      ...target,
+      isActive: Boolean(isActive),
+      updatedAt: this.clock.nowUtcIso(),
+    };
+    await this.persistStoreItemsAsync(
+      existingList.map((it) => (it.id === itemId ? updated : it)),
+    );
+    return { ok: true, statusCode: 200, data: updated };
+  }
+
+  public async deleteStoreItemAsync(
+    actor: AppUser | null,
+    itemId: string,
+  ): Promise<ClubServiceResult<boolean>> {
+    const auth = await this.authorizeClubAdminAsync(actor);
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    const existingList = await this.listStoreItemsAsync();
+    const nextList = existingList.filter((i) => i.id !== itemId);
+    if (nextList.length === existingList.length) {
+      return {
+        ok: false,
+        statusCode: 404,
+        errorCode: 'ITEM_NOT_FOUND',
+      };
+    }
+    await this.persistStoreItemsAsync(nextList);
+
+    this.logger.info('ADMIN_CLUB_STORE_ITEM_DELETED', {
+      actorId: actor.id,
+      itemId,
+    });
+    return { ok: true, statusCode: 200, data: true };
+  }
+
+  public async purchaseStoreItemAsync(
+    actor: AppUser | null,
+    input: { itemId: string; userNote?: string },
+    now?: Date,
+  ): Promise<ClubServiceResult<ClubStorePurchaseOutcome>> {
+    const clubEnabled = await this.isClubModuleEnabledAsync();
+    if (!clubEnabled) {
+      return {
+        ok: false,
+        statusCode: 403,
+        errorCode: 'CLUB_DISABLED',
+        messageKey: 'club.disabled.body',
+      };
+    }
+    const storeEnabled = await this.getStoreEnabledAsync();
+    if (!storeEnabled) {
+      return {
+        ok: false,
+        statusCode: 403,
+        errorCode: 'STORE_DISABLED',
+        messageKey: 'club.store.disabled',
+      };
+    }
+    if (!this.isAuthenticatedActiveUser(actor)) {
+      return {
+        ok: false,
+        statusCode: 401,
+        errorCode: 'AUTH_REQUIRED',
+        messageKey: 'club.guest.title',
+      };
+    }
+
+    const items = await this.listStoreItemsAsync();
+    const outcome = await this.adapter.purchaseStoreItem(
+      {
+        userId: actor.id,
+        userDisplayName: actor.displayName,
+        itemId: input.itemId,
+        userNote: input.userNote,
+      },
+      items,
+      (nextItems) => this.persistStoreItemsAsync(nextItems),
+      now ?? this.clock.now(),
+    );
+
+    if (!outcome.ok || !outcome.purchased) {
+      const msgKey =
+        outcome.reasonCode === 'INSUFFICIENT_BALANCE'
+          ? 'club.store.error.insufficientBalance'
+          : outcome.reasonCode === 'OUT_OF_STOCK'
+            ? 'club.store.error.outOfStock'
+            : 'club.store.error.unavailable';
+      return {
+        ok: false,
+        statusCode: outcome.reasonCode === 'ITEM_NOT_FOUND' ? 404 : 400,
+        errorCode: outcome.reasonCode ?? 'PURCHASE_FAILED',
+        messageKey: msgKey,
+        data: outcome,
+      };
+    }
+
+    this.logger.info('CLUB_STORE_ITEM_PURCHASED', {
+      userId: actor.id,
+      itemId: input.itemId,
+      orderId: outcome.order?.id,
+    });
+
+    return { ok: true, statusCode: 201, data: outcome };
+  }
+
+  // =========================================================================
+  // Part 4-B: Unified Club Orders (Store Purchases + Wheel Custom Prizes)
+  // =========================================================================
+
+  public async listUserOrdersAsync(
+    actor: AppUser | null,
+  ): Promise<ClubServiceResult<ClubOrder[]>> {
+    const clubEnabled = await this.isClubModuleEnabledAsync();
+    if (!clubEnabled) {
+      return {
+        ok: false,
+        statusCode: 403,
+        errorCode: 'CLUB_DISABLED',
+        messageKey: 'club.disabled.body',
+      };
+    }
+    if (!this.isAuthenticatedActiveUser(actor)) {
+      return {
+        ok: false,
+        statusCode: 401,
+        errorCode: 'AUTH_REQUIRED',
+        messageKey: 'club.guest.title',
+      };
+    }
+
+    const orders = await this.adapter.listUserOrders(actor.id);
+    return { ok: true, statusCode: 200, data: orders };
+  }
+
+  public async listAdminOrdersAsync(
+    actor: AppUser | null,
+    filter: ClubAdminOrdersFilter = {},
+  ): Promise<ClubServiceResult<ClubOrder[]>> {
+    const auth = await this.authorizeClubAdminAsync(actor);
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    const all = await this.adapter.listAllOrders();
+    const q = (filter.query ?? '').trim().toLowerCase();
+    const filtered = all.filter((ord) => {
+      if (filter.source && filter.source !== 'all' && ord.source !== filter.source) {
+        return false;
+      }
+      if (filter.status && filter.status !== 'all' && ord.status !== filter.status) {
+        return false;
+      }
+      if (q) {
+        const hay = [
+          ord.userDisplayName,
+          String(ord.userId),
+          ord.itemTitle,
+          ord.userNote ?? '',
+          ord.adminNote ?? '',
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+    return { ok: true, statusCode: 200, data: filtered };
+  }
+
+  public async updateOrderStatusAsync(
+    actor: AppUser | null,
+    input: Omit<ClubUpdateOrderStatusPayload, 'actorAdminId'>,
+    now?: Date,
+  ): Promise<
+    ClubServiceResult<{
+      order: ClubOrder;
+      refundedCoins: number;
+      stockRestoredNow: boolean;
+    }>
+  > {
+    const auth = await this.authorizeClubAdminAsync(actor);
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    const items = await this.listStoreItemsAsync();
+    const outcome = await this.adapter.updateOrderStatus(
+      {
+        ...input,
+        actorAdminId: actor.id,
+      },
+      items,
+      (nextItems) => this.persistStoreItemsAsync(nextItems),
+      now ?? this.clock.now(),
+    );
+
+    if (!outcome.ok || !outcome.order) {
+      return {
+        ok: false,
+        statusCode: outcome.reasonCode === 'ORDER_NOT_FOUND' ? 404 : 400,
+        errorCode: outcome.reasonCode ?? 'UPDATE_ORDER_FAILED',
+      };
+    }
+
+    this.logger.info('ADMIN_CLUB_ORDER_UPDATED', {
+      actorId: actor.id,
+      orderId: outcome.order.id,
+      status: outcome.order.status,
+      refundedCoins: outcome.refundedCoins,
+      stockRestoredNow: outcome.stockRestoredNow,
+    });
+
+    return {
+      ok: true,
+      statusCode: 200,
+      data: {
+        order: outcome.order,
+        refundedCoins: outcome.refundedCoins,
+        stockRestoredNow: outcome.stockRestoredNow,
+      },
+    };
+  }
+
+  // =========================================================================
+  // Part 4-B: Wheel of Fortune Configuration, Status & Server-Authoritative Spin
+  // =========================================================================
+
+  public async getWheelConfigAsync(): Promise<ClubWheelConfig> {
+    const setting = await this.adminRepository.getSiteSettingByKey(
+      EXTENSION_CLUB_WHEEL_CONFIG_KEY,
+    );
+    return parseClubWheelConfigJson(setting?.value);
+  }
+
+  public async saveWheelConfigAsync(
+    actor: AppUser | null,
+    input: ClubWheelConfig,
+  ): Promise<ClubServiceResult<ClubWheelConfig>> {
+    const auth = await this.authorizeClubAdminAsync(actor);
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    const validation = validateClubWheelConfigInput(input);
+    if (!validation.valid) {
+      return {
+        ok: false,
+        statusCode: 400,
+        errorCode: validation.errorCode,
+        messageKey: 'admin.club.wheel.error.invalidConfig',
+      };
+    }
+
+    await this.adminRepository.upsertSiteSettings([
+      {
+        key: EXTENSION_CLUB_WHEEL_CONFIG_KEY,
+        value: JSON.stringify(validation.normalized),
+      },
+    ]);
+
+    this.logger.info('ADMIN_CLUB_WHEEL_CONFIG_SAVED', {
+      actorId: actor.id,
+      enabled: validation.normalized.enabled,
+      segmentsCount: validation.normalized.segments.length,
+    });
+
+    return { ok: true, statusCode: 200, data: validation.normalized };
+  }
+
+  public async getWheelUserStatusAsync(
+    actor: AppUser | null,
+    now?: Date,
+  ): Promise<ClubServiceResult<ClubWheelUserStatus>> {
+    const clubEnabled = await this.isClubModuleEnabledAsync();
+    if (!clubEnabled) {
+      return {
+        ok: false,
+        statusCode: 403,
+        errorCode: 'CLUB_DISABLED',
+        messageKey: 'club.disabled.body',
+      };
+    }
+    if (!this.isAuthenticatedActiveUser(actor)) {
+      return {
+        ok: false,
+        statusCode: 401,
+        errorCode: 'AUTH_REQUIRED',
+        messageKey: 'club.guest.title',
+      };
+    }
+
+    const config = await this.getWheelConfigAsync();
+    const status = await this.adapter.getWheelUserStatus(
+      actor.id,
+      config,
+      now ?? this.clock.now(),
+    );
+    return { ok: true, statusCode: 200, data: status };
+  }
+
+  public async spinWheelAsync(
+    actor: AppUser | null,
+    now?: Date,
+    randomFn?: () => number,
+  ): Promise<ClubServiceResult<ClubWheelSpinOutcome>> {
+    const clubEnabled = await this.isClubModuleEnabledAsync();
+    if (!clubEnabled) {
+      return {
+        ok: false,
+        statusCode: 403,
+        errorCode: 'CLUB_DISABLED',
+        messageKey: 'club.disabled.body',
+      };
+    }
+    if (!this.isAuthenticatedActiveUser(actor)) {
+      return {
+        ok: false,
+        statusCode: 401,
+        errorCode: 'AUTH_REQUIRED',
+        messageKey: 'club.guest.title',
+      };
+    }
+
+    const config = await this.getWheelConfigAsync();
+    if (!config.enabled) {
+      return {
+        ok: false,
+        statusCode: 403,
+        errorCode: 'WHEEL_DISABLED',
+        messageKey: 'club.wheel.disabled',
+      };
+    }
+
+    const outcome = await this.adapter.spinWheel(
+      actor.id,
+      actor.displayName,
+      config,
+      now ?? this.clock.now(),
+      randomFn,
+    );
+
+    if (!outcome.ok || !outcome.spun) {
+      const messageKey =
+        outcome.reasonCode === 'INSUFFICIENT_BALANCE'
+          ? 'club.wheel.error.insufficientBalance'
+          : outcome.reasonCode === 'INSUFFICIENT_SEGMENTS'
+            ? 'club.wheel.error.insufficientSegments'
+            : 'club.wheel.error.dailyLimitReached';
+      return {
+        ok: false,
+        statusCode: 400,
+        errorCode: outcome.reasonCode ?? 'SPIN_FAILED',
+        messageKey,
+        data: outcome,
+      };
+    }
+
+    this.logger.info('CLUB_WHEEL_SPUN', {
+      userId: actor.id,
+      spinMode: outcome.spinMode,
+      segmentId: outcome.segment?.id,
+      coinsSpent: outcome.coinsSpent,
+      coinsWon: outcome.coinsWon,
+      orderId: outcome.orderId,
+    });
+
+    return { ok: true, statusCode: 201, data: outcome };
   }
 }

@@ -5,15 +5,25 @@ import {
   CalendarClock,
   CheckCircle2,
   Compass,
+  Disc3,
   Gamepad2,
   Gift,
   HeartHandshake,
   History,
+  PackageCheck,
   Send,
+  ShoppingBag,
   Sparkles,
+  X,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
-import type { ClubActivityType } from '../../core/services/clubBackendAdapter';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type {
+  ClubActivityType,
+  ClubOrder,
+  ClubOrderStatus,
+  ClubStoreItem,
+  ClubWheelSpinOutcome,
+} from '../../core/services/clubBackendAdapter';
 import type { ClubUserDashboardData } from '../../core/services/clubService';
 import { useAuth } from '../auth/AuthContext';
 import {
@@ -21,8 +31,13 @@ import {
   ClubCoinIcon,
   emitClubCoinEarnedToast,
 } from '../components/club/ClubRewardToast';
+import {
+  ClubWheelSvg,
+  computeWheelTargetRotation,
+  prefersReducedMotion,
+} from '../components/club/ClubWheelSvg';
 import { ParticipationLoginGate } from '../components/participation/ParticipationLoginGate';
-import { Alert, Button } from '../components/ui';
+import { Alert, Button, Tag } from '../components/ui';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { MainLayout } from '../layouts/MainLayout';
 import type { ResourceKey } from '../resources/fa';
@@ -38,13 +53,19 @@ export interface ClubPageProps {
   currentRoute: string;
 }
 
-type ClubTabId = 'streak' | 'ways' | 'history';
+type ClubTabId = 'streak' | 'store' | 'wheel' | 'ways' | 'history';
 
 function parseInitialTab(route: string): ClubTabId {
   const qIdx = route.indexOf('?');
   if (qIdx < 0) return 'streak';
   const raw = new URLSearchParams(route.slice(qIdx + 1)).get('tab');
-  if (raw === 'ways' || raw === 'history' || raw === 'streak') {
+  if (
+    raw === 'store' ||
+    raw === 'wheel' ||
+    raw === 'ways' ||
+    raw === 'history' ||
+    raw === 'streak'
+  ) {
     return raw;
   }
   return 'streak';
@@ -52,6 +73,18 @@ function parseInitialTab(route: string): ClubTabId {
 
 function getActivityLabelKey(type: ClubActivityType): ResourceKey {
   return `club.activity.${type}` as ResourceKey;
+}
+
+function getOrderStatusVariant(
+  status: ClubOrderStatus,
+): 'warning' | 'success' | 'neutral' {
+  if (status === 'delivered') return 'success';
+  if (status === 'pending_delivery') return 'warning';
+  return 'neutral';
+}
+
+function getOrderStatusLabelKey(status: ClubOrderStatus): ResourceKey {
+  return `club.order.status.${status}` as ResourceKey;
 }
 
 export function ClubPage({ currentRoute }: ClubPageProps) {
@@ -67,6 +100,25 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
     variant: 'success' | 'error' | 'info';
     message: string;
   } | null>(null);
+
+  // Store purchase modal state
+  const [selectedStoreItem, setSelectedStoreItem] = useState<ClubStoreItem | null>(null);
+  const [purchaseNote, setPurchaseNote] = useState<string>('');
+  const [isPurchasing, setIsPurchasing] = useState<boolean>(false);
+  const [storeFeedback, setStoreFeedback] = useState<{
+    variant: 'success' | 'error';
+    message: string;
+    showHistoryShortcut?: boolean;
+  } | null>(null);
+
+  // Wheel of fortune state
+  const [wheelRotationDeg, setWheelRotationDeg] = useState<number>(0);
+  const [isWheelSpinning, setIsWheelSpinning] = useState<boolean>(false);
+  const [confirmPaidSpin, setConfirmPaidSpin] = useState<boolean>(false);
+  const [wheelError, setWheelError] = useState<string | null>(null);
+  const [wheelResult, setWheelResult] = useState<ClubWheelSpinOutcome | null>(null);
+  const pendingSpinOutcomeRef = useRef<ClubWheelSpinOutcome | null>(null);
+  const spinSafetyTimerRef = useRef<number | null>(null);
 
   usePageMeta({
     currentRoute,
@@ -106,7 +158,9 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
   useEffect(() => {
     void loadClubState();
     const handleRefresh = () => {
-      void loadClubState();
+      if (!isWheelSpinning) {
+        void loadClubState();
+      }
     };
     window.addEventListener('meraj:extensions-changed', handleRefresh);
     window.addEventListener(CLUB_STATE_CHANGED_EVENT, handleRefresh);
@@ -114,7 +168,44 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
       window.removeEventListener('meraj:extensions-changed', handleRefresh);
       window.removeEventListener(CLUB_STATE_CHANGED_EVENT, handleRefresh);
     };
-  }, [loadClubState]);
+  }, [loadClubState, isWheelSpinning]);
+
+  // Cleanup safety timer on unmount
+  useEffect(() => {
+    return () => {
+      if (spinSafetyTimerRef.current !== null) {
+        window.clearTimeout(spinSafetyTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Escape key closes purchase modal
+  useEffect(() => {
+    if (!selectedStoreItem) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isPurchasing) {
+        setSelectedStoreItem(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedStoreItem, isPurchasing]);
+
+  const handleSelectTab = (tab: ClubTabId) => {
+    setActiveTab(tab);
+    setConfirmPaidSpin(false);
+    navigateToHash(tab === 'streak' ? '/club' : `/club?tab=${tab}`, {
+      replace: true,
+    });
+  };
+
+  // Keep active tab valid when admin toggles store/wheel off
+  const effectiveTab: ClubTabId = (() => {
+    if (!dashboard) return activeTab;
+    if (activeTab === 'store' && !dashboard.storeEnabled) return 'streak';
+    if (activeTab === 'wheel' && !dashboard.wheelConfig.enabled) return 'streak';
+    return activeTab;
+  })();
 
   const handleClaimDailyStreak = async () => {
     if (!currentUser || !currentUser.isActive || isClaimingStreak) {
@@ -154,11 +245,131 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
     }
   };
 
-  const handleSelectTab = (tab: ClubTabId) => {
-    setActiveTab(tab);
-    navigateToHash(tab === 'streak' ? '/club' : `/club?tab=${tab}`, {
-      replace: true,
-    });
+  const handleOpenPurchaseModal = (item: ClubStoreItem) => {
+    setSelectedStoreItem(item);
+    setPurchaseNote('');
+    setStoreFeedback(null);
+  };
+
+  const handleConfirmPurchase = async () => {
+    if (!currentUser || !selectedStoreItem || isPurchasing) {
+      return;
+    }
+    setIsPurchasing(true);
+    setStoreFeedback(null);
+    try {
+      const res = await appContainer.clubService.purchaseStoreItemAsync(currentUser, {
+        itemId: selectedStoreItem.id,
+        userNote: purchaseNote.trim() || undefined,
+      });
+      if (!res.ok || !res.data || !res.data.purchased) {
+        setStoreFeedback({
+          variant: 'error',
+          message: res.messageKey
+            ? t(res.messageKey as ResourceKey)
+            : t('club.store.error.unavailable'),
+        });
+        setSelectedStoreItem(null);
+        await loadClubState();
+        return;
+      }
+
+      setSelectedStoreItem(null);
+      setPurchaseNote('');
+      setStoreFeedback({
+        variant: 'success',
+        message: t('club.store.purchaseSuccess', {
+          title: selectedStoreItem.title,
+          coins: toPersianDigits(selectedStoreItem.coinPrice),
+        }),
+        showHistoryShortcut: true,
+      });
+      window.dispatchEvent(new CustomEvent(CLUB_STATE_CHANGED_EVENT));
+      await loadClubState();
+    } finally {
+      setIsPurchasing(false);
+    }
+  };
+
+  const finalizeWheelSpinReveal = useCallback(async () => {
+    if (spinSafetyTimerRef.current !== null) {
+      window.clearTimeout(spinSafetyTimerRef.current);
+      spinSafetyTimerRef.current = null;
+    }
+    const outcome = pendingSpinOutcomeRef.current;
+    if (!outcome) {
+      setIsWheelSpinning(false);
+      return;
+    }
+    pendingSpinOutcomeRef.current = null;
+    setIsWheelSpinning(false);
+    setWheelResult(outcome);
+
+    if (outcome.segment?.rewardType === 'coins' && outcome.coinsWon > 0) {
+      emitClubCoinEarnedToast({
+        coins: outcome.coinsWon,
+        balance: outcome.newBalance,
+        activityType: 'wheel_coin_reward',
+      });
+    } else {
+      window.dispatchEvent(new CustomEvent(CLUB_STATE_CHANGED_EVENT));
+    }
+    await loadClubState();
+  }, [loadClubState]);
+
+  const executeWheelSpin = async () => {
+    if (!currentUser || !dashboard || isWheelSpinning) {
+      return;
+    }
+    const activeSegments = dashboard.wheelConfig.segments.filter((s) => s.isActive);
+    if (activeSegments.length < 2) {
+      setWheelError(t('club.wheel.error.insufficientSegments'));
+      return;
+    }
+
+    setWheelError(null);
+    setWheelResult(null);
+    setConfirmPaidSpin(false);
+
+    const res = await appContainer.clubService.spinWheelAsync(currentUser);
+    if (!res.ok || !res.data || !res.data.spun) {
+      setWheelError(
+        res.messageKey
+          ? t(res.messageKey as ResourceKey)
+          : t('club.wheel.error.dailyLimitReached'),
+      );
+      await loadClubState();
+      return;
+    }
+
+    const outcome = res.data;
+    pendingSpinOutcomeRef.current = outcome;
+    setIsWheelSpinning(true);
+
+    const nextRot = computeWheelTargetRotation(
+      wheelRotationDeg,
+      outcome.segmentIndex,
+      activeSegments.length,
+      prefersReducedMotion() ? 1 : 5,
+    );
+    setWheelRotationDeg(nextRot);
+
+    // Safety timeout in case transitionend doesn't fire (e.g. background tab)
+    const safetyMs = prefersReducedMotion() ? 280 : 4450;
+    spinSafetyTimerRef.current = window.setTimeout(() => {
+      void finalizeWheelSpinReveal();
+    }, safetyMs);
+  };
+
+  const handleWheelSpinButtonClick = () => {
+    if (!dashboard || isWheelSpinning) return;
+    if (!dashboard.wheelStatus.canSpin) return;
+    if (dashboard.wheelStatus.nextSpinMode === 'paid') {
+      setConfirmPaidSpin(true);
+      setWheelError(null);
+      return;
+    }
+    void executeWheelSpin();
   };
 
   if (!isAuthReady || isLoading || clubEnabled === null) {
@@ -240,7 +451,22 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
     );
   }
 
-  const { balance, streakState, quotaToday, rules, ledger, adapterMode } = dashboard;
+  const {
+    balance,
+    streakState,
+    quotaToday,
+    rules,
+    ledger,
+    adapterMode,
+    storeEnabled,
+    storeItems,
+    wheelConfig,
+    wheelStatus,
+    orders,
+  } = dashboard;
+
+  const activeWheelSegments = wheelConfig.segments.filter((s) => s.isActive);
+
   const displayedDayNumber = streakState.claimedToday
     ? streakState.currentDayIndex
     : streakState.nextClaimDayIndex;
@@ -347,7 +573,7 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
           </div>
         </header>
 
-        {/* Primary Tabs (Structured cleanly for 4-B Store/Wheel & 4-C Raffles) */}
+        {/* Primary Tabs */}
         <div
           role="tablist"
           aria-label={t('club.page.title')}
@@ -356,10 +582,10 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === 'streak'}
+            aria-selected={effectiveTab === 'streak'}
             onClick={() => handleSelectTab('streak')}
             className={`inline-flex items-center gap-2 px-4 py-2 rounded-[var(--radius-control)] text-xs sm:text-sm font-semibold transition-colors ${
-              activeTab === 'streak'
+              effectiveTab === 'streak'
                 ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)]'
                 : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
             }`}
@@ -368,13 +594,47 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
             <span>{t('club.tab.streak')}</span>
           </button>
 
+          {storeEnabled && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={effectiveTab === 'store'}
+              onClick={() => handleSelectTab('store')}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-[var(--radius-control)] text-xs sm:text-sm font-semibold transition-colors ${
+                effectiveTab === 'store'
+                  ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)]'
+                  : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+              }`}
+            >
+              <ShoppingBag className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{t('club.tab.store')}</span>
+            </button>
+          )}
+
+          {wheelConfig.enabled && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={effectiveTab === 'wheel'}
+              onClick={() => handleSelectTab('wheel')}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-[var(--radius-control)] text-xs sm:text-sm font-semibold transition-colors ${
+                effectiveTab === 'wheel'
+                  ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)]'
+                  : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+              }`}
+            >
+              <Disc3 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{t('club.tab.wheel')}</span>
+            </button>
+          )}
+
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === 'ways'}
+            aria-selected={effectiveTab === 'ways'}
             onClick={() => handleSelectTab('ways')}
             className={`inline-flex items-center gap-2 px-4 py-2 rounded-[var(--radius-control)] text-xs sm:text-sm font-semibold transition-colors ${
-              activeTab === 'ways'
+              effectiveTab === 'ways'
                 ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)]'
                 : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
             }`}
@@ -386,26 +646,26 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === 'history'}
+            aria-selected={effectiveTab === 'history'}
             onClick={() => handleSelectTab('history')}
             className={`inline-flex items-center gap-2 px-4 py-2 rounded-[var(--radius-control)] text-xs sm:text-sm font-semibold transition-colors ${
-              activeTab === 'history'
+              effectiveTab === 'history'
                 ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)]'
                 : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
             }`}
           >
             <History className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{t('club.tab.history')}</span>
-            {ledger.length > 0 && (
+            {(orders.length > 0 || ledger.length > 0) && (
               <span className="text-[11px] opacity-85 tabular-nums-strict">
-                ({toPersianDigits(ledger.length)})
+                ({toPersianDigits(orders.length + ledger.length)})
               </span>
             )}
           </button>
         </div>
 
         {/* TAB 1: 7-Day Daily Login Streak */}
-        {activeTab === 'streak' && (
+        {effectiveTab === 'streak' && (
           <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-1">
@@ -533,8 +793,362 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
           </section>
         )}
 
-        {/* TAB 2: Ways to Earn Coins (All 5 Real Paths) */}
-        {activeTab === 'ways' && (
+        {/* TAB 2: Club Store */}
+        {effectiveTab === 'store' && storeEnabled && (
+          <section className="space-y-5">
+            <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--color-border)]">
+                <div className="space-y-1">
+                  <h2 className="text-base sm:text-lg font-bold text-[var(--color-text)]">
+                    {t('club.store.heading')}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[var(--color-muted)]">
+                    {t('club.store.subheading')}
+                  </p>
+                </div>
+                <span className="text-xs sm:text-sm font-bold text-[var(--color-primary)] tabular-nums-strict">
+                  {t('club.store.yourBalanceLabel', {
+                    coins: toPersianDigits(balance),
+                  })}
+                </span>
+              </div>
+
+              {storeFeedback && (
+                <div className="space-y-2">
+                  <Alert
+                    variant={storeFeedback.variant}
+                    message={storeFeedback.message}
+                    onDismiss={() => setStoreFeedback(null)}
+                  />
+                  {storeFeedback.showHistoryShortcut && (
+                    <div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        startIcon={<PackageCheck className="w-4 h-4" />}
+                        onClick={() => handleSelectTab('history')}
+                      >
+                        {t('club.store.viewMyOrdersCta')}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {storeItems.length === 0 ? (
+                <div className="py-12 text-center space-y-2.5">
+                  <div className="w-12 h-12 mx-auto rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] text-[var(--color-muted)] flex items-center justify-center">
+                    <ShoppingBag className="w-6 h-6" aria-hidden="true" />
+                  </div>
+                  <p className="text-sm font-semibold text-[var(--color-text)]">
+                    {t('club.store.emptyTitle')}
+                  </p>
+                  <p className="text-xs text-[var(--color-muted)] max-w-md mx-auto">
+                    {t('club.store.emptyBody')}
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {storeItems.map((item) => {
+                    const isOutOfStock = item.stock !== null && item.stock <= 0;
+                    const canAfford = balance >= item.coinPrice;
+                    const canBuy = !isOutOfStock && canAfford;
+
+                    return (
+                      <article
+                        key={item.id}
+                        className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] overflow-hidden flex flex-col justify-between transition-colors hover:border-[var(--color-border-strong)]"
+                      >
+                        <div>
+                          <div className="aspect-[4/3] w-full bg-[var(--color-surface-alt)] border-b border-[var(--color-border)] flex items-center justify-center overflow-hidden">
+                            {item.imageDataUrl ? (
+                              <img
+                                src={item.imageDataUrl}
+                                alt={item.title}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <Gift
+                                className="w-11 h-11 text-[var(--color-muted)]/60"
+                                aria-hidden="true"
+                              />
+                            )}
+                          </div>
+
+                          <div className="p-4 sm:p-5 space-y-2">
+                            <h3 className="text-sm sm:text-base font-bold text-[var(--color-text)] leading-snug">
+                              {item.title}
+                            </h3>
+                            {item.description && (
+                              <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed line-clamp-3">
+                                {item.description}
+                              </p>
+                            )}
+                            {item.deliveryHint && (
+                              <p className="text-[11px] text-[var(--color-muted)] pt-1">
+                                {item.deliveryHint}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="px-4 sm:px-5 pb-4 sm:pb-5 pt-3 border-t border-[var(--color-border)] space-y-3">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="text-sm font-extrabold text-[var(--color-primary)] tabular-nums-strict">
+                              {toPersianDigits(item.coinPrice)} {t('club.unit.coin')}
+                            </span>
+                            <span
+                              className={`font-medium tabular-nums-strict ${
+                                isOutOfStock
+                                  ? 'text-[var(--color-error-text)]'
+                                  : 'text-[var(--color-muted)]'
+                              }`}
+                            >
+                              {item.stock === null
+                                ? t('club.store.stockUnlimited')
+                                : isOutOfStock
+                                  ? t('club.store.stockOut')
+                                  : t('club.store.stockRemaining', {
+                                      count: toPersianDigits(item.stock),
+                                    })}
+                            </span>
+                          </div>
+
+                          <Button
+                            type="button"
+                            variant={canBuy ? 'primary' : 'outline'}
+                            size="sm"
+                            disabled={!canBuy}
+                            className="w-full justify-center"
+                            onClick={() => handleOpenPurchaseModal(item)}
+                          >
+                            {isOutOfStock
+                              ? t('club.store.stockOut')
+                              : !canAfford
+                                ? t('club.store.needMoreCoins', {
+                                    missing: toPersianDigits(item.coinPrice - balance),
+                                  })
+                                : t('club.store.redeemButton', {
+                                    coins: toPersianDigits(item.coinPrice),
+                                  })}
+                          </Button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* TAB 3: Wheel of Fortune */}
+        {effectiveTab === 'wheel' && wheelConfig.enabled && (
+          <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-7 space-y-6">
+            <div className="space-y-1 pb-3 border-b border-[var(--color-border)]">
+              <h2 className="text-base sm:text-lg font-bold text-[var(--color-text)]">
+                {t('club.wheel.heading')}
+              </h2>
+              <p className="text-xs sm:text-sm text-[var(--color-muted)]">
+                {t('club.wheel.subheading')}
+              </p>
+            </div>
+
+            {activeWheelSegments.length < 2 ? (
+              <div className="py-10 text-center space-y-2.5">
+                <div className="w-12 h-12 mx-auto rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] text-[var(--color-muted)] flex items-center justify-center">
+                  <Disc3 className="w-6 h-6" aria-hidden="true" />
+                </div>
+                <p className="text-sm font-semibold text-[var(--color-text)]">
+                  {t('club.wheel.emptyTitle')}
+                </p>
+                <p className="text-xs text-[var(--color-muted)] max-w-md mx-auto">
+                  {t('club.wheel.emptyBody')}
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
+                {/* SVG Wheel Column */}
+                <div className="lg:col-span-7 flex flex-col items-center justify-center py-2">
+                  <ClubWheelSvg
+                    segments={activeWheelSegments}
+                    rotationDeg={wheelRotationDeg}
+                    isSpinning={isWheelSpinning}
+                    size={340}
+                    emptyLabel={t('club.wheel.emptyTitle')}
+                    onSpinTransitionEnd={() => {
+                      if (isWheelSpinning) {
+                        void finalizeWheelSpinReveal();
+                      }
+                    }}
+                  />
+                </div>
+
+                {/* Controls & Result Column */}
+                <div className="lg:col-span-5 space-y-4">
+                  <div className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] p-4 space-y-2.5">
+                    <h3 className="text-xs sm:text-sm font-bold text-[var(--color-text)]">
+                      {t('club.wheel.quotaHeading')}
+                    </h3>
+                    <div className="space-y-1.5 text-xs text-[var(--color-muted)]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span>{t('club.wheel.freeSpinsLabel')}</span>
+                        <span className="font-bold text-[var(--color-text)] tabular-nums-strict">
+                          {toPersianDigits(wheelStatus.freeSpinsRemainingToday)} /{' '}
+                          {toPersianDigits(wheelConfig.freeSpinsPerDay)}
+                        </span>
+                      </div>
+                      {wheelConfig.paidSpinEnabled && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span>
+                            {t('club.wheel.paidSpinsLabel', {
+                              cost: toPersianDigits(wheelConfig.paidSpinCoinCost),
+                            })}
+                          </span>
+                          <span className="font-bold text-[var(--color-text)] tabular-nums-strict">
+                            {toPersianDigits(wheelStatus.paidSpinsRemainingToday)} /{' '}
+                            {toPersianDigits(wheelConfig.maxPaidSpinsPerDay)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {wheelError && (
+                    <Alert
+                      variant="error"
+                      message={wheelError}
+                      onDismiss={() => setWheelError(null)}
+                    />
+                  )}
+
+                  {/* Inline confirmation before spending coins for a paid spin */}
+                  {confirmPaidSpin && !isWheelSpinning && (
+                    <div className="rounded-[var(--radius-control)] border border-[var(--color-primary)] bg-[var(--color-surface-alt)] p-4 space-y-3">
+                      <p className="text-xs sm:text-sm font-medium text-[var(--color-text)] leading-relaxed">
+                        {t('club.wheel.confirmPaidSpinBody', {
+                          coins: toPersianDigits(wheelStatus.nextSpinCoinCost),
+                        })}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          onClick={() => void executeWheelSpin()}
+                        >
+                          {t('club.wheel.confirmPaidSpinAction', {
+                            coins: toPersianDigits(wheelStatus.nextSpinCoinCost),
+                          })}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setConfirmPaidSpin(false)}
+                        >
+                          {t('common.cancel')}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {!confirmPaidSpin && (
+                    <div className="space-y-2">
+                      <Button
+                        type="button"
+                        variant="primary"
+                        className="w-full justify-center"
+                        disabled={isWheelSpinning || !wheelStatus.canSpin}
+                        startIcon={<Disc3 className="w-4 h-4" />}
+                        onClick={handleWheelSpinButtonClick}
+                      >
+                        {isWheelSpinning
+                          ? t('club.wheel.spinningButton')
+                          : wheelStatus.canSpin && wheelStatus.nextSpinMode === 'free'
+                            ? t('club.wheel.spinFreeButton', {
+                                remaining: toPersianDigits(
+                                  wheelStatus.freeSpinsRemainingToday,
+                                ),
+                              })
+                            : wheelStatus.canSpin && wheelStatus.nextSpinMode === 'paid'
+                              ? t('club.wheel.spinPaidButton', {
+                                  cost: toPersianDigits(wheelStatus.nextSpinCoinCost),
+                                  remaining: toPersianDigits(
+                                    wheelStatus.paidSpinsRemainingToday,
+                                  ),
+                                })
+                              : wheelStatus.reasonCode === 'INSUFFICIENT_BALANCE'
+                                ? t('club.wheel.insufficientBalanceButton', {
+                                    cost: toPersianDigits(wheelStatus.nextSpinCoinCost),
+                                  })
+                                : t('club.wheel.dailyLimitButton')}
+                      </Button>
+
+                      {!isWheelSpinning && !wheelStatus.canSpin && (
+                        <p className="text-xs text-[var(--color-muted)] text-center">
+                          {wheelStatus.reasonCode === 'INSUFFICIENT_BALANCE'
+                            ? t('club.wheel.error.insufficientBalance')
+                            : t('club.wheel.quotaExhaustedNote')}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Spin Outcome Card */}
+                  {wheelResult && wheelResult.segment && !isWheelSpinning && (
+                    <div
+                      className={`rounded-[var(--radius-control)] border p-4 space-y-2.5 ${
+                        wheelResult.segment.rewardType === 'empty'
+                          ? 'border-[var(--color-border)] bg-[var(--color-surface-alt)]'
+                          : 'border-[var(--color-success-border)] bg-[var(--color-success-bg)]/40'
+                      }`}
+                    >
+                      <p className="text-xs font-semibold text-[var(--color-muted)]">
+                        {t('club.wheel.resultHeading')}
+                      </p>
+                      <p className="text-base font-extrabold text-[var(--color-text)]">
+                        {wheelResult.segment.rewardType === 'coins'
+                          ? t('club.wheel.resultCoins', {
+                              coins: toPersianDigits(wheelResult.coinsWon),
+                            })
+                          : wheelResult.segment.rewardType === 'custom_prize'
+                            ? t('club.wheel.resultCustomPrize', {
+                                prize:
+                                  wheelResult.segment.prizeTitle ||
+                                  wheelResult.segment.label,
+                              })
+                            : t('club.wheel.resultEmpty', {
+                                label: wheelResult.segment.label,
+                              })}
+                      </p>
+                      {wheelResult.segment.rewardType === 'custom_prize' && (
+                        <div className="space-y-2">
+                          <p className="text-xs text-[var(--color-muted)]">
+                            {t('club.wheel.resultCustomPrizeHint')}
+                          </p>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            startIcon={<PackageCheck className="w-4 h-4" />}
+                            onClick={() => handleSelectTab('history')}
+                          >
+                            {t('club.store.viewMyOrdersCta')}
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* TAB 4: Ways to Earn Coins */}
+        {effectiveTab === 'ways' && (
           <section className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Path 1: Content View / Read */}
@@ -736,12 +1350,153 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
                 {t('club.ways.streak.cta')}
               </Button>
             </article>
+
+            {/* Conditional Wheel Shortcut Card */}
+            {wheelConfig.enabled && activeWheelSegments.length >= 2 && (
+              <article className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1 max-w-2xl">
+                  <div className="flex items-center gap-2">
+                    <Disc3
+                      className="w-5 h-5 text-[var(--color-primary)] shrink-0"
+                      aria-hidden="true"
+                    />
+                    <h2 className="text-sm sm:text-base font-bold text-[var(--color-text)]">
+                      {t('club.ways.wheel.title')}
+                    </h2>
+                  </div>
+                  <p className="text-xs sm:text-sm text-[var(--color-muted)]">
+                    {t('club.ways.wheel.desc')}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleSelectTab('wheel')}
+                >
+                  {t('club.ways.wheel.cta')}
+                </Button>
+              </article>
+            )}
           </section>
         )}
 
-        {/* TAB 3: Coin History & My Rewards */}
-        {activeTab === 'history' && (
+        {/* TAB 5: Coin History & My Orders/Rewards */}
+        {effectiveTab === 'history' && (
           <div className="space-y-5">
+            {/* Section 1: My Orders & Rewards */}
+            <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--color-border)]">
+                <h2 className="text-base sm:text-lg font-bold text-[var(--color-text)]">
+                  {t('club.rewardsSection.title')}
+                </h2>
+                <span className="text-xs text-[var(--color-muted)] tabular-nums-strict">
+                  {t('club.orders.totalCount', {
+                    count: toPersianDigits(orders.length),
+                  })}
+                </span>
+              </div>
+
+              {orders.length === 0 ? (
+                <div className="py-6 text-center space-y-3">
+                  <p className="text-xs sm:text-sm text-[var(--color-muted)] max-w-md mx-auto leading-relaxed">
+                    {t('club.rewardsSection.empty')}
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    {storeEnabled && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleSelectTab('store')}
+                      >
+                        {t('club.tab.store')}
+                      </Button>
+                    )}
+                    {wheelConfig.enabled && activeWheelSegments.length >= 2 && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleSelectTab('wheel')}
+                      >
+                        {t('club.tab.wheel')}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {orders.map((order: ClubOrder) => (
+                    <article
+                      key={order.id}
+                      className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)]/60 p-4 space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-sm font-bold text-[var(--color-text)]">
+                              {order.itemTitle}
+                            </h3>
+                            <Tag
+                              label={t(getOrderStatusLabelKey(order.status))}
+                              variant={getOrderStatusVariant(order.status)}
+                            />
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--color-muted)] tabular-nums-strict">
+                            <span>
+                              {order.source === 'store'
+                                ? t('club.order.source.store')
+                                : t('club.order.source.wheel')}
+                            </span>
+                            <span>•</span>
+                            <span>{formatJalaliDateTimePersian(order.createdAt)}</span>
+                            <span>•</span>
+                            <span>
+                              {order.coinCost > 0
+                                ? `${toPersianDigits(order.coinCost)} ${t('club.unit.coin')}`
+                                : t('club.order.freeWheelPrize')}
+                            </span>
+                          </div>
+                        </div>
+
+                        <span className="text-[11px] font-mono text-[var(--color-muted)] tabular-nums-strict">
+                          #{toPersianDigits(order.id)}
+                        </span>
+                      </div>
+
+                      {order.userNote && (
+                        <p className="text-xs text-[var(--color-muted)]">
+                          <span className="font-semibold text-[var(--color-text)]">
+                            {t('club.order.userNoteLabel')}:{' '}
+                          </span>
+                          {order.userNote}
+                        </p>
+                      )}
+
+                      {order.refunded && (
+                        <p className="text-xs font-medium text-[var(--color-success-text)]">
+                          {t('club.order.refundedBadge')}
+                        </p>
+                      )}
+
+                      {order.adminNote && (
+                        <div className="rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-3 space-y-1">
+                          <p className="text-[11px] font-bold text-[var(--color-primary)]">
+                            {t('club.order.adminNoteLabel')}
+                          </p>
+                          <p className="text-xs sm:text-sm text-[var(--color-text)] whitespace-pre-wrap leading-relaxed">
+                            {order.adminNote}
+                          </p>
+                        </div>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Section 2: Coin Ledger Table */}
             <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--color-border)]">
                 <h2 className="text-base sm:text-lg font-bold text-[var(--color-text)]">
@@ -811,19 +1566,114 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
                 </div>
               )}
             </section>
-
-            {/* Ready-structure section for upcoming Store Orders & Raffle Rewards (4-B / 4-C) */}
-            <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-5 sm:p-6 space-y-2">
-              <h2 className="text-sm sm:text-base font-bold text-[var(--color-text)]">
-                {t('club.rewardsSection.title')}
-              </h2>
-              <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed">
-                {t('club.rewardsSection.empty')}
-              </p>
-            </section>
           </div>
         )}
       </div>
+
+      {/* Purchase Confirmation Modal */}
+      {selectedStoreItem && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => {
+            if (!isPurchasing) setSelectedStoreItem(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="club-purchase-modal-title"
+            className="w-full max-w-md rounded-[var(--radius-card)] bg-[var(--color-surface)] border border-[var(--color-border)] shadow-xl p-5 sm:p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <h2
+                id="club-purchase-modal-title"
+                className="text-base sm:text-lg font-bold text-[var(--color-text)]"
+              >
+                {t('club.store.modal.title')}
+              </h2>
+              <button
+                type="button"
+                disabled={isPurchasing}
+                onClick={() => setSelectedStoreItem(null)}
+                className="p-1 rounded-[var(--radius-control)] text-[var(--color-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]"
+                aria-label={t('common.cancel')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] p-3.5 space-y-2 text-xs sm:text-sm">
+              <p className="font-bold text-[var(--color-text)]">
+                {selectedStoreItem.title}
+              </p>
+              <div className="flex items-center justify-between text-xs text-[var(--color-muted)] tabular-nums-strict">
+                <span>{t('club.store.modal.itemPrice')}</span>
+                <span className="font-bold text-[var(--color-primary)]">
+                  {toPersianDigits(selectedStoreItem.coinPrice)} {t('club.unit.coin')}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-xs text-[var(--color-muted)] tabular-nums-strict">
+                <span>{t('club.store.modal.balanceBefore')}</span>
+                <span className="font-semibold text-[var(--color-text)]">
+                  {toPersianDigits(balance)} {t('club.unit.coin')}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-xs text-[var(--color-muted)] pt-1.5 border-t border-[var(--color-border)] tabular-nums-strict">
+                <span>{t('club.store.modal.balanceAfter')}</span>
+                <span className="font-bold text-[var(--color-text)]">
+                  {toPersianDigits(Math.max(0, balance - selectedStoreItem.coinPrice))}{' '}
+                  {t('club.unit.coin')}
+                </span>
+              </div>
+              {selectedStoreItem.deliveryHint && (
+                <p className="text-[11px] text-[var(--color-muted)] pt-1">
+                  {selectedStoreItem.deliveryHint}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="club-purchase-note"
+                className="block text-xs font-medium text-[var(--color-text)]"
+              >
+                {t('club.store.modal.noteLabel')}
+              </label>
+              <textarea
+                id="club-purchase-note"
+                rows={3}
+                maxLength={400}
+                value={purchaseNote}
+                onChange={(e) => setPurchaseNote(e.target.value)}
+                placeholder={t('club.store.modal.notePlaceholder')}
+                className="w-full px-3 py-2 rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] placeholder:text-[var(--color-muted)] border border-[var(--color-border-strong)] text-xs sm:text-sm"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[var(--color-border)]">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isPurchasing}
+                onClick={() => setSelectedStoreItem(null)}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={isPurchasing}
+                onClick={() => void handleConfirmPurchase()}
+              >
+                {t('club.store.modal.confirmButton')}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </MainLayout>
   );
 }

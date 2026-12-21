@@ -858,6 +858,8 @@ export const faHealthTestsResources = {
   "tests.stage48.uxPack3ExpertQaAndAiStub.desc": "تأیید می‌کند لیست دسته‌بندی‌ها پیش‌فرض [] است و CRUD/حذف امن دارد، FaqItem با قانون صفر نشت کودک فیلتر می‌شود، ثبت سؤال مهمان ۴۰۱ می‌دهد، expert_qa و expert_faq ایزوله‌اند، تبدیل سؤال به FAQ بی‌نام است، لینک در هدر دسکتاپ نیست و DB_VERSION=35، FEATURE_FLAG_KEYS=7 و ALL_PERMISSION_KEYS=10 ثابت مانده‌اند.",
   "tests.stage48.uxPack4AClubCoreAndRewards.name": "رگرسیون کلاب رسام بخش ۴-الف (هسته، دفترکل، ۵ مسیر ضدتقلب کسب سکه، حضور ۷روزه و منع نذر مالی)",
   "tests.stage48.uxPack4AClubCoreAndRewards.desc": "تأیید می‌کند Extension.ClubModuleEnabled پیش‌فرض خاموش است، چرخه حضور ۷روزه با روزهای متوالی/تکراری/وقفه و بازنشانی پس از روز ۷ دقیق کار می‌کند، آستانه درصد واقعی ویدیو/صوت و زمان مطالعه/بازی و سقف‌های روزانه اعمال می‌شوند، تأیید ارسال محتوا و نذر غیرمالی یک‌بارمصرف و معاف از سقف روزانه‌اند، نذر مالی ۴۰۰ رد می‌شود، club_ledger ایزوله است و DB_VERSION=35، FEATURE_FLAG_KEYS=7 و ALL_PERMISSION_KEYS=10 قفل مانده‌اند.",
+  "tests.stage48.uxPack4BClubStoreOrdersWheel.name": "رگرسیون کلاب رسام بخش ۴-ب (فروشگاه + امنیت تصویر Magic Bytes، سفارش‌ها + بازگشت سکه یک‌بارمصرف، و گردونه شانس SVG)",
+  "tests.stage48.uxPack4BClubStoreOrdersWheel.desc": "تأیید می‌کند فهرست فروشگاه و خانه‌های گردونه پیش‌فرض خالی ([]) هستند، آپلود SVG جعلی در تصویر کالا مسدود و PNG/WebP معتبر پذیرفته می‌شود، خرید فروشگاه با کسر سکه/موجودی و ثبت سفارش کار می‌کند و لغو سفارش بازگشت سکه (order_refund) و موجودی را دقیقاً یک‌بار انجام می‌دهد، گردونه شانس محدودیت سهمیه رایگان/پولی و انتخاب وزن‌دار قطعی (سکه/جایزه/پوچ) را اعمال می‌کند، club_order و club_wheel_spin کاملاً ایزوله‌اند و DB_VERSION=35، FEATURE_FLAG_KEYS=7 و ALL_PERMISSION_KEYS=10 ثابت مانده‌اند.",
 } as const;
 
 

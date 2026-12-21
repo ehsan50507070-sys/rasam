@@ -14,7 +14,9 @@ export type ParticipationRecordType =
   | 'expert_qa'
   | 'expert_faq'
   | 'club_ledger'
-  | 'club_daily_streak';
+  | 'club_daily_streak'
+  | 'club_order'
+  | 'club_wheel_spin';
 
 export interface ContentRequestItem {
   id: number;

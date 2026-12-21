@@ -1,18 +1,25 @@
 import {
+  Disc3,
   History,
+  PackageCheck,
   RotateCcw,
   Save,
   Search,
   Settings,
+  ShoppingBag,
   SlidersHorizontal,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ALL_CLUB_ACTIVITY_TYPES,
   DEFAULT_CLUB_RULES_CONFIG,
+  DEFAULT_CLUB_WHEEL_CONFIG,
   type ClubActivityType,
   type ClubLedgerEntry,
+  type ClubOrder,
   type ClubRulesConfig,
+  type ClubStoreItem,
+  type ClubWheelConfig,
 } from '../../../core/services/clubBackendAdapter';
 import { useAuth } from '../../auth/AuthContext';
 import {
@@ -20,6 +27,9 @@ import {
   ClubCoinIcon,
 } from '../../components/club/ClubRewardToast';
 import { Alert, Button, Tag } from '../../components/ui';
+import { AdminClubOrdersTab } from '../components/club/AdminClubOrdersTab';
+import { AdminClubStoreTab } from '../components/club/AdminClubStoreTab';
+import { AdminClubWheelTab } from '../components/club/AdminClubWheelTab';
 import type { ResourceKey } from '../../resources/fa';
 import {
   formatJalaliDateTimePersian,
@@ -34,7 +44,7 @@ export interface AdminClubPageProps {
   currentRoute: string;
 }
 
-type AdminClubTabId = 'rules' | 'ledger';
+type AdminClubTabId = 'rules' | 'store' | 'wheel' | 'orders' | 'ledger';
 
 function cloneRules(src: Readonly<ClubRulesConfig>): ClubRulesConfig {
   return {
@@ -63,6 +73,13 @@ export function AdminClubPage({ currentRoute }: AdminClubPageProps) {
     cloneRules(DEFAULT_CLUB_RULES_CONFIG),
   );
   const [ledger, setLedger] = useState<ClubLedgerEntry[]>([]);
+  const [storeEnabled, setStoreEnabled] = useState<boolean>(true);
+  const [storeItems, setStoreItems] = useState<ClubStoreItem[]>([]);
+  const [wheelConfig, setWheelConfig] = useState<ClubWheelConfig>(() => ({
+    ...DEFAULT_CLUB_WHEEL_CONFIG,
+    segments: [],
+  }));
+  const [orders, setOrders] = useState<ClubOrder[]>([]);
   const [activityFilter, setActivityFilter] = useState<ClubActivityType | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -76,17 +93,37 @@ export function AdminClubPage({ currentRoute }: AdminClubPageProps) {
     setIsLoading(true);
     try {
       await appContainer.ensureInitializedAtStartup();
-      const [flags, loadedRules, ledgerRes] = await Promise.all([
+      const [
+        flags,
+        loadedRules,
+        ledgerRes,
+        loadedStoreEnabled,
+        loadedStoreItems,
+        loadedWheelConfig,
+        ordersRes,
+      ] = await Promise.all([
         appContainer.extensionSettingsService.getPublicExtensionFlagsAsync(),
         appContainer.clubService.getRulesConfigAsync(),
         appContainer.clubService.listAdminLedgerAsync(currentUser),
+        appContainer.clubService.getStoreEnabledAsync(),
+        appContainer.clubService.listStoreItemsAsync(),
+        appContainer.clubService.getWheelConfigAsync(),
+        appContainer.clubService.listAdminOrdersAsync(currentUser),
       ]);
       setIsClubEnabled(flags.clubModuleEnabled);
       setRules(cloneRules(loadedRules));
+      setStoreEnabled(loadedStoreEnabled);
+      setStoreItems(loadedStoreItems);
+      setWheelConfig(loadedWheelConfig);
       if (ledgerRes.ok && ledgerRes.data) {
         setLedger(ledgerRes.data);
       } else {
         setLedger([]);
+      }
+      if (ordersRes.ok && ordersRes.data) {
+        setOrders(ordersRes.data);
+      } else {
+        setOrders([]);
       }
     } finally {
       setIsLoading(false);
@@ -200,6 +237,11 @@ export function AdminClubPage({ currentRoute }: AdminClubPageProps) {
     };
   }, [ledger]);
 
+  const pendingOrdersCount = useMemo(
+    () => orders.filter((o) => o.status === 'pending_delivery').length,
+    [orders],
+  );
+
   return (
     <AdminLayout currentRoute={currentRoute}>
       <div className="space-y-6">
@@ -273,7 +315,7 @@ export function AdminClubPage({ currentRoute }: AdminClubPageProps) {
           </div>
         </section>
 
-        {/* Admin Club Tabs (Ready for 4-B Store/Wheel & 4-C Raffles) */}
+        {/* Admin Club Tabs */}
         <div
           role="tablist"
           aria-label={t('admin.club.title')}
@@ -292,6 +334,59 @@ export function AdminClubPage({ currentRoute }: AdminClubPageProps) {
           >
             <SlidersHorizontal className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{t('admin.club.tab.rules')}</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'store'}
+            onClick={() => setActiveTab('store')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-[var(--radius-control)] text-xs sm:text-sm font-semibold transition-colors ${
+              activeTab === 'store'
+                ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)]'
+                : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+            }`}
+          >
+            <ShoppingBag className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{t('admin.club.tab.store')}</span>
+            <span className="text-[11px] opacity-85 tabular-nums-strict">
+              ({toPersianDigits(storeItems.length)})
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'wheel'}
+            onClick={() => setActiveTab('wheel')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-[var(--radius-control)] text-xs sm:text-sm font-semibold transition-colors ${
+              activeTab === 'wheel'
+                ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)]'
+                : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+            }`}
+          >
+            <Disc3 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{t('admin.club.tab.wheel')}</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'orders'}
+            onClick={() => setActiveTab('orders')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-[var(--radius-control)] text-xs sm:text-sm font-semibold transition-colors ${
+              activeTab === 'orders'
+                ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)]'
+                : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+            }`}
+          >
+            <PackageCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{t('admin.club.tab.orders')}</span>
+            {pendingOrdersCount > 0 && (
+              <span className="text-[11px] font-bold tabular-nums-strict px-1.5 py-0.5 rounded-[var(--radius-control)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]">
+                {toPersianDigits(pendingOrdersCount)}
+              </span>
+            )}
           </button>
 
           <button
@@ -620,7 +715,35 @@ export function AdminClubPage({ currentRoute }: AdminClubPageProps) {
           </form>
         )}
 
-        {/* TAB 2: User Coin Transactions Report */}
+        {/* TAB 2: Store Management */}
+        {activeTab === 'store' && (
+          <AdminClubStoreTab
+            currentUser={currentUser}
+            storeEnabled={storeEnabled}
+            items={storeItems}
+            onReload={loadAll}
+          />
+        )}
+
+        {/* TAB 3: Wheel of Fortune Management */}
+        {activeTab === 'wheel' && (
+          <AdminClubWheelTab
+            currentUser={currentUser}
+            config={wheelConfig}
+            onReload={loadAll}
+          />
+        )}
+
+        {/* TAB 4: Orders & Rewards Delivery */}
+        {activeTab === 'orders' && (
+          <AdminClubOrdersTab
+            currentUser={currentUser}
+            orders={orders}
+            onReload={loadAll}
+          />
+        )}
+
+        {/* TAB 5: User Coin Transactions Report */}
         {activeTab === 'ledger' && (
           <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--color-border)]">

@@ -4,6 +4,7 @@ import {
   ContentRequestStatus,
   type ContentRequestItem,
 } from '../domain/requests';
+import { validateClubStoreImageDataUrl } from './clubStoreImageService';
 
 export type ClubAdapterMode = 'local_preview' | 'backend_http';
 
@@ -12,7 +13,11 @@ export type ClubActivityType =
   | 'content_view'
   | 'game_complete'
   | 'content_submission_approved'
-  | 'cultural_vow_participation_approved';
+  | 'cultural_vow_participation_approved'
+  | 'store_purchase'
+  | 'order_refund'
+  | 'wheel_spin_cost'
+  | 'wheel_coin_reward';
 
 export const ALL_CLUB_ACTIVITY_TYPES: readonly ClubActivityType[] = [
   'daily_login',
@@ -20,6 +25,10 @@ export const ALL_CLUB_ACTIVITY_TYPES: readonly ClubActivityType[] = [
   'game_complete',
   'content_submission_approved',
   'cultural_vow_participation_approved',
+  'store_purchase',
+  'order_refund',
+  'wheel_spin_cost',
+  'wheel_coin_reward',
 ] as const;
 
 export interface ClubRulesConfig {
@@ -154,6 +163,219 @@ export interface ClubDailyLoginClaimOutcome {
   reasonCode?: 'ALREADY_CLAIMED_TODAY' | 'DAILY_TOTAL_CAP_REACHED' | 'ZERO_REWARD';
 }
 
+export interface ClubStoreItem {
+  id: string;
+  title: string;
+  description: string;
+  imageDataUrl?: string;
+  coinPrice: number;
+  /** null means unlimited stock */
+  stock: number | null;
+  isActive: boolean;
+  deliveryHint?: string;
+  order: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ClubStoreItemInput {
+  id?: string;
+  title: string;
+  description?: string;
+  imageDataUrl?: string | null;
+  coinPrice: number;
+  stock: number | null;
+  isActive: boolean;
+  deliveryHint?: string;
+  order?: number;
+}
+
+export type ClubOrderSource = 'store' | 'wheel';
+
+export type ClubOrderStatus = 'pending_delivery' | 'delivered' | 'cancelled';
+
+export interface ClubOrder {
+  id: number;
+  userId: number;
+  userDisplayName: string;
+  source: ClubOrderSource;
+  itemId?: string;
+  itemTitle: string;
+  coinCost: number;
+  userNote?: string;
+  status: ClubOrderStatus;
+  adminNote?: string;
+  refunded?: boolean;
+  stockRestored?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ClubStorePurchaseOutcome {
+  ok: boolean;
+  purchased: boolean;
+  order?: ClubOrder;
+  newBalance: number;
+  updatedItem?: ClubStoreItem;
+  reasonCode?:
+    | 'ITEM_NOT_FOUND'
+    | 'ITEM_INACTIVE'
+    | 'OUT_OF_STOCK'
+    | 'INSUFFICIENT_BALANCE'
+    | 'INVALID_INPUT';
+}
+
+export interface ClubUpdateOrderStatusPayload {
+  orderId: number;
+  status: ClubOrderStatus;
+  adminNote?: string;
+  refundCoinsOnCancel?: boolean;
+  restoreStockOnCancel?: boolean;
+  actorAdminId?: number;
+}
+
+export interface ClubUpdateOrderStatusOutcome {
+  ok: boolean;
+  order?: ClubOrder;
+  refundedCoins: number;
+  stockRestoredNow: boolean;
+  reasonCode?: 'ORDER_NOT_FOUND' | 'INVALID_STATUS';
+}
+
+export type ClubWheelRewardType = 'coins' | 'custom_prize' | 'empty';
+
+export interface ClubWheelSegment {
+  id: string;
+  label: string;
+  rewardType: ClubWheelRewardType;
+  coinAmount?: number;
+  prizeTitle?: string;
+  weight: number;
+  colorHex: string;
+  isActive: boolean;
+}
+
+export interface ClubWheelConfig {
+  enabled: boolean;
+  /** Daily free spins per user (0 disables free spins; default 1) */
+  freeSpinsPerDay: number;
+  /** Whether paid coin spins are allowed (default false) */
+  paidSpinEnabled: boolean;
+  /** Coin cost per paid spin (default 20) */
+  paidSpinCoinCost: number;
+  /** Max paid spins allowed per day (default 3) */
+  maxPaidSpinsPerDay: number;
+  /** Always defaults to [] — 100% admin-controlled */
+  segments: ClubWheelSegment[];
+}
+
+export const DEFAULT_CLUB_WHEEL_CONFIG: Readonly<ClubWheelConfig> = Object.freeze({
+  enabled: true,
+  freeSpinsPerDay: 1,
+  paidSpinEnabled: false,
+  paidSpinCoinCost: 20,
+  maxPaidSpinsPerDay: 3,
+  segments: [] as ClubWheelSegment[],
+});
+
+/**
+ * Optional suggested wheel template loaded ONLY when an admin manually clicks
+ * the "Load suggested template" button in AdminClubPage (never auto-seeded).
+ */
+export const SUGGESTED_CLUB_WHEEL_SEGMENTS: readonly ClubWheelSegment[] = [
+  {
+    id: 'tpl_coins_10',
+    label: '۱۰ سکه',
+    rewardType: 'coins',
+    coinAmount: 10,
+    weight: 30,
+    colorHex: '#0f766e',
+    isActive: true,
+  },
+  {
+    id: 'tpl_empty_1',
+    label: 'شانس مجدد',
+    rewardType: 'empty',
+    weight: 25,
+    colorHex: '#64748b',
+    isActive: true,
+  },
+  {
+    id: 'tpl_coins_25',
+    label: '۲۵ سکه',
+    rewardType: 'coins',
+    coinAmount: 25,
+    weight: 18,
+    colorHex: '#b45309',
+    isActive: true,
+  },
+  {
+    id: 'tpl_coins_5',
+    label: '۵ سکه',
+    rewardType: 'coins',
+    coinAmount: 5,
+    weight: 18,
+    colorHex: '#0369a1',
+    isActive: true,
+  },
+  {
+    id: 'tpl_prize_book',
+    label: 'هدیه فرهنگی',
+    rewardType: 'custom_prize',
+    prizeTitle: 'کتاب هدیه فرهنگی رسام',
+    weight: 4,
+    colorHex: '#7c2d12',
+    isActive: true,
+  },
+  {
+    id: 'tpl_coins_50',
+    label: '۵۰ سکه ویژه',
+    rewardType: 'coins',
+    coinAmount: 50,
+    weight: 5,
+    colorHex: '#047857',
+    isActive: true,
+  },
+];
+
+export interface ClubWheelUserStatus {
+  enabled: boolean;
+  canSpin: boolean;
+  activeSegmentsCount: number;
+  freeSpinsUsedToday: number;
+  freeSpinsRemainingToday: number;
+  paidSpinsUsedToday: number;
+  paidSpinsRemainingToday: number;
+  nextSpinMode: 'free' | 'paid' | 'none';
+  nextSpinCoinCost: number;
+  userBalance: number;
+  reasonCode?:
+    | 'WHEEL_DISABLED'
+    | 'INSUFFICIENT_SEGMENTS'
+    | 'DAILY_LIMIT_REACHED'
+    | 'INSUFFICIENT_BALANCE';
+}
+
+export interface ClubWheelSpinOutcome {
+  ok: boolean;
+  spun: boolean;
+  segmentIndex: number;
+  segment?: ClubWheelSegment;
+  spinMode?: 'free' | 'paid';
+  coinsSpent: number;
+  coinsWon: number;
+  newBalance: number;
+  orderId?: number;
+  order?: ClubOrder;
+  status: ClubWheelUserStatus;
+  reasonCode?:
+    | 'WHEEL_DISABLED'
+    | 'INSUFFICIENT_SEGMENTS'
+    | 'DAILY_LIMIT_REACHED'
+    | 'INSUFFICIENT_BALANCE'
+    | 'INVALID_INPUT';
+}
+
 export interface ClubBackendAdapter {
   readonly mode: ClubAdapterMode;
   getUserBalance(userId: number): Promise<number>;
@@ -176,6 +398,37 @@ export interface ClubBackendAdapter {
     rules: ClubRulesConfig,
     now?: Date,
   ): Promise<ClubCoinGrantOutcome>;
+  purchaseStoreItem(
+    payload: {
+      userId: number;
+      userDisplayName: string;
+      itemId: string;
+      userNote?: string;
+    },
+    storeItems: readonly ClubStoreItem[],
+    persistStoreItems: (nextItems: ClubStoreItem[]) => Promise<void>,
+    now?: Date,
+  ): Promise<ClubStorePurchaseOutcome>;
+  listUserOrders(userId: number): Promise<ClubOrder[]>;
+  listAllOrders(): Promise<ClubOrder[]>;
+  updateOrderStatus(
+    payload: ClubUpdateOrderStatusPayload,
+    storeItems: readonly ClubStoreItem[],
+    persistStoreItems: (nextItems: ClubStoreItem[]) => Promise<void>,
+    now?: Date,
+  ): Promise<ClubUpdateOrderStatusOutcome>;
+  getWheelUserStatus(
+    userId: number,
+    config: ClubWheelConfig,
+    now?: Date,
+  ): Promise<ClubWheelUserStatus>;
+  spinWheel(
+    userId: number,
+    userDisplayName: string,
+    config: ClubWheelConfig,
+    now?: Date,
+    randomFn?: () => number,
+  ): Promise<ClubWheelSpinOutcome>;
 }
 
 // ============================================================================
@@ -390,6 +643,357 @@ export function validateClubRulesInput(
   };
 }
 
+const SAFE_HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
+
+function generateClubRecordId(prefix: string): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}_${crypto.randomUUID().slice(0, 12)}`;
+  }
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function parseClubStoreItemsJson(
+  rawJson: string | null | undefined,
+): ClubStoreItem[] {
+  if (!rawJson || typeof rawJson !== 'string') {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(rawJson);
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    const items: ClubStoreItem[] = [];
+    for (let i = 0; i < parsed.length; i += 1) {
+      const entry = parsed[i];
+      if (!entry || typeof entry !== 'object') {
+        continue;
+      }
+      const rec = entry as Record<string, unknown>;
+      const title = sanitizeClubText(
+        typeof rec.title === 'string' ? rec.title : '',
+        120,
+      );
+      if (title.length < 2) {
+        continue;
+      }
+      const coinPrice = clampInt(rec.coinPrice, 1, 1_000_000, 0);
+      if (coinPrice < 1) {
+        continue;
+      }
+      const stock: number | null =
+        rec.stock === null || rec.stock === undefined
+          ? null
+          : clampInt(rec.stock, 0, 1_000_000, 0);
+      const imgCheck = validateClubStoreImageDataUrl(rec.imageDataUrl);
+      const imageDataUrl = imgCheck.valid ? imgCheck.normalized : undefined;
+      const id =
+        typeof rec.id === 'string' && rec.id.trim().length > 0
+          ? rec.id.trim().slice(0, 64)
+          : generateClubRecordId('item');
+      const description = sanitizeClubText(
+        typeof rec.description === 'string' ? rec.description : '',
+        500,
+      );
+      const deliveryHint = sanitizeClubText(
+        typeof rec.deliveryHint === 'string' ? rec.deliveryHint : '',
+        240,
+      );
+      const order =
+        typeof rec.order === 'number' && Number.isFinite(rec.order)
+          ? Math.max(0, Math.floor(rec.order))
+          : i;
+      const createdAt =
+        typeof rec.createdAt === 'string' && rec.createdAt.trim().length > 0
+          ? rec.createdAt.trim()
+          : new Date(0).toISOString();
+      const updatedAt =
+        typeof rec.updatedAt === 'string' && rec.updatedAt.trim().length > 0
+          ? rec.updatedAt.trim()
+          : createdAt;
+
+      items.push({
+        id,
+        title,
+        description,
+        ...(imageDataUrl ? { imageDataUrl } : {}),
+        coinPrice,
+        stock,
+        isActive: rec.isActive !== false,
+        ...(deliveryHint ? { deliveryHint } : {}),
+        order,
+        createdAt,
+        updatedAt,
+      });
+    }
+    return items.sort((a, b) => a.order - b.order);
+  } catch {
+    return [];
+  }
+}
+
+export function validateClubStoreItemInput(
+  input: ClubStoreItemInput,
+  nowIso: string,
+  existing?: ClubStoreItem,
+): { valid: true; normalized: ClubStoreItem } | { valid: false; errorCode: string } {
+  const title = sanitizeClubText(input.title, 120);
+  if (title.length < 2) {
+    return { valid: false, errorCode: 'INVALID_ITEM_TITLE' };
+  }
+  if (
+    !Number.isInteger(input.coinPrice) ||
+    input.coinPrice < 1 ||
+    input.coinPrice > 1_000_000
+  ) {
+    return { valid: false, errorCode: 'INVALID_COIN_PRICE' };
+  }
+  if (
+    input.stock !== null &&
+    (!Number.isInteger(input.stock) || input.stock < 0 || input.stock > 1_000_000)
+  ) {
+    return { valid: false, errorCode: 'INVALID_STOCK' };
+  }
+  const imgCheck = validateClubStoreImageDataUrl(input.imageDataUrl);
+  if (!imgCheck.valid) {
+    return { valid: false, errorCode: 'INVALID_ITEM_IMAGE' };
+  }
+
+  const description = sanitizeClubText(input.description ?? '', 500);
+  const deliveryHint = sanitizeClubText(input.deliveryHint ?? '', 240);
+  const id =
+    existing?.id ??
+    (typeof input.id === 'string' && input.id.trim().length > 0
+      ? input.id.trim().slice(0, 64)
+      : generateClubRecordId('item'));
+  const order =
+    typeof input.order === 'number' && Number.isFinite(input.order)
+      ? Math.max(0, Math.floor(input.order))
+      : (existing?.order ?? 0);
+
+  return {
+    valid: true,
+    normalized: {
+      id,
+      title,
+      description,
+      ...(imgCheck.normalized ? { imageDataUrl: imgCheck.normalized } : {}),
+      coinPrice: input.coinPrice,
+      stock: input.stock,
+      isActive: Boolean(input.isActive),
+      ...(deliveryHint ? { deliveryHint } : {}),
+      order,
+      createdAt: existing?.createdAt ?? nowIso,
+      updatedAt: nowIso,
+    },
+  };
+}
+
+export function parseClubWheelConfigJson(
+  rawJson: string | null | undefined,
+): ClubWheelConfig {
+  const fallback: ClubWheelConfig = {
+    ...DEFAULT_CLUB_WHEEL_CONFIG,
+    segments: [],
+  };
+  if (!rawJson || typeof rawJson !== 'string') {
+    return fallback;
+  }
+  try {
+    const parsed: unknown = JSON.parse(rawJson);
+    if (!parsed || typeof parsed !== 'object') {
+      return fallback;
+    }
+    const rec = parsed as Record<string, unknown>;
+    const rawSegments = Array.isArray(rec.segments) ? rec.segments : [];
+    const segments: ClubWheelSegment[] = [];
+    for (let i = 0; i < rawSegments.length; i += 1) {
+      const seg = rawSegments[i];
+      if (!seg || typeof seg !== 'object') {
+        continue;
+      }
+      const s = seg as Record<string, unknown>;
+      const label = sanitizeClubText(
+        typeof s.label === 'string' ? s.label : '',
+        48,
+      );
+      if (label.length < 1) {
+        continue;
+      }
+      const rewardType: ClubWheelRewardType =
+        s.rewardType === 'coins' ||
+        s.rewardType === 'custom_prize' ||
+        s.rewardType === 'empty'
+          ? s.rewardType
+          : 'empty';
+      const weight = clampInt(s.weight, 1, 100, 10);
+      const colorHex =
+        typeof s.colorHex === 'string' && SAFE_HEX_COLOR_REGEX.test(s.colorHex.trim())
+          ? s.colorHex.trim()
+          : '#0f766e';
+      const id =
+        typeof s.id === 'string' && s.id.trim().length > 0
+          ? s.id.trim().slice(0, 64)
+          : generateClubRecordId('seg');
+
+      if (rewardType === 'coins') {
+        const coinAmount = clampInt(s.coinAmount, 1, 100_000, 5);
+        segments.push({
+          id,
+          label,
+          rewardType: 'coins',
+          coinAmount,
+          weight,
+          colorHex,
+          isActive: s.isActive !== false,
+        });
+      } else if (rewardType === 'custom_prize') {
+        const prizeTitle =
+          sanitizeClubText(
+            typeof s.prizeTitle === 'string' ? s.prizeTitle : label,
+            120,
+          ) || label;
+        segments.push({
+          id,
+          label,
+          rewardType: 'custom_prize',
+          prizeTitle,
+          weight,
+          colorHex,
+          isActive: s.isActive !== false,
+        });
+      } else {
+        segments.push({
+          id,
+          label,
+          rewardType: 'empty',
+          weight,
+          colorHex,
+          isActive: s.isActive !== false,
+        });
+      }
+    }
+
+    return {
+      enabled: rec.enabled !== false,
+      freeSpinsPerDay: clampInt(
+        rec.freeSpinsPerDay,
+        0,
+        20,
+        fallback.freeSpinsPerDay,
+      ),
+      paidSpinEnabled: Boolean(rec.paidSpinEnabled),
+      paidSpinCoinCost: clampInt(
+        rec.paidSpinCoinCost,
+        1,
+        10_000,
+        fallback.paidSpinCoinCost,
+      ),
+      maxPaidSpinsPerDay: clampInt(
+        rec.maxPaidSpinsPerDay,
+        0,
+        50,
+        fallback.maxPaidSpinsPerDay,
+      ),
+      segments,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+export function validateClubWheelConfigInput(
+  input: ClubWheelConfig,
+): { valid: true; normalized: ClubWheelConfig } | { valid: false; errorCode: string } {
+  const checkInt = (val: number, min: number, max: number) =>
+    Number.isInteger(val) && val >= min && val <= max;
+
+  if (!checkInt(input.freeSpinsPerDay, 0, 20)) {
+    return { valid: false, errorCode: 'INVALID_FREE_SPINS' };
+  }
+  if (!checkInt(input.paidSpinCoinCost, 1, 10_000)) {
+    return { valid: false, errorCode: 'INVALID_PAID_SPIN_COST' };
+  }
+  if (!checkInt(input.maxPaidSpinsPerDay, 0, 50)) {
+    return { valid: false, errorCode: 'INVALID_MAX_PAID_SPINS' };
+  }
+  if (!Array.isArray(input.segments) || input.segments.length > 24) {
+    return { valid: false, errorCode: 'INVALID_SEGMENTS_LIST' };
+  }
+
+  const normalizedSegments: ClubWheelSegment[] = [];
+  for (let i = 0; i < input.segments.length; i += 1) {
+    const seg = input.segments[i];
+    const label = sanitizeClubText(seg.label, 48);
+    if (label.length < 1) {
+      return { valid: false, errorCode: 'INVALID_SEGMENT_LABEL' };
+    }
+    if (!checkInt(seg.weight, 1, 100)) {
+      return { valid: false, errorCode: 'INVALID_SEGMENT_WEIGHT' };
+    }
+    const colorHex = (seg.colorHex ?? '').trim();
+    if (!SAFE_HEX_COLOR_REGEX.test(colorHex)) {
+      return { valid: false, errorCode: 'INVALID_SEGMENT_COLOR' };
+    }
+    const id =
+      typeof seg.id === 'string' && seg.id.trim().length > 0
+        ? seg.id.trim().slice(0, 64)
+        : generateClubRecordId('seg');
+
+    if (seg.rewardType === 'coins') {
+      if (!checkInt(Number(seg.coinAmount), 1, 100_000)) {
+        return { valid: false, errorCode: 'INVALID_SEGMENT_COINS' };
+      }
+      normalizedSegments.push({
+        id,
+        label,
+        rewardType: 'coins',
+        coinAmount: Number(seg.coinAmount),
+        weight: seg.weight,
+        colorHex,
+        isActive: Boolean(seg.isActive),
+      });
+    } else if (seg.rewardType === 'custom_prize') {
+      const prizeTitle = sanitizeClubText(seg.prizeTitle ?? '', 120);
+      if (prizeTitle.length < 2) {
+        return { valid: false, errorCode: 'INVALID_SEGMENT_PRIZE_TITLE' };
+      }
+      normalizedSegments.push({
+        id,
+        label,
+        rewardType: 'custom_prize',
+        prizeTitle,
+        weight: seg.weight,
+        colorHex,
+        isActive: Boolean(seg.isActive),
+      });
+    } else if (seg.rewardType === 'empty') {
+      normalizedSegments.push({
+        id,
+        label,
+        rewardType: 'empty',
+        weight: seg.weight,
+        colorHex,
+        isActive: Boolean(seg.isActive),
+      });
+    } else {
+      return { valid: false, errorCode: 'INVALID_SEGMENT_TYPE' };
+    }
+  }
+
+  return {
+    valid: true,
+    normalized: {
+      enabled: Boolean(input.enabled),
+      freeSpinsPerDay: input.freeSpinsPerDay,
+      paidSpinEnabled: Boolean(input.paidSpinEnabled),
+      paidSpinCoinCost: input.paidSpinCoinCost,
+      maxPaidSpinsPerDay: input.maxPaidSpinsPerDay,
+      segments: normalizedSegments,
+    },
+  };
+}
+
 // ============================================================================
 // Internal Payload Parsers for Isolated IndexedDB v35 Storage
 // ============================================================================
@@ -407,6 +1011,31 @@ interface ClubLedgerStoredPayload {
 interface ClubDailyStreakStoredPayload {
   lastDayIndex: number;
   lastClaimDate: string;
+}
+
+interface ClubOrderStoredPayload {
+  userDisplayName: string;
+  source: ClubOrderSource;
+  itemId?: string;
+  itemTitle: string;
+  coinCost: number;
+  userNote?: string;
+  orderStatus: ClubOrderStatus;
+  adminNote?: string;
+  refunded?: boolean;
+  stockRestored?: boolean;
+}
+
+interface ClubWheelSpinStoredPayload {
+  userDisplayName: string;
+  dateKey: string;
+  spinMode: 'free' | 'paid';
+  segmentId: string;
+  segmentLabel: string;
+  rewardType: ClubWheelRewardType;
+  coinsSpent: number;
+  coinsWon: number;
+  orderId?: number;
 }
 
 function safeParseJsonObject(raw: string | null | undefined): Record<string, unknown> | null {
@@ -466,6 +1095,113 @@ function toClubLedgerEntry(item: ContentRequestItem): ClubLedgerEntry | null {
     ...(metadata ? { metadata } : {}),
     createdAt: item.createdAt,
   };
+}
+
+function toClubOrder(item: ContentRequestItem): ClubOrder | null {
+  if (item.recordType !== 'club_order') {
+    return null;
+  }
+  const payload = safeParseJsonObject(item.payloadJson);
+  if (!payload) {
+    return null;
+  }
+  const source: ClubOrderSource = payload.source === 'wheel' ? 'wheel' : 'store';
+  const status: ClubOrderStatus =
+    payload.orderStatus === 'delivered' || payload.orderStatus === 'cancelled'
+      ? payload.orderStatus
+      : 'pending_delivery';
+  const itemTitle =
+    typeof payload.itemTitle === 'string' && payload.itemTitle.trim().length > 0
+      ? payload.itemTitle.trim()
+      : item.title;
+  const userDisplayName =
+    typeof payload.userDisplayName === 'string' &&
+    payload.userDisplayName.trim().length > 0
+      ? payload.userDisplayName.trim()
+      : `#${item.userId}`;
+  const coinCost =
+    typeof payload.coinCost === 'number' && Number.isFinite(payload.coinCost)
+      ? Math.max(0, Math.floor(payload.coinCost))
+      : 0;
+  const itemId =
+    typeof payload.itemId === 'string' && payload.itemId.trim().length > 0
+      ? payload.itemId.trim()
+      : undefined;
+  const userNote =
+    typeof payload.userNote === 'string' && payload.userNote.trim().length > 0
+      ? payload.userNote.trim()
+      : undefined;
+  const adminNote =
+    typeof payload.adminNote === 'string' && payload.adminNote.trim().length > 0
+      ? payload.adminNote.trim()
+      : item.adminNote?.trim() || undefined;
+
+  return {
+    id: item.id,
+    userId: item.userId,
+    userDisplayName,
+    source,
+    ...(itemId ? { itemId } : {}),
+    itemTitle,
+    coinCost,
+    ...(userNote ? { userNote } : {}),
+    status,
+    ...(adminNote ? { adminNote } : {}),
+    refunded: Boolean(payload.refunded),
+    stockRestored: Boolean(payload.stockRestored),
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
+  };
+}
+
+function toClubWheelSpinRecord(
+  item: ContentRequestItem,
+): (ClubWheelSpinStoredPayload & { id: number; userId: number; createdAt: string }) | null {
+  if (item.recordType !== 'club_wheel_spin') {
+    return null;
+  }
+  const payload = safeParseJsonObject(item.payloadJson);
+  if (!payload || typeof payload.dateKey !== 'string') {
+    return null;
+  }
+  const spinMode: 'free' | 'paid' = payload.spinMode === 'paid' ? 'paid' : 'free';
+  const rewardType: ClubWheelRewardType =
+    payload.rewardType === 'coins' || payload.rewardType === 'custom_prize'
+      ? payload.rewardType
+      : 'empty';
+  return {
+    id: item.id,
+    userId: item.userId,
+    userDisplayName:
+      typeof payload.userDisplayName === 'string'
+        ? payload.userDisplayName
+        : `#${item.userId}`,
+    dateKey: payload.dateKey,
+    spinMode,
+    segmentId: typeof payload.segmentId === 'string' ? payload.segmentId : '',
+    segmentLabel:
+      typeof payload.segmentLabel === 'string' ? payload.segmentLabel : item.title,
+    rewardType,
+    coinsSpent:
+      typeof payload.coinsSpent === 'number' && Number.isFinite(payload.coinsSpent)
+        ? Math.max(0, Math.floor(payload.coinsSpent))
+        : 0,
+    coinsWon:
+      typeof payload.coinsWon === 'number' && Number.isFinite(payload.coinsWon)
+        ? Math.max(0, Math.floor(payload.coinsWon))
+        : 0,
+    ...(typeof payload.orderId === 'number' ? { orderId: payload.orderId } : {}),
+    createdAt: item.createdAt,
+  };
+}
+
+function getSecureUnitRandom(): number {
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    return buf[0] / 0x1_0000_0000;
+  }
+  return Math.random();
 }
 
 function isAutoCappedActivity(activityType: ClubActivityType): boolean {
@@ -946,6 +1682,685 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       coinsGranted: effectiveGrant,
       balance: nextBalance,
       entry,
+    };
+  }
+
+  private async appendSignedLedgerEntryAsync(params: {
+    userId: number;
+    userDisplayName: string;
+    activityType: ClubActivityType;
+    delta: number;
+    title: string;
+    dedupKey: string;
+    now: Date;
+    metadata?: Record<string, string | number | boolean>;
+  }): Promise<{ created: boolean; balance: number; entry?: ClubLedgerEntry }> {
+    const userId = Math.floor(params.userId);
+    const dedupKey = sanitizeClubText(params.dedupKey, 180);
+    const existingEntries = await this.readUserLedgerItemsAsync(userId);
+    let currentBalance = 0;
+    for (const e of existingEntries) {
+      currentBalance += e.delta;
+    }
+    currentBalance = Math.max(0, currentBalance);
+
+    if (existingEntries.some((e) => e.dedupKey === dedupKey)) {
+      return { created: false, balance: currentBalance };
+    }
+
+    const delta = Math.trunc(params.delta);
+    if (delta === 0) {
+      return { created: false, balance: currentBalance };
+    }
+    if (delta < 0 && currentBalance + delta < 0) {
+      return { created: false, balance: currentBalance };
+    }
+
+    const nowIso = params.now.toISOString();
+    const todayDateKey = getLocalCalendarDateKey(params.now);
+    const safeTitle = sanitizeClubText(params.title, 180) || params.activityType;
+    const safeDisplayName =
+      sanitizeClubText(params.userDisplayName, 100) || `#${userId}`;
+
+    const storedPayload: ClubLedgerStoredPayload = {
+      userDisplayName: safeDisplayName,
+      activityType: params.activityType,
+      delta,
+      dedupKey,
+      dateKey: todayDateKey,
+      subjectToDailyTotalCap: false,
+      ...(params.metadata ? { metadata: params.metadata } : {}),
+    };
+
+    const createdItem = await this.requestRepo.createContentRequest({
+      userId,
+      title: safeTitle,
+      description: `${params.activityType}:${dedupKey}`,
+      link: null,
+      status: ContentRequestStatus.Done,
+      adminNote: null,
+      linkedContentId: null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      recordType: 'club_ledger',
+      payloadJson: JSON.stringify(storedPayload),
+    });
+
+    const entry = toClubLedgerEntry(createdItem)!;
+    return {
+      created: true,
+      balance: Math.max(0, currentBalance + delta),
+      entry,
+    };
+  }
+
+  public async purchaseStoreItem(
+    payload: {
+      userId: number;
+      userDisplayName: string;
+      itemId: string;
+      userNote?: string;
+    },
+    storeItems: readonly ClubStoreItem[],
+    persistStoreItems: (nextItems: ClubStoreItem[]) => Promise<void>,
+    now?: Date,
+  ): Promise<ClubStorePurchaseOutcome> {
+    const effectiveNow = now ?? this.clock.now();
+    const userId = Math.floor(payload.userId);
+    const currentBalance = await this.getUserBalance(userId);
+    if (userId <= 0 || !payload.itemId?.trim()) {
+      return {
+        ok: false,
+        purchased: false,
+        newBalance: currentBalance,
+        reasonCode: 'INVALID_INPUT',
+      };
+    }
+
+    const idx = storeItems.findIndex((i) => i.id === payload.itemId);
+    if (idx < 0) {
+      return {
+        ok: false,
+        purchased: false,
+        newBalance: currentBalance,
+        reasonCode: 'ITEM_NOT_FOUND',
+      };
+    }
+
+    const target = storeItems[idx];
+    if (!target.isActive) {
+      return {
+        ok: false,
+        purchased: false,
+        newBalance: currentBalance,
+        reasonCode: 'ITEM_INACTIVE',
+      };
+    }
+
+    if (target.stock !== null && target.stock <= 0) {
+      return {
+        ok: false,
+        purchased: false,
+        newBalance: currentBalance,
+        reasonCode: 'OUT_OF_STOCK',
+      };
+    }
+
+    if (currentBalance < target.coinPrice) {
+      return {
+        ok: false,
+        purchased: false,
+        newBalance: currentBalance,
+        reasonCode: 'INSUFFICIENT_BALANCE',
+      };
+    }
+
+    const purchaseToken = generateClubRecordId('ord');
+    const debit = await this.appendSignedLedgerEntryAsync({
+      userId,
+      userDisplayName: payload.userDisplayName,
+      activityType: 'store_purchase',
+      delta: -target.coinPrice,
+      title: `خرید از فروشگاه کلاب: ${target.title}`,
+      dedupKey: `store_purchase:${userId}:${target.id}:${purchaseToken}`,
+      now: effectiveNow,
+      metadata: {
+        itemId: target.id,
+        coinPrice: target.coinPrice,
+      },
+    });
+
+    if (!debit.created) {
+      return {
+        ok: false,
+        purchased: false,
+        newBalance: debit.balance,
+        reasonCode: 'INSUFFICIENT_BALANCE',
+      };
+    }
+
+    const nowIso = effectiveNow.toISOString();
+    let updatedItem: ClubStoreItem = target;
+    if (target.stock !== null) {
+      updatedItem = {
+        ...target,
+        stock: Math.max(0, target.stock - 1),
+        updatedAt: nowIso,
+      };
+      const nextItems = storeItems.map((it, i) => (i === idx ? updatedItem : it));
+      await persistStoreItems(nextItems);
+    }
+
+    const safeUserNote = sanitizeClubText(payload.userNote ?? '', 400);
+    const safeDisplayName =
+      sanitizeClubText(payload.userDisplayName, 100) || `#${userId}`;
+
+    const orderPayload: ClubOrderStoredPayload = {
+      userDisplayName: safeDisplayName,
+      source: 'store',
+      itemId: target.id,
+      itemTitle: target.title,
+      coinCost: target.coinPrice,
+      ...(safeUserNote ? { userNote: safeUserNote } : {}),
+      orderStatus: 'pending_delivery',
+      refunded: false,
+      stockRestored: false,
+    };
+
+    const createdOrderRaw = await this.requestRepo.createContentRequest({
+      userId,
+      title: target.title,
+      description: safeUserNote || `store_order:${target.id}`,
+      link: null,
+      status: ContentRequestStatus.Submitted,
+      adminNote: null,
+      linkedContentId: null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      recordType: 'club_order',
+      payloadJson: JSON.stringify(orderPayload),
+    });
+
+    return {
+      ok: true,
+      purchased: true,
+      order: toClubOrder(createdOrderRaw)!,
+      newBalance: debit.balance,
+      updatedItem,
+    };
+  }
+
+  public async listUserOrders(userId: number): Promise<ClubOrder[]> {
+    const byUser = await this.requestRepo.getContentRequestsByUserId(userId);
+    const orders: ClubOrder[] = [];
+    for (const raw of byUser) {
+      const parsed = toClubOrder(raw);
+      if (parsed) {
+        orders.push(parsed);
+      }
+    }
+    return orders.sort((a, b) => {
+      const cmp = b.createdAt.localeCompare(a.createdAt);
+      return cmp !== 0 ? cmp : b.id - a.id;
+    });
+  }
+
+  public async listAllOrders(): Promise<ClubOrder[]> {
+    const all = await this.requestRepo.getAllContentRequests();
+    const orders: ClubOrder[] = [];
+    for (const raw of all) {
+      const parsed = toClubOrder(raw);
+      if (parsed) {
+        orders.push(parsed);
+      }
+    }
+    return orders.sort((a, b) => {
+      const cmp = b.createdAt.localeCompare(a.createdAt);
+      return cmp !== 0 ? cmp : b.id - a.id;
+    });
+  }
+
+  public async updateOrderStatus(
+    payload: ClubUpdateOrderStatusPayload,
+    storeItems: readonly ClubStoreItem[],
+    persistStoreItems: (nextItems: ClubStoreItem[]) => Promise<void>,
+    now?: Date,
+  ): Promise<ClubUpdateOrderStatusOutcome> {
+    const effectiveNow = now ?? this.clock.now();
+    const raw = await this.requestRepo.getContentRequestById(payload.orderId);
+    if (!raw || raw.recordType !== 'club_order') {
+      return {
+        ok: false,
+        refundedCoins: 0,
+        stockRestoredNow: false,
+        reasonCode: 'ORDER_NOT_FOUND',
+      };
+    }
+
+    const existing = toClubOrder(raw);
+    if (!existing) {
+      return {
+        ok: false,
+        refundedCoins: 0,
+        stockRestoredNow: false,
+        reasonCode: 'ORDER_NOT_FOUND',
+      };
+    }
+
+    if (
+      payload.status !== 'pending_delivery' &&
+      payload.status !== 'delivered' &&
+      payload.status !== 'cancelled'
+    ) {
+      return {
+        ok: false,
+        refundedCoins: 0,
+        stockRestoredNow: false,
+        reasonCode: 'INVALID_STATUS',
+      };
+    }
+
+    let refunded = Boolean(existing.refunded);
+    let refundedCoins = 0;
+    let stockRestored = Boolean(existing.stockRestored);
+    let stockRestoredNow = false;
+
+    if (payload.status === 'cancelled' && existing.source === 'store') {
+      // Idempotent coin refund (ONLY once per orderId)
+      if (payload.refundCoinsOnCancel && existing.coinCost > 0 && !refunded) {
+        const refundOutcome = await this.appendSignedLedgerEntryAsync({
+          userId: existing.userId,
+          userDisplayName: existing.userDisplayName,
+          activityType: 'order_refund',
+          delta: existing.coinCost,
+          title: `بازگشت سکه لغو سفارش: ${existing.itemTitle}`,
+          dedupKey: `order_refund:${existing.id}`,
+          now: effectiveNow,
+          metadata: {
+            orderId: existing.id,
+            ...(payload.actorAdminId ? { adminId: payload.actorAdminId } : {}),
+          },
+        });
+        if (refundOutcome.created) {
+          refundedCoins = existing.coinCost;
+        }
+        refunded = true;
+      }
+
+      // Idempotent stock restore (ONLY once per orderId)
+      if (payload.restoreStockOnCancel && existing.itemId && !stockRestored) {
+        const itemIdx = storeItems.findIndex((i) => i.id === existing.itemId);
+        if (itemIdx >= 0 && storeItems[itemIdx].stock !== null) {
+          const nextItems = storeItems.map((it, idx) =>
+            idx === itemIdx
+              ? {
+                  ...it,
+                  stock: (it.stock ?? 0) + 1,
+                  updatedAt: effectiveNow.toISOString(),
+                }
+              : it,
+          );
+          await persistStoreItems(nextItems);
+          stockRestoredNow = true;
+        }
+        stockRestored = true;
+      }
+    }
+
+    const safeAdminNote =
+      payload.adminNote !== undefined
+        ? sanitizeClubText(payload.adminNote, 500)
+        : (existing.adminNote ?? '');
+
+    const nextPayload: ClubOrderStoredPayload = {
+      userDisplayName: existing.userDisplayName,
+      source: existing.source,
+      ...(existing.itemId ? { itemId: existing.itemId } : {}),
+      itemTitle: existing.itemTitle,
+      coinCost: existing.coinCost,
+      ...(existing.userNote ? { userNote: existing.userNote } : {}),
+      orderStatus: payload.status,
+      ...(safeAdminNote ? { adminNote: safeAdminNote } : {}),
+      refunded,
+      stockRestored,
+    };
+
+    const mappedReqStatus =
+      payload.status === 'delivered'
+        ? ContentRequestStatus.Done
+        : payload.status === 'cancelled'
+          ? ContentRequestStatus.Rejected
+          : ContentRequestStatus.Submitted;
+
+    const updatedRaw: ContentRequestItem = {
+      ...raw,
+      status: mappedReqStatus,
+      adminNote: safeAdminNote || null,
+      updatedAt: effectiveNow.toISOString(),
+      payloadJson: JSON.stringify(nextPayload),
+    };
+    await this.requestRepo.updateContentRequest(updatedRaw);
+
+    return {
+      ok: true,
+      order: toClubOrder(updatedRaw)!,
+      refundedCoins,
+      stockRestoredNow,
+    };
+  }
+
+  public async getWheelUserStatus(
+    userId: number,
+    config: ClubWheelConfig,
+    now?: Date,
+  ): Promise<ClubWheelUserStatus> {
+    const effectiveNow = now ?? this.clock.now();
+    const todayDateKey = getLocalCalendarDateKey(effectiveNow);
+    const activeSegments = config.segments.filter((s) => s.isActive && s.weight > 0);
+    const userBalance = await this.getUserBalance(userId);
+
+    const byUser = await this.requestRepo.getContentRequestsByUserId(userId);
+    let freeSpinsUsedToday = 0;
+    let paidSpinsUsedToday = 0;
+    for (const raw of byUser) {
+      const parsed = toClubWheelSpinRecord(raw);
+      if (!parsed || parsed.dateKey !== todayDateKey) {
+        continue;
+      }
+      if (parsed.spinMode === 'paid') {
+        paidSpinsUsedToday += 1;
+      } else {
+        freeSpinsUsedToday += 1;
+      }
+    }
+
+    const freeSpinsRemainingToday = Math.max(
+      0,
+      config.freeSpinsPerDay - freeSpinsUsedToday,
+    );
+    const paidSpinsRemainingToday = config.paidSpinEnabled
+      ? Math.max(0, config.maxPaidSpinsPerDay - paidSpinsUsedToday)
+      : 0;
+
+    if (!config.enabled) {
+      return {
+        enabled: false,
+        canSpin: false,
+        activeSegmentsCount: activeSegments.length,
+        freeSpinsUsedToday,
+        freeSpinsRemainingToday,
+        paidSpinsUsedToday,
+        paidSpinsRemainingToday,
+        nextSpinMode: 'none',
+        nextSpinCoinCost: 0,
+        userBalance,
+        reasonCode: 'WHEEL_DISABLED',
+      };
+    }
+
+    if (activeSegments.length < 2) {
+      return {
+        enabled: true,
+        canSpin: false,
+        activeSegmentsCount: activeSegments.length,
+        freeSpinsUsedToday,
+        freeSpinsRemainingToday,
+        paidSpinsUsedToday,
+        paidSpinsRemainingToday,
+        nextSpinMode: 'none',
+        nextSpinCoinCost: 0,
+        userBalance,
+        reasonCode: 'INSUFFICIENT_SEGMENTS',
+      };
+    }
+
+    if (freeSpinsRemainingToday > 0) {
+      return {
+        enabled: true,
+        canSpin: true,
+        activeSegmentsCount: activeSegments.length,
+        freeSpinsUsedToday,
+        freeSpinsRemainingToday,
+        paidSpinsUsedToday,
+        paidSpinsRemainingToday,
+        nextSpinMode: 'free',
+        nextSpinCoinCost: 0,
+        userBalance,
+      };
+    }
+
+    if (config.paidSpinEnabled && paidSpinsRemainingToday > 0) {
+      if (userBalance < config.paidSpinCoinCost) {
+        return {
+          enabled: true,
+          canSpin: false,
+          activeSegmentsCount: activeSegments.length,
+          freeSpinsUsedToday,
+          freeSpinsRemainingToday,
+          paidSpinsUsedToday,
+          paidSpinsRemainingToday,
+          nextSpinMode: 'paid',
+          nextSpinCoinCost: config.paidSpinCoinCost,
+          userBalance,
+          reasonCode: 'INSUFFICIENT_BALANCE',
+        };
+      }
+      return {
+        enabled: true,
+        canSpin: true,
+        activeSegmentsCount: activeSegments.length,
+        freeSpinsUsedToday,
+        freeSpinsRemainingToday,
+        paidSpinsUsedToday,
+        paidSpinsRemainingToday,
+        nextSpinMode: 'paid',
+        nextSpinCoinCost: config.paidSpinCoinCost,
+        userBalance,
+      };
+    }
+
+    return {
+      enabled: true,
+      canSpin: false,
+      activeSegmentsCount: activeSegments.length,
+      freeSpinsUsedToday,
+      freeSpinsRemainingToday,
+      paidSpinsUsedToday,
+      paidSpinsRemainingToday,
+      nextSpinMode: 'none',
+      nextSpinCoinCost: 0,
+      userBalance,
+      reasonCode: 'DAILY_LIMIT_REACHED',
+    };
+  }
+
+  public async spinWheel(
+    userId: number,
+    userDisplayName: string,
+    config: ClubWheelConfig,
+    now?: Date,
+    randomFn?: () => number,
+  ): Promise<ClubWheelSpinOutcome> {
+    const effectiveNow = now ?? this.clock.now();
+    const statusBefore = await this.getWheelUserStatus(userId, config, effectiveNow);
+
+    if (!statusBefore.canSpin || statusBefore.nextSpinMode === 'none') {
+      return {
+        ok: false,
+        spun: false,
+        segmentIndex: -1,
+        coinsSpent: 0,
+        coinsWon: 0,
+        newBalance: statusBefore.userBalance,
+        status: statusBefore,
+        reasonCode: statusBefore.reasonCode ?? 'DAILY_LIMIT_REACHED',
+      };
+    }
+
+    const activeSegments = config.segments.filter((s) => s.isActive && s.weight > 0);
+    if (activeSegments.length < 2) {
+      return {
+        ok: false,
+        spun: false,
+        segmentIndex: -1,
+        coinsSpent: 0,
+        coinsWon: 0,
+        newBalance: statusBefore.userBalance,
+        status: statusBefore,
+        reasonCode: 'INSUFFICIENT_SEGMENTS',
+      };
+    }
+
+    const spinMode = statusBefore.nextSpinMode;
+    const spinToken = generateClubRecordId('spin');
+    let currentBalance = statusBefore.userBalance;
+    let coinsSpent = 0;
+
+    // 1. Deduct paid spin coins atomically if paid mode
+    if (spinMode === 'paid') {
+      coinsSpent = config.paidSpinCoinCost;
+      const debit = await this.appendSignedLedgerEntryAsync({
+        userId,
+        userDisplayName,
+        activityType: 'wheel_spin_cost',
+        delta: -coinsSpent,
+        title: 'چرخش گردونه شانس (با سکه)',
+        dedupKey: `wheel_spin_cost:${userId}:${spinToken}`,
+        now: effectiveNow,
+        metadata: { spinToken },
+      });
+      if (!debit.created) {
+        const refreshed = await this.getWheelUserStatus(userId, config, effectiveNow);
+        return {
+          ok: false,
+          spun: false,
+          segmentIndex: -1,
+          coinsSpent: 0,
+          coinsWon: 0,
+          newBalance: refreshed.userBalance,
+          status: refreshed,
+          reasonCode: 'INSUFFICIENT_BALANCE',
+        };
+      }
+      currentBalance = debit.balance;
+    }
+
+    // 2. Server-authoritative weighted random segment pick
+    const totalWeight = activeSegments.reduce((sum, seg) => sum + seg.weight, 0);
+    const rawUnit = randomFn ? randomFn() : getSecureUnitRandom();
+    const clampedUnit = Math.min(0.999999999, Math.max(0, Number.isFinite(rawUnit) ? rawUnit : 0));
+    let cursor = clampedUnit * totalWeight;
+    let pickedIndex = activeSegments.length - 1;
+    for (let i = 0; i < activeSegments.length; i += 1) {
+      cursor -= activeSegments[i].weight;
+      if (cursor < 0) {
+        pickedIndex = i;
+        break;
+      }
+    }
+    const winningSegment = activeSegments[pickedIndex];
+
+    // 3. Apply prize immediately inside adapter
+    const nowIso = effectiveNow.toISOString();
+    const todayDateKey = getLocalCalendarDateKey(effectiveNow);
+    const safeDisplayName =
+      sanitizeClubText(userDisplayName, 100) || `#${userId}`;
+
+    let coinsWon = 0;
+    let createdOrder: ClubOrder | undefined;
+
+    if (winningSegment.rewardType === 'coins' && (winningSegment.coinAmount ?? 0) > 0) {
+      const amount = Math.floor(winningSegment.coinAmount ?? 0);
+      const credit = await this.appendSignedLedgerEntryAsync({
+        userId,
+        userDisplayName: safeDisplayName,
+        activityType: 'wheel_coin_reward',
+        delta: amount,
+        title: `جایزه گردونه شانس: ${winningSegment.label}`,
+        dedupKey: `wheel_coin_reward:${userId}:${spinToken}`,
+        now: effectiveNow,
+        metadata: {
+          spinToken,
+          segmentId: winningSegment.id,
+        },
+      });
+      if (credit.created) {
+        coinsWon = amount;
+        currentBalance = credit.balance;
+      }
+    } else if (winningSegment.rewardType === 'custom_prize') {
+      const prizeTitle =
+        sanitizeClubText(winningSegment.prizeTitle || winningSegment.label, 120) ||
+        winningSegment.label;
+      const orderPayload: ClubOrderStoredPayload = {
+        userDisplayName: safeDisplayName,
+        source: 'wheel',
+        itemId: winningSegment.id,
+        itemTitle: prizeTitle,
+        coinCost: 0,
+        orderStatus: 'pending_delivery',
+        refunded: false,
+        stockRestored: false,
+      };
+      const createdRaw = await this.requestRepo.createContentRequest({
+        userId,
+        title: prizeTitle,
+        description: `wheel_prize:${winningSegment.id}:${spinToken}`,
+        link: null,
+        status: ContentRequestStatus.Submitted,
+        adminNote: null,
+        linkedContentId: null,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        recordType: 'club_order',
+        payloadJson: JSON.stringify(orderPayload),
+      });
+      createdOrder = toClubOrder(createdRaw) ?? undefined;
+    }
+
+    // 4. Record isolated wheel spin history
+    const spinPayload: ClubWheelSpinStoredPayload = {
+      userDisplayName: safeDisplayName,
+      dateKey: todayDateKey,
+      spinMode,
+      segmentId: winningSegment.id,
+      segmentLabel: winningSegment.label,
+      rewardType: winningSegment.rewardType,
+      coinsSpent,
+      coinsWon,
+      ...(createdOrder ? { orderId: createdOrder.id } : {}),
+    };
+    await this.requestRepo.createContentRequest({
+      userId,
+      title: `Wheel Spin: ${winningSegment.label}`,
+      description: `${spinMode}:${todayDateKey}:${spinToken}`,
+      link: null,
+      status: ContentRequestStatus.Done,
+      adminNote: null,
+      linkedContentId: null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      recordType: 'club_wheel_spin',
+      payloadJson: JSON.stringify(spinPayload),
+    });
+
+    const updatedStatus = await this.getWheelUserStatus(
+      userId,
+      config,
+      effectiveNow,
+    );
+
+    return {
+      ok: true,
+      spun: true,
+      segmentIndex: pickedIndex,
+      segment: winningSegment,
+      spinMode,
+      coinsSpent,
+      coinsWon,
+      newBalance: currentBalance,
+      ...(createdOrder ? { orderId: createdOrder.id, order: createdOrder } : {}),
+      status: updatedStatus,
     };
   }
 }
