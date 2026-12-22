@@ -1,5 +1,5 @@
-import { BookOpen, Filter, Globe, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { BookOpen, Filter, Globe, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AudienceLevel,
   ContentFormat,
@@ -37,6 +37,7 @@ import {
 } from '../components/ui';
 import { ContinueWatchingSection } from '../components/educator/ContinueWatchingSection';
 import { RelatedTopicsBar } from '../components/RelatedTopicsBar';
+import { TopicSearchInput } from '../components/TopicSearchInput';
 import { useAgeVisualTheme } from '../components/themes/AgeThemeController';
 import { AgeThemeHeroBanner } from '../components/themes/AgeThemeHeroBanner';
 import { VisualElementSlot } from '../components/themes/VisualElementSlot';
@@ -588,15 +589,19 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
     });
   };
 
-  const handleSearchPageSubmit = (event: FormEvent) => {
-    event.preventDefault();
+  const handleCatalogTextSearch = (trimmedQuery: string) => {
     pendingExplicitSubmitRef.current = true;
     setExplicitSubmitNonce((n) => n + 1);
     navigateWithState({
       ...sidebarFilterState,
-      query: searchInputText.trim(),
+      query: trimmedQuery,
       page: 1,
     });
+  };
+
+  const handleAutocompleteSelectTopic = (topicId: number) => {
+    setSearchInputText('');
+    handleSelectRelatedTopic(topicId);
   };
 
   // Build Breadcrumb items (including ancestor -> child hierarchy when exactly 1 topic is selected)
@@ -778,30 +783,19 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
             </p>
           </div>
 
-          {mode === 'search' && (
-            <form onSubmit={handleSearchPageSubmit} className="flex flex-col sm:flex-row gap-2.5">
-              <div className="relative flex-1">
-                <label htmlFor="search-page-query-input" className="sr-only">
-                  {t('catalog.searchPage.inputLabel')}
-                </label>
-                <input
-                  id="search-page-query-input"
-                  type="search"
-                  value={searchInputText}
-                  onChange={(e) => setSearchInputText(e.target.value)}
-                  placeholder={t('liveSearch.pagePlaceholder')}
-                  className="w-full min-h-[44px] pr-10 pl-3 py-2 text-sm bg-[var(--color-surface-alt)] text-[var(--color-text)] placeholder:text-[var(--color-muted)] border border-[var(--color-border)] rounded-[var(--radius-control)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
-                />
-                <Search
-                  className="w-4 h-4 text-[var(--color-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                  aria-hidden="true"
-                />
-              </div>
-              <Button type="submit" variant="primary" className="min-h-[44px] px-5 shrink-0">
-                {t('liveSearch.button')}
-              </Button>
-            </form>
-          )}
+          <TopicSearchInput
+            inputId={mode === 'search' ? 'search-page-query-input' : 'content-bank-query-input'}
+            value={searchInputText}
+            onChange={setSearchInputText}
+            onSubmitTextSearch={handleCatalogTextSearch}
+            onSelectTopic={(item) => handleAutocompleteSelectTopic(item.topic.id)}
+            activeAgeGroup={effectiveAgeFilterCleared ? null : effectiveCanonicalAge}
+            selectedAgeGroupIds={effectiveFilterAgeGroupIds}
+            placeholder={t('liveSearch.pagePlaceholder')}
+            ariaLabel={t('catalog.searchPage.inputLabel')}
+            showPrimarySubmitButton
+            submitButtonLabel={t('liveSearch.button')}
+          />
         </section>
 
         {/* Stage 48: Lazy Age-Specific Hero Banner (supports admin replacement on content_bank_header) */}

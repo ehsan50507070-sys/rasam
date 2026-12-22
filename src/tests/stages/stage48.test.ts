@@ -130,9 +130,11 @@ import { isRenderableCustomIconDataUrl } from '../../web/components/PlatformIcon
 import {
   computeRelatedTopics,
   computeSeeAlsoRecommendations,
+  computeTopicSuggestionsForQuery,
   resolveContentRouteHash,
   type RecommendationContentSnapshot,
 } from '../../core/services/recommendationService';
+import { findSafeHighlightRange } from '../../web/components/TopicSearchInput';
 import { validateCspPolicy } from '../../core/services/securityAuditService';
 import {
   buildDefaultVisualElementForm,
@@ -6637,6 +6639,298 @@ export const stage48Tests: readonly UnitTestCase[] = [
           searchByTracking.data?.length === 1 &&
           searchByTracking.data[0].id === wheelManualOrderId,
         'Admin order search must match trackingOrDeliveryCode',
+      );
+    },
+  },
+  {
+    id: 'stage48.searchTopicAutocomplete',
+    nameKey: 'tests.stage48.searchTopicAutocomplete.name',
+    descriptionKey: 'tests.stage48.searchTopicAutocomplete.desc',
+    run: async () => {
+      // 1. Immutable guardrails check
+      assert(
+        envConfig.databaseVersion === 35 && DATABASE_MIGRATIONS.length === 35,
+        'DB_VERSION and DATABASE_MIGRATIONS must remain locked at 35',
+      );
+      assert(
+        FEATURE_FLAG_KEYS.length === 7 && ALL_PERMISSION_KEYS.length === 10,
+        'FEATURE_FLAG_KEYS (7) and ALL_PERMISSION_KEYS (10) must remain unchanged',
+      );
+
+      // 2. Build realistic multi-age taxonomy & published/draft/deleted snapshots
+      const ageGroups: AgeGroup[] = [
+        {
+          id: 1,
+          key: 'child',
+          name: 'کودک',
+          minAge: 4,
+          maxAge: 9,
+          themeKey: 'playful',
+          sortOrder: 1,
+          isActive: true,
+        },
+        {
+          id: 2,
+          key: 'teen',
+          name: 'نوجوان',
+          minAge: 10,
+          maxAge: 15,
+          themeKey: 'modern',
+          sortOrder: 2,
+          isActive: true,
+        },
+        {
+          id: 3,
+          key: 'youth',
+          name: 'جوان و بزرگسال',
+          minAge: 16,
+          maxAge: null,
+          themeKey: 'editorial',
+          sortOrder: 3,
+          isActive: true,
+        },
+      ];
+
+      const topics: Topic[] = [
+        {
+          id: 10,
+          parentId: null,
+          name: 'کتاب و مطالعه',
+          slug: 'ketab-motale',
+          icon: null,
+          sortOrder: 1,
+          isActive: true,
+        },
+        {
+          id: 11,
+          parentId: 10,
+          name: 'معرفی کتاب کودک',
+          slug: 'moarefi-ketab-koodak',
+          icon: null,
+          sortOrder: 2,
+          isActive: true,
+        },
+        {
+          id: 12,
+          parentId: 10,
+          name: 'کتابچه تاریخ معاصر',
+          slug: 'ketabche-tarikh',
+          icon: null,
+          sortOrder: 3,
+          isActive: true,
+        },
+        {
+          id: 13,
+          parentId: 10,
+          name: 'مکتب‌خانه و سنت',
+          slug: 'maktabkhaneh',
+          icon: null,
+          sortOrder: 4,
+          isActive: true,
+        },
+        {
+          id: 14,
+          parentId: null,
+          name: 'قصه و داستان',
+          slug: 'ghesseh-dastan',
+          icon: null,
+          sortOrder: 5,
+          isActive: true,
+        },
+        {
+          id: 15,
+          parentId: null,
+          name: 'کتابخانه خالی',
+          slug: 'ketabkhaneh-empty',
+          icon: null,
+          sortOrder: 6,
+          isActive: true,
+        },
+        {
+          id: 16,
+          parentId: null,
+          name: 'کتاب پیش‌نویس',
+          slug: 'ketab-draft-only',
+          icon: null,
+          sortOrder: 7,
+          isActive: true,
+        },
+        {
+          id: 17,
+          parentId: null,
+          name: 'اندیشه و فرهنگ',
+          slug: 'andisheh-farhang',
+          icon: null,
+          sortOrder: 8,
+          isActive: true,
+        },
+      ];
+
+      const makeItem = (
+        id: number,
+        title: string,
+        status: ContentStatus = ContentStatus.Published,
+        deletedAt: string | null = null,
+      ): ContentItem => ({
+        id,
+        title,
+        slug: `item-${id}`,
+        format: 'Article',
+        status,
+        summary: title,
+        body: `<p>${title}</p>`,
+        searchText: title,
+        languageCode: 'fa',
+        thumbnailKey: null,
+        readWatchMinutes: 5,
+        viewCount: 10,
+        likeCount: 2,
+        downloadCount: 0,
+        isFeatured: false,
+        impactLevelId: 1,
+        publishedAt: status === ContentStatus.Published ? '2026-08-01T10:00:00.000Z' : null,
+        createdAt: '2026-08-01T10:00:00.000Z',
+        updatedAt: '2026-08-01T10:00:00.000Z',
+        createdById: 1,
+        deletedAt,
+      });
+
+      const snapshots: RecommendationContentSnapshot[] = [
+        // Child-tagged published item under topic 11 (child of 10) + co-occurring topic 14
+        {
+          item: makeItem(101, 'قصه کتاب کوچک'),
+          topicIds: [11, 14],
+          tagIds: [1],
+          personIds: [],
+          ageGroupIds: [1], // explicit child
+        },
+        // Youth-only published item under topic 12 (child of 10) + co-occurring topic 17
+        {
+          item: makeItem(102, 'تحلیل تاریخ معاصر'),
+          topicIds: [12, 17],
+          tagIds: [2],
+          personIds: [],
+          ageGroupIds: [3], // youth only
+        },
+        // Teen-only published item under topic 13 (child of 10)
+        {
+          item: makeItem(103, 'آشنایی با مکتب‌خانه'),
+          topicIds: [13],
+          tagIds: [2],
+          personIds: [],
+          ageGroupIds: [2], // teen only
+        },
+        // Draft item under topic 16 -> must never count
+        {
+          item: makeItem(104, 'کتاب در حال نگارش', ContentStatus.Draft),
+          topicIds: [16],
+          tagIds: [],
+          personIds: [],
+          ageGroupIds: [1, 2, 3],
+        },
+        // Soft-deleted item under topic 15 -> must never count
+        {
+          item: makeItem(
+            105,
+            'کتاب حذف‌شده',
+            ContentStatus.Published,
+            '2026-08-10T00:00:00.000Z',
+          ),
+          topicIds: [15],
+          tagIds: [],
+          personIds: [],
+          ageGroupIds: [1, 2, 3],
+        },
+      ];
+
+      // 3. Strictly empty results for 0-char, whitespace-only, punctuation-only, and 1-char queries
+      for (const shortQuery of ['', '   ', 'م', '  م  ', 'a', ' ! ']) {
+        const res = computeTopicSuggestionsForQuery({
+          query: shortQuery,
+          topics,
+          snapshots,
+          allAgeGroups: ageGroups,
+          activeAgeGroup: ageGroups[2],
+        });
+        assert(
+          res.directMatches.length === 0 && res.relatedSuggestions.length === 0,
+          `Query "${shortQuery}" (< 2 normalized chars) must return empty autocomplete lists`,
+        );
+      }
+
+      // 4. >= 2 chars with Arabic Kaf ("كتاب") normalizes to "کتاب", ranks startsWith first, includes parentTitle, excludes empty/draft/deleted topics, and has ZERO overlap between direct & related
+      const youthRes = computeTopicSuggestionsForQuery({
+        query: 'كتاب',
+        topics,
+        snapshots,
+        allAgeGroups: ageGroups,
+        activeAgeGroup: ageGroups[2],
+      });
+      const directIds = youthRes.directMatches.map((m) => m.topic.id);
+      const relatedIds = youthRes.relatedSuggestions.map((m) => m.topic.id);
+
+      assert(
+        directIds.includes(10) &&
+          directIds.includes(11) &&
+          directIds.includes(12) &&
+          !directIds.includes(15) &&
+          !directIds.includes(16),
+        'Arabic "كتاب" must match active non-empty topics (10, 11, 12) and exclude empty/draft/deleted topics (15, 16)',
+      );
+      assert(
+        youthRes.directMatches[0].topic.id === 10 &&
+          youthRes.directMatches[0].matchType === 'starts_with' &&
+          youthRes.directMatches[0].publishedCount === 3,
+        'startsWith match "کتاب و مطالعه" (with 3 descendant published items) must rank strictly #1',
+      );
+      const childTopicEntry = youthRes.directMatches.find((m) => m.topic.id === 11);
+      assert(
+        Boolean(childTopicEntry) &&
+          childTopicEntry!.parentTitle === 'کتاب و مطالعه' &&
+          childTopicEntry!.matchType === 'word_starts_with',
+        'Subtopic "معرفی کتاب کودک" must carry parentTitle="کتاب و مطالعه" and matchType="word_starts_with"',
+      );
+      assert(
+        relatedIds.length > 0 &&
+          relatedIds.every((id) => !directIds.includes(id)) &&
+          (relatedIds.includes(13) || relatedIds.includes(14) || relatedIds.includes(17)),
+        'relatedSuggestions must contain non-overlapping tree/co-occurrence topics (13/14/17) with zero duplicates from directMatches',
+      );
+
+      // 5. Strict Child Zero-Leak: in child mode, youth-only (12, 17) & teen-only (13) topics must NEVER appear
+      const childRes = computeTopicSuggestionsForQuery({
+        query: 'كتاب',
+        topics,
+        snapshots,
+        allAgeGroups: ageGroups,
+        activeAgeGroup: ageGroups[0], // child
+      });
+      const childDirectIds = childRes.directMatches.map((m) => m.topic.id);
+      const childRelatedIds = childRes.relatedSuggestions.map((m) => m.topic.id);
+      const allChildIds = [...childDirectIds, ...childRelatedIds];
+
+      assert(
+        childDirectIds.includes(10) &&
+          childDirectIds.includes(11) &&
+          childRes.directMatches.find((m) => m.topic.id === 10)?.publishedCount === 1 &&
+          childRelatedIds.includes(14),
+        'In child mode, topics with child-tagged published content (10, 11, related 14) must appear with exact child publishedCount=1',
+      );
+      assert(
+        !allChildIds.includes(12) &&
+          !allChildIds.includes(13) &&
+          !allChildIds.includes(15) &&
+          !allChildIds.includes(16) &&
+          !allChildIds.includes(17),
+        'In child mode, non-child/empty/draft topics (12, 13, 15, 16, 17) must NEVER leak into directMatches or relatedSuggestions',
+      );
+
+      // 6. Safe highlight helper (normalizes Arabic Kaf/Yeh & ZWNJ without any HTML injection)
+      const range = findSafeHighlightRange('کتاب‌خوانی کودک', 'كتاب');
+      assert(
+        range !== null &&
+          'کتاب‌خوانی کودک'.slice(range.start, range.end) === 'کتاب',
+        'findSafeHighlightRange must accurately locate normalized Arabic/Persian substring safely',
       );
     },
   },

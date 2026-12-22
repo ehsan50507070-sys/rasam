@@ -3259,6 +3259,16 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
     'Unified Club Prize Delivery regressions (instant wheel/lottery delivery + mandatory shipping form & admin tracking)',
   'tests.stage48.uxPack4UnifiedPrizeDelivery.desc':
     'Verifies physical store orders enforce valid recipient/mobile/address/10-digit postalCode, wheel & lottery instant_code (auto-excluding exhausted wheel pool & enforcing uniqueCodes >= winnerCount in lotteries) and instant_file (strict SVG ban) deliver immediately, manual wheel/lottery wins start in awaiting_address with owner-only (403) edit transitioning to pending_delivery and locking once delivered, admin delivery desk enriches profile contact + persists trackingOrDeliveryCode/deliveredAt, and DB_VERSION=35 / FEATURE_FLAG_KEYS=7 / ALL_PERMISSION_KEYS=10 remain unchanged.',
+  'searchAutocomplete.clearAria': 'Clear search query',
+  'searchAutocomplete.listboxAria': 'Live topic search suggestions',
+  'searchAutocomplete.directHeading': 'Suggested Topics',
+  'searchAutocomplete.relatedHeading': 'Related & Similar Topics',
+  'searchAutocomplete.countBadge': '{count} items',
+  'searchAutocomplete.textSearchFooter': 'Search text "{query}" across all content',
+  'tests.stage48.searchTopicAutocomplete.name':
+    'Live Search Topic Autocomplete regressions (>=2 chars, Persian normalization, startsWith ranking & child zero-leak)',
+  'tests.stage48.searchTopicAutocomplete.desc':
+    'Verifies 0/1-char queries (including padded "  م  ") return empty results, >=2-char Persian/Arabic queries ("كتاب"->"کتاب") match with startsWith priority, parentTitle, and zero-overlap relatedSuggestions, empty/non-child topics never leak in child mode, safe highlight range works without HTML injection, and DB_VERSION=35 / FEATURE_FLAG_KEYS=7 / ALL_PERMISSION_KEYS=10 remain unchanged.',
 };
 
 

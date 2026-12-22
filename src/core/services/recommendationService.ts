@@ -53,6 +53,38 @@ export interface SeeAlsoQueryInput {
   limit?: number;
 }
 
+export const MIN_TOPIC_AUTOCOMPLETE_CHARS = 2;
+
+export type TopicAutocompleteMatchType =
+  | 'starts_with'
+  | 'word_starts_with'
+  | 'includes'
+  | 'related';
+
+export interface TopicAutocompleteItem {
+  topic: Topic;
+  title: string;
+  parentTitle: string | null;
+  publishedCount: number;
+  matchType: TopicAutocompleteMatchType;
+  score: number;
+}
+
+export interface TopicAutocompleteQueryInput {
+  query: string;
+  activeAgeGroup?: AgeGroup | null;
+  selectedAgeGroupIds?: readonly number[];
+  language?: 'fa' | 'en';
+  maxDirect?: number;
+  maxRelated?: number;
+}
+
+export interface TopicAutocompleteResult {
+  normalizedQuery: string;
+  directMatches: TopicAutocompleteItem[];
+  relatedSuggestions: TopicAutocompleteItem[];
+}
+
 /**
  * Backend-ready Strategy interface so local IndexedDB similarity can later be
  * swapped transparently for an API / vector-search backend provider.
@@ -60,6 +92,7 @@ export interface SeeAlsoQueryInput {
 export interface IRecommendationProvider {
   getRelatedTopics(input: RelatedTopicsQueryInput): Promise<RelatedTopicSuggestion[]>;
   getSeeAlsoRecommendations(input: SeeAlsoQueryInput): Promise<SeeAlsoRecommendationItem[]>;
+  suggestTopicsForQuery(input: TopicAutocompleteQueryInput): Promise<TopicAutocompleteResult>;
 }
 
 function getChildAgeGroupIdSet(
@@ -357,6 +390,331 @@ export function computeRelatedTopics(params: {
   });
 
   return ranked.slice(0, maxResults);
+}
+
+function evaluateTopicTextMatch(
+  normalizedText: string,
+  normalizedQuery: string,
+  compactQuery: string,
+  queryTokens: readonly string[],
+  tierOffset: number,
+): { matchType: 'starts_with' | 'word_starts_with' | 'includes'; score: number } | null {
+  if (!normalizedText) {
+    return null;
+  }
+
+  const compactText = normalizedText.replace(/\s+/g, '');
+
+  if (
+    normalizedText.startsWith(normalizedQuery) ||
+    (compactQuery.length >= MIN_TOPIC_AUTOCOMPLETE_CHARS &&
+      compactText.startsWith(compactQuery))
+  ) {
+    return { matchType: 'starts_with', score: 300 - tierOffset };
+  }
+
+  const words = normalizedText.split(' ').filter((w) => w.length > 0);
+  if (
+    words.some((word) => word.startsWith(normalizedQuery)) ||
+    (queryTokens.length > 1 &&
+      queryTokens.every(
+        (tok) => words.some((word) => word.startsWith(tok)) || normalizedText.includes(tok),
+      ) &&
+      words.some((word) => word.startsWith(queryTokens[0])))
+  ) {
+    return { matchType: 'word_starts_with', score: 220 - tierOffset };
+  }
+
+  if (
+    normalizedText.includes(normalizedQuery) ||
+    (compactQuery.length >= MIN_TOPIC_AUTOCOMPLETE_CHARS &&
+      compactText.includes(compactQuery))
+  ) {
+    return { matchType: 'includes', score: 140 - tierOffset };
+  }
+
+  if (
+    queryTokens.length > 1 &&
+    queryTokens.every((tok) => normalizedText.includes(tok) || compactText.includes(tok))
+  ) {
+    return { matchType: 'includes', score: 120 - tierOffset };
+  }
+
+  return null;
+}
+
+/**
+ * Pure Search Autocomplete engine for live topic suggestions while typing (>= 2 normalized chars).
+ * Guarantees:
+ * 1. Returns empty arrays whenever trimmed/normalized query has < 2 characters.
+ * 2. Splits results cleanly into `directMatches` (startsWith > word-start > includes)
+ *    and `relatedSuggestions` (tree family + content/tag co-occurrence) with zero duplicates.
+ * 3. Anti-dead-end: only topics with publishedCount >= 1 in the active age filter are suggested.
+ * 4. Strict child zero-leak: when activeAgeGroup is 'child', only topics containing at least
+ *    one Published, non-deleted content explicitly tagged with 'child' can ever be suggested.
+ */
+export function computeTopicSuggestionsForQuery(params: {
+  query: string;
+  topics: readonly Topic[];
+  snapshots: readonly RecommendationContentSnapshot[];
+  allAgeGroups: readonly AgeGroup[];
+  activeAgeGroup?: AgeGroup | null;
+  selectedAgeGroupIds?: readonly number[];
+  language?: 'fa' | 'en';
+  normalizer?: SearchNormalizer;
+  maxDirect?: number;
+  maxRelated?: number;
+}): TopicAutocompleteResult {
+  const {
+    query,
+    topics,
+    snapshots,
+    allAgeGroups,
+    activeAgeGroup = null,
+    selectedAgeGroupIds = [],
+    normalizer = new SearchNormalizer(),
+    maxDirect = 5,
+    maxRelated = 4,
+  } = params;
+
+  const trimmed = (query ?? '').trim();
+  const normalizedQuery = normalizer.normalize(trimmed);
+  const compactQuery = normalizedQuery.replace(/\s+/g, '');
+
+  if (
+    normalizedQuery.length < MIN_TOPIC_AUTOCOMPLETE_CHARS ||
+    compactQuery.length < MIN_TOPIC_AUTOCOMPLETE_CHARS
+  ) {
+    return {
+      normalizedQuery: '',
+      directMatches: [],
+      relatedSuggestions: [],
+    };
+  }
+
+  const directLimit = Math.max(0, Math.min(10, Math.floor(maxDirect)));
+  const relatedLimit = Math.max(0, Math.min(10, Math.floor(maxRelated)));
+
+  const activeTopics = topics.filter((t) => t.isActive);
+  if (activeTopics.length === 0) {
+    return { normalizedQuery, directMatches: [], relatedSuggestions: [] };
+  }
+
+  const eligibleSnapshots = snapshots.filter((snap) =>
+    isSnapshotAllowedForRelatedTopics(snap, allAgeGroups, activeAgeGroup, selectedAgeGroupIds),
+  );
+  if (eligibleSnapshots.length === 0) {
+    return { normalizedQuery, directMatches: [], relatedSuggestions: [] };
+  }
+
+  const topicById = new Map<number, Topic>(activeTopics.map((t) => [t.id, t]));
+  const descendantsByTopic = buildDescendantTopicMap(activeTopics);
+
+  // Compute eligible published count per topic (including descendants, matching catalog tree filter)
+  const publishedCountByTopic = new Map<number, number>();
+  for (const topic of activeTopics) {
+    const branchIds = descendantsByTopic.get(topic.id) ?? new Set<number>([topic.id]);
+    let count = 0;
+    for (const snap of eligibleSnapshots) {
+      if (snap.topicIds.some((tid) => branchIds.has(tid))) {
+        count += 1;
+      }
+    }
+    publishedCountByTopic.set(topic.id, count);
+  }
+
+  const resolveParentTitle = (topic: Topic): string | null => {
+    if (topic.parentId === null) {
+      return null;
+    }
+    return topicById.get(topic.parentId)?.name ?? null;
+  };
+
+  const queryTokens = normalizedQuery.split(' ').filter((tok) => tok.length > 0);
+
+  // 1. Direct topic title/slug matches
+  const directCandidates: TopicAutocompleteItem[] = [];
+  for (const topic of activeTopics) {
+    const publishedCount = publishedCountByTopic.get(topic.id) ?? 0;
+    if (publishedCount <= 0) {
+      continue;
+    }
+
+    const normName = normalizer.normalize(topic.name);
+    const normSlug = normalizer.normalize(topic.slug.replace(/[-_]+/g, ' '));
+
+    const nameMatch = evaluateTopicTextMatch(
+      normName,
+      normalizedQuery,
+      compactQuery,
+      queryTokens,
+      0,
+    );
+    const slugMatch =
+      nameMatch === null
+        ? evaluateTopicTextMatch(normSlug, normalizedQuery, compactQuery, queryTokens, 25)
+        : null;
+
+    const bestMatch = nameMatch ?? slugMatch;
+    if (!bestMatch) {
+      continue;
+    }
+
+    directCandidates.push({
+      topic,
+      title: topic.name,
+      parentTitle: resolveParentTitle(topic),
+      publishedCount,
+      matchType: bestMatch.matchType,
+      score: bestMatch.score,
+    });
+  }
+
+  directCandidates.sort((a, b) => {
+    if (b.score !== a.score) {
+      return b.score - a.score;
+    }
+    if (b.publishedCount !== a.publishedCount) {
+      return b.publishedCount - a.publishedCount;
+    }
+    if (a.topic.sortOrder !== b.topic.sortOrder) {
+      return a.topic.sortOrder - b.topic.sortOrder;
+    }
+    return a.topic.id - b.topic.id;
+  });
+
+  const directMatches = directCandidates.slice(0, directLimit);
+  const directIds = new Set<number>(directMatches.map((item) => item.topic.id));
+
+  // 2. Related & similar topics (strictly non-overlapping with directMatches)
+  const relatedScores = new Map<number, number>();
+  const addRelatedScore = (topicId: number, points: number) => {
+    if (directIds.has(topicId) || !topicById.has(topicId)) {
+      return;
+    }
+    if ((publishedCountByTopic.get(topicId) ?? 0) <= 0) {
+      return;
+    }
+    relatedScores.set(topicId, (relatedScores.get(topicId) ?? 0) + points);
+  };
+
+  if (directIds.size > 0) {
+    // 2a. Tree family of directly matched topics (children, parent, siblings)
+    for (const seedId of directIds) {
+      const seed = topicById.get(seedId);
+      if (!seed) {
+        continue;
+      }
+      if (seed.parentId !== null) {
+        addRelatedScore(seed.parentId, 5);
+      }
+      for (const candidate of activeTopics) {
+        if (candidate.id === seedId || directIds.has(candidate.id)) {
+          continue;
+        }
+        if (candidate.parentId === seedId) {
+          addRelatedScore(candidate.id, 6);
+        } else if (seed.parentId !== null && candidate.parentId === seed.parentId) {
+          addRelatedScore(candidate.id, 4);
+        }
+      }
+    }
+
+    // 2b. Co-occurring topics on shared eligible published content & shared tags
+    const seedBranchIds = new Set<number>();
+    for (const seedId of directIds) {
+      const branch = descendantsByTopic.get(seedId);
+      if (branch) {
+        for (const id of branch) {
+          seedBranchIds.add(id);
+        }
+      } else {
+        seedBranchIds.add(seedId);
+      }
+    }
+
+    const seedTagIds = new Set<number>();
+    for (const snap of eligibleSnapshots) {
+      if (!snap.topicIds.some((tid) => seedBranchIds.has(tid))) {
+        continue;
+      }
+      for (const tid of snap.topicIds) {
+        if (!directIds.has(tid)) {
+          addRelatedScore(tid, 3);
+        }
+      }
+      for (const tagId of snap.tagIds) {
+        seedTagIds.add(tagId);
+      }
+    }
+
+    if (seedTagIds.size > 0) {
+      for (const snap of eligibleSnapshots) {
+        if (!snap.tagIds.some((tagId) => seedTagIds.has(tagId))) {
+          continue;
+        }
+        for (const tid of snap.topicIds) {
+          if (!directIds.has(tid)) {
+            addRelatedScore(tid, 1);
+          }
+        }
+      }
+    }
+  } else {
+    // Fallback: if no topic title directly matches, infer related topics from matching eligible published items
+    for (const snap of eligibleSnapshots) {
+      const haystack =
+        snap.item.searchText ||
+        normalizer.normalize(`${snap.item.title} ${snap.item.summary}`);
+      const compactHay = haystack.replace(/\s+/g, '');
+      const matchesContent =
+        haystack.includes(normalizedQuery) ||
+        (compactQuery.length >= MIN_TOPIC_AUTOCOMPLETE_CHARS &&
+          compactHay.includes(compactQuery));
+      if (!matchesContent) {
+        continue;
+      }
+      for (const tid of snap.topicIds) {
+        addRelatedScore(tid, 3);
+      }
+    }
+  }
+
+  const relatedCandidates: TopicAutocompleteItem[] = [];
+  for (const [topicId, score] of relatedScores.entries()) {
+    const topic = topicById.get(topicId);
+    const publishedCount = publishedCountByTopic.get(topicId) ?? 0;
+    if (!topic || publishedCount <= 0 || score <= 0 || directIds.has(topicId)) {
+      continue;
+    }
+    relatedCandidates.push({
+      topic,
+      title: topic.name,
+      parentTitle: resolveParentTitle(topic),
+      publishedCount,
+      matchType: 'related',
+      score,
+    });
+  }
+
+  relatedCandidates.sort((a, b) => {
+    if (b.score !== a.score) {
+      return b.score - a.score;
+    }
+    if (b.publishedCount !== a.publishedCount) {
+      return b.publishedCount - a.publishedCount;
+    }
+    if (a.topic.sortOrder !== b.topic.sortOrder) {
+      return a.topic.sortOrder - b.topic.sortOrder;
+    }
+    return a.topic.id - b.topic.id;
+  });
+
+  return {
+    normalizedQuery,
+    directMatches,
+    relatedSuggestions: relatedCandidates.slice(0, relatedLimit),
+  };
 }
 
 export function resolveContentRouteHash(item: Pick<ContentItem, 'format' | 'slug'>): string {
@@ -671,6 +1029,32 @@ export class LocalContentSimilarityStrategy implements IRecommendationProvider {
       limit: input.limit,
     });
   }
+  public async suggestTopicsForQuery(
+    input: TopicAutocompleteQueryInput,
+  ): Promise<TopicAutocompleteResult> {
+    const normalizedPreview = this.normalizer.normalize((input.query ?? '').trim());
+    if (normalizedPreview.replace(/\s+/g, '').length < MIN_TOPIC_AUTOCOMPLETE_CHARS) {
+      return {
+        normalizedQuery: '',
+        directMatches: [],
+        relatedSuggestions: [],
+      };
+    }
+
+    const { snapshots, topics, allAgeGroups } = await this.loadSnapshotsAsync();
+    return computeTopicSuggestionsForQuery({
+      query: input.query,
+      topics,
+      snapshots,
+      allAgeGroups,
+      activeAgeGroup: input.activeAgeGroup,
+      selectedAgeGroupIds: input.selectedAgeGroupIds,
+      language: input.language,
+      normalizer: this.normalizer,
+      maxDirect: input.maxDirect,
+      maxRelated: input.maxRelated,
+    });
+  }
 }
 
 export class RecommendationService {
@@ -690,5 +1074,11 @@ export class RecommendationService {
     input: SeeAlsoQueryInput,
   ): Promise<SeeAlsoRecommendationItem[]> {
     return this.provider.getSeeAlsoRecommendations(input);
+  }
+
+  public suggestTopicsForQuery(
+    input: TopicAutocompleteQueryInput,
+  ): Promise<TopicAutocompleteResult> {
+    return this.provider.suggestTopicsForQuery(input);
   }
 }

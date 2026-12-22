@@ -1749,6 +1749,12 @@ export const faPublicResources = {
   "club.shipping.error.invalidPostalCode": "کد پستی باید دقیقاً ۱۰ رقم عددی باشد.",
   "club.shipping.error.invalidShipping": "اطلاعات تحویل واردشده کامل یا معتبر نیست. لطفاً فیلدها را بررسی کنید.",
   "club.shipping.error.orderNotEditable": "این سفارش دیگر قابل ویرایش نیست (تحویل داده شده یا لغو شده است).",
+  "searchAutocomplete.clearAria": "پاک کردن عبارت جستجو",
+  "searchAutocomplete.listboxAria": "پیشنهادهای زنده موضوعات جستجو",
+  "searchAutocomplete.directHeading": "موضوعات پیشنهادی",
+  "searchAutocomplete.relatedHeading": "موضوعات مرتبط و مشابه",
+  "searchAutocomplete.countBadge": "{count} محتوا",
+  "searchAutocomplete.textSearchFooter": "جستجوی متنی برای «{query}» در همه محتواها",
 } as const;
 
 
