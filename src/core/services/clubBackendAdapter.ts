@@ -4,7 +4,10 @@ import {
   ContentRequestStatus,
   type ContentRequestItem,
 } from '../domain/requests';
-import { validateClubStoreImageDataUrl } from './clubStoreImageService';
+import {
+  validateClubExternalHttpsUrl,
+  validateClubStoreImageDataUrl,
+} from './clubStoreImageService';
 
 export type ClubAdapterMode = 'local_preview' | 'backend_http';
 
@@ -163,15 +166,33 @@ export interface ClubDailyLoginClaimOutcome {
   reasonCode?: 'ALREADY_CLAIMED_TODAY' | 'DAILY_TOTAL_CAP_REACHED' | 'ZERO_REWARD';
 }
 
+export type ClubStoreDeliveryType =
+  | 'instant_code'
+  | 'instant_file'
+  | 'manual_delivery';
+
+export type ClubStoreCodeMode = 'single_shared' | 'unique_pool';
+
 export interface ClubStoreItem {
   id: string;
   title: string;
   description: string;
   imageDataUrl?: string;
   coinPrice: number;
-  /** null means unlimited stock */
+  /** null means unlimited stock (for unique_pool, always synced with uniqueCodes.length) */
   stock: number | null;
   isActive: boolean;
+  /** Defaults to 'manual_delivery' for backward compatibility with legacy records */
+  deliveryType: ClubStoreDeliveryType;
+  /** Used when deliveryType === 'instant_code' */
+  codeMode?: ClubStoreCodeMode;
+  sharedCode?: string;
+  uniqueCodes?: string[];
+  /** Used when deliveryType === 'instant_file' */
+  digitalFileId?: string;
+  digitalFileName?: string;
+  digitalExternalUrl?: string;
+  /** Used when deliveryType === 'manual_delivery' */
   deliveryHint?: string;
   order: number;
   createdAt: string;
@@ -186,6 +207,13 @@ export interface ClubStoreItemInput {
   coinPrice: number;
   stock: number | null;
   isActive: boolean;
+  deliveryType?: ClubStoreDeliveryType;
+  codeMode?: ClubStoreCodeMode;
+  sharedCode?: string | null;
+  uniqueCodes?: readonly string[] | string | null;
+  digitalFileId?: string | null;
+  digitalFileName?: string | null;
+  digitalExternalUrl?: string | null;
   deliveryHint?: string;
   order?: number;
 }
@@ -202,6 +230,11 @@ export interface ClubOrder {
   itemId?: string;
   itemTitle: string;
   coinCost: number;
+  deliveryType: ClubStoreDeliveryType;
+  deliveredCode?: string;
+  deliveredFileId?: string;
+  deliveredFileName?: string;
+  deliveredExternalUrl?: string;
   userNote?: string;
   status: ClubOrderStatus;
   adminNote?: string;
@@ -242,7 +275,14 @@ export interface ClubUpdateOrderStatusOutcome {
   reasonCode?: 'ORDER_NOT_FOUND' | 'INVALID_STATUS';
 }
 
-export type ClubWheelRewardType = 'coins' | 'custom_prize' | 'empty';
+/** Maximum bonus free spins a user can earn from landing on 'extra_spin' in one calendar day */
+export const CLUB_WHEEL_MAX_DAILY_EXTRA_SPINS = 5;
+
+export type ClubWheelRewardType =
+  | 'coins'
+  | 'custom_prize'
+  | 'extra_spin'
+  | 'empty';
 
 export interface ClubWheelSegment {
   id: string;
@@ -288,16 +328,16 @@ export const SUGGESTED_CLUB_WHEEL_SEGMENTS: readonly ClubWheelSegment[] = [
     label: '۱۰ سکه',
     rewardType: 'coins',
     coinAmount: 10,
-    weight: 30,
+    weight: 28,
     colorHex: '#0f766e',
     isActive: true,
   },
   {
-    id: 'tpl_empty_1',
+    id: 'tpl_extra_spin_1',
     label: 'شانس مجدد',
-    rewardType: 'empty',
-    weight: 25,
-    colorHex: '#64748b',
+    rewardType: 'extra_spin',
+    weight: 16,
+    colorHex: '#0284c7',
     isActive: true,
   },
   {
@@ -310,12 +350,11 @@ export const SUGGESTED_CLUB_WHEEL_SEGMENTS: readonly ClubWheelSegment[] = [
     isActive: true,
   },
   {
-    id: 'tpl_coins_5',
-    label: '۵ سکه',
-    rewardType: 'coins',
-    coinAmount: 5,
-    weight: 18,
-    colorHex: '#0369a1',
+    id: 'tpl_empty_1',
+    label: 'پوچ',
+    rewardType: 'empty',
+    weight: 20,
+    colorHex: '#64748b',
     isActive: true,
   },
   {
@@ -323,7 +362,7 @@ export const SUGGESTED_CLUB_WHEEL_SEGMENTS: readonly ClubWheelSegment[] = [
     label: 'هدیه فرهنگی',
     rewardType: 'custom_prize',
     prizeTitle: 'کتاب هدیه فرهنگی رسام',
-    weight: 4,
+    weight: 6,
     colorHex: '#7c2d12',
     isActive: true,
   },
@@ -332,7 +371,7 @@ export const SUGGESTED_CLUB_WHEEL_SEGMENTS: readonly ClubWheelSegment[] = [
     label: '۵۰ سکه ویژه',
     rewardType: 'coins',
     coinAmount: 50,
-    weight: 5,
+    weight: 12,
     colorHex: '#047857',
     isActive: true,
   },
@@ -344,6 +383,8 @@ export interface ClubWheelUserStatus {
   activeSegmentsCount: number;
   freeSpinsUsedToday: number;
   freeSpinsRemainingToday: number;
+  bonusFreeSpinsEarnedToday: number;
+  maxBonusSpinsPerDay: number;
   paidSpinsUsedToday: number;
   paidSpinsRemainingToday: number;
   nextSpinMode: 'free' | 'paid' | 'none';
@@ -364,6 +405,8 @@ export interface ClubWheelSpinOutcome {
   spinMode?: 'free' | 'paid';
   coinsSpent: number;
   coinsWon: number;
+  grantedExtraSpin: boolean;
+  extraSpinCapReached?: boolean;
   newBalance: number;
   orderId?: number;
   order?: ClubOrder;
@@ -652,6 +695,46 @@ function generateClubRecordId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+export function parseClubUniqueCodesList(
+  raw: readonly string[] | string | null | undefined,
+): string[] {
+  const sourceLines = Array.isArray(raw)
+    ? raw
+    : typeof raw === 'string'
+      ? raw.split(/\r?\n/)
+      : [];
+  const cleaned: string[] = [];
+  for (const line of sourceLines) {
+    if (typeof line !== 'string') {
+      continue;
+    }
+    const normalized = sanitizeClubText(line, 160);
+    if (normalized.length > 0) {
+      cleaned.push(normalized);
+      if (cleaned.length >= 5000) {
+        break;
+      }
+    }
+  }
+  return cleaned;
+}
+
+export function getEffectiveStoreItemStock(
+  item: Pick<ClubStoreItem, 'deliveryType' | 'codeMode' | 'uniqueCodes' | 'stock'>,
+): number | null {
+  if (item.deliveryType === 'instant_code' && item.codeMode === 'unique_pool') {
+    return Array.isArray(item.uniqueCodes) ? item.uniqueCodes.length : 0;
+  }
+  return item.stock;
+}
+
+function normalizeStoreDeliveryType(raw: unknown): ClubStoreDeliveryType {
+  if (raw === 'instant_code' || raw === 'instant_file' || raw === 'manual_delivery') {
+    return raw;
+  }
+  return 'manual_delivery';
+}
+
 export function parseClubStoreItemsJson(
   rawJson: string | null | undefined,
 ): ClubStoreItem[] {
@@ -681,10 +764,56 @@ export function parseClubStoreItemsJson(
       if (coinPrice < 1) {
         continue;
       }
-      const stock: number | null =
+      const deliveryType = normalizeStoreDeliveryType(rec.deliveryType);
+      const codeMode: ClubStoreCodeMode | undefined =
+        deliveryType === 'instant_code'
+          ? rec.codeMode === 'unique_pool'
+            ? 'unique_pool'
+            : 'single_shared'
+          : undefined;
+      const sharedCode =
+        deliveryType === 'instant_code' && codeMode === 'single_shared'
+          ? sanitizeClubText(typeof rec.sharedCode === 'string' ? rec.sharedCode : '', 160) ||
+            undefined
+          : undefined;
+      const uniqueCodes =
+        deliveryType === 'instant_code' && codeMode === 'unique_pool'
+          ? parseClubUniqueCodesList(
+              Array.isArray(rec.uniqueCodes)
+                ? (rec.uniqueCodes as string[])
+                : typeof rec.uniqueCodes === 'string'
+                  ? rec.uniqueCodes
+                  : [],
+            )
+          : undefined;
+
+      const digitalFileId =
+        deliveryType === 'instant_file' &&
+        typeof rec.digitalFileId === 'string' &&
+        rec.digitalFileId.trim().length > 0
+          ? rec.digitalFileId.trim().slice(0, 200)
+          : undefined;
+      const digitalFileName =
+        deliveryType === 'instant_file' &&
+        typeof rec.digitalFileName === 'string' &&
+        rec.digitalFileName.trim().length > 0
+          ? sanitizeClubText(rec.digitalFileName, 180)
+          : undefined;
+      const urlCheck =
+        deliveryType === 'instant_file'
+          ? validateClubExternalHttpsUrl(rec.digitalExternalUrl)
+          : { valid: true, normalized: undefined };
+      const digitalExternalUrl = urlCheck.valid ? urlCheck.normalized : undefined;
+
+      const rawStock: number | null =
         rec.stock === null || rec.stock === undefined
           ? null
           : clampInt(rec.stock, 0, 1_000_000, 0);
+      const stock: number | null =
+        deliveryType === 'instant_code' && codeMode === 'unique_pool'
+          ? (uniqueCodes?.length ?? 0)
+          : rawStock;
+
       const imgCheck = validateClubStoreImageDataUrl(rec.imageDataUrl);
       const imageDataUrl = imgCheck.valid ? imgCheck.normalized : undefined;
       const id =
@@ -720,6 +849,13 @@ export function parseClubStoreItemsJson(
         coinPrice,
         stock,
         isActive: rec.isActive !== false,
+        deliveryType,
+        ...(codeMode ? { codeMode } : {}),
+        ...(sharedCode ? { sharedCode } : {}),
+        ...(uniqueCodes ? { uniqueCodes } : {}),
+        ...(digitalFileId ? { digitalFileId } : {}),
+        ...(digitalFileName ? { digitalFileName } : {}),
+        ...(digitalExternalUrl ? { digitalExternalUrl } : {}),
         ...(deliveryHint ? { deliveryHint } : {}),
         order,
         createdAt,
@@ -748,19 +884,92 @@ export function validateClubStoreItemInput(
   ) {
     return { valid: false, errorCode: 'INVALID_COIN_PRICE' };
   }
-  if (
-    input.stock !== null &&
-    (!Number.isInteger(input.stock) || input.stock < 0 || input.stock > 1_000_000)
-  ) {
-    return { valid: false, errorCode: 'INVALID_STOCK' };
+  const deliveryType = normalizeStoreDeliveryType(
+    input.deliveryType ?? existing?.deliveryType ?? 'manual_delivery',
+  );
+
+  let codeMode: ClubStoreCodeMode | undefined;
+  let sharedCode: string | undefined;
+  let uniqueCodes: string[] | undefined;
+  let digitalFileId: string | undefined;
+  let digitalFileName: string | undefined;
+  let digitalExternalUrl: string | undefined;
+  let normalizedStock: number | null = input.stock;
+
+  if (deliveryType === 'instant_code') {
+    codeMode = input.codeMode === 'unique_pool' ? 'unique_pool' : 'single_shared';
+    if (codeMode === 'single_shared') {
+      const cleanedShared = sanitizeClubText(input.sharedCode ?? '', 160);
+      if (cleanedShared.length < 2) {
+        return { valid: false, errorCode: 'INVALID_SHARED_CODE' };
+      }
+      sharedCode = cleanedShared;
+      if (
+        normalizedStock !== null &&
+        (!Number.isInteger(normalizedStock) ||
+          normalizedStock < 0 ||
+          normalizedStock > 1_000_000)
+      ) {
+        return { valid: false, errorCode: 'INVALID_STOCK' };
+      }
+    } else {
+      const parsedCodes = parseClubUniqueCodesList(input.uniqueCodes);
+      if (parsedCodes.length === 0 && !existing) {
+        return { valid: false, errorCode: 'INVALID_UNIQUE_CODES' };
+      }
+      uniqueCodes = parsedCodes;
+      normalizedStock = parsedCodes.length;
+    }
+  } else if (deliveryType === 'instant_file') {
+    if (
+      normalizedStock !== null &&
+      (!Number.isInteger(normalizedStock) ||
+        normalizedStock < 0 ||
+        normalizedStock > 1_000_000)
+    ) {
+      return { valid: false, errorCode: 'INVALID_STOCK' };
+    }
+    const rawFileId =
+      typeof input.digitalFileId === 'string' ? input.digitalFileId.trim() : '';
+    const rawFileName =
+      typeof input.digitalFileName === 'string'
+        ? sanitizeClubText(input.digitalFileName, 180)
+        : '';
+    const urlCheck = validateClubExternalHttpsUrl(input.digitalExternalUrl);
+    if (!urlCheck.valid) {
+      return { valid: false, errorCode: 'INVALID_DIGITAL_URL' };
+    }
+    if (rawFileId.length > 0) {
+      digitalFileId = rawFileId.slice(0, 200);
+      digitalFileName = rawFileName || 'digital-reward';
+    }
+    if (urlCheck.normalized) {
+      digitalExternalUrl = urlCheck.normalized;
+    }
+    if (!digitalFileId && !digitalExternalUrl) {
+      return { valid: false, errorCode: 'MISSING_DIGITAL_DELIVERY_ASSET' };
+    }
+  } else {
+    if (
+      normalizedStock !== null &&
+      (!Number.isInteger(normalizedStock) ||
+        normalizedStock < 0 ||
+        normalizedStock > 1_000_000)
+    ) {
+      return { valid: false, errorCode: 'INVALID_STOCK' };
+    }
   }
+
   const imgCheck = validateClubStoreImageDataUrl(input.imageDataUrl);
   if (!imgCheck.valid) {
     return { valid: false, errorCode: 'INVALID_ITEM_IMAGE' };
   }
 
   const description = sanitizeClubText(input.description ?? '', 500);
-  const deliveryHint = sanitizeClubText(input.deliveryHint ?? '', 240);
+  const deliveryHint =
+    deliveryType === 'manual_delivery'
+      ? sanitizeClubText(input.deliveryHint ?? '', 240)
+      : '';
   const id =
     existing?.id ??
     (typeof input.id === 'string' && input.id.trim().length > 0
@@ -779,8 +988,15 @@ export function validateClubStoreItemInput(
       description,
       ...(imgCheck.normalized ? { imageDataUrl: imgCheck.normalized } : {}),
       coinPrice: input.coinPrice,
-      stock: input.stock,
+      stock: normalizedStock,
       isActive: Boolean(input.isActive),
+      deliveryType,
+      ...(codeMode ? { codeMode } : {}),
+      ...(sharedCode ? { sharedCode } : {}),
+      ...(uniqueCodes ? { uniqueCodes } : {}),
+      ...(digitalFileId ? { digitalFileId } : {}),
+      ...(digitalFileName ? { digitalFileName } : {}),
+      ...(digitalExternalUrl ? { digitalExternalUrl } : {}),
       ...(deliveryHint ? { deliveryHint } : {}),
       order,
       createdAt: existing?.createdAt ?? nowIso,
@@ -823,6 +1039,7 @@ export function parseClubWheelConfigJson(
       const rewardType: ClubWheelRewardType =
         s.rewardType === 'coins' ||
         s.rewardType === 'custom_prize' ||
+        s.rewardType === 'extra_spin' ||
         s.rewardType === 'empty'
           ? s.rewardType
           : 'empty';
@@ -858,6 +1075,15 @@ export function parseClubWheelConfigJson(
           label,
           rewardType: 'custom_prize',
           prizeTitle,
+          weight,
+          colorHex,
+          isActive: s.isActive !== false,
+        });
+      } else if (rewardType === 'extra_spin') {
+        segments.push({
+          id,
+          label,
+          rewardType: 'extra_spin',
           weight,
           colorHex,
           isActive: s.isActive !== false,
@@ -967,6 +1193,15 @@ export function validateClubWheelConfigInput(
         colorHex,
         isActive: Boolean(seg.isActive),
       });
+    } else if (seg.rewardType === 'extra_spin') {
+      normalizedSegments.push({
+        id,
+        label,
+        rewardType: 'extra_spin',
+        weight: seg.weight,
+        colorHex,
+        isActive: Boolean(seg.isActive),
+      });
     } else if (seg.rewardType === 'empty') {
       normalizedSegments.push({
         id,
@@ -1019,6 +1254,11 @@ interface ClubOrderStoredPayload {
   itemId?: string;
   itemTitle: string;
   coinCost: number;
+  deliveryType?: ClubStoreDeliveryType;
+  deliveredCode?: string;
+  deliveredFileId?: string;
+  deliveredFileName?: string;
+  deliveredExternalUrl?: string;
   userNote?: string;
   orderStatus: ClubOrderStatus;
   adminNote?: string;
@@ -1035,6 +1275,7 @@ interface ClubWheelSpinStoredPayload {
   rewardType: ClubWheelRewardType;
   coinsSpent: number;
   coinsWon: number;
+  grantedExtraSpin?: boolean;
   orderId?: number;
 }
 
@@ -1110,6 +1351,7 @@ function toClubOrder(item: ContentRequestItem): ClubOrder | null {
     payload.orderStatus === 'delivered' || payload.orderStatus === 'cancelled'
       ? payload.orderStatus
       : 'pending_delivery';
+  const deliveryType = normalizeStoreDeliveryType(payload.deliveryType);
   const itemTitle =
     typeof payload.itemTitle === 'string' && payload.itemTitle.trim().length > 0
       ? payload.itemTitle.trim()
@@ -1127,6 +1369,22 @@ function toClubOrder(item: ContentRequestItem): ClubOrder | null {
     typeof payload.itemId === 'string' && payload.itemId.trim().length > 0
       ? payload.itemId.trim()
       : undefined;
+  const deliveredCode =
+    typeof payload.deliveredCode === 'string' && payload.deliveredCode.trim().length > 0
+      ? payload.deliveredCode.trim()
+      : undefined;
+  const deliveredFileId =
+    typeof payload.deliveredFileId === 'string' &&
+    payload.deliveredFileId.trim().length > 0
+      ? payload.deliveredFileId.trim()
+      : undefined;
+  const deliveredFileName =
+    typeof payload.deliveredFileName === 'string' &&
+    payload.deliveredFileName.trim().length > 0
+      ? payload.deliveredFileName.trim()
+      : undefined;
+  const urlCheck = validateClubExternalHttpsUrl(payload.deliveredExternalUrl);
+  const deliveredExternalUrl = urlCheck.valid ? urlCheck.normalized : undefined;
   const userNote =
     typeof payload.userNote === 'string' && payload.userNote.trim().length > 0
       ? payload.userNote.trim()
@@ -1144,6 +1402,11 @@ function toClubOrder(item: ContentRequestItem): ClubOrder | null {
     ...(itemId ? { itemId } : {}),
     itemTitle,
     coinCost,
+    deliveryType,
+    ...(deliveredCode ? { deliveredCode } : {}),
+    ...(deliveredFileId ? { deliveredFileId } : {}),
+    ...(deliveredFileName ? { deliveredFileName } : {}),
+    ...(deliveredExternalUrl ? { deliveredExternalUrl } : {}),
     ...(userNote ? { userNote } : {}),
     status,
     ...(adminNote ? { adminNote } : {}),
@@ -1166,7 +1429,9 @@ function toClubWheelSpinRecord(
   }
   const spinMode: 'free' | 'paid' = payload.spinMode === 'paid' ? 'paid' : 'free';
   const rewardType: ClubWheelRewardType =
-    payload.rewardType === 'coins' || payload.rewardType === 'custom_prize'
+    payload.rewardType === 'coins' ||
+    payload.rewardType === 'custom_prize' ||
+    payload.rewardType === 'extra_spin'
       ? payload.rewardType
       : 'empty';
   return {
@@ -1190,6 +1455,7 @@ function toClubWheelSpinRecord(
       typeof payload.coinsWon === 'number' && Number.isFinite(payload.coinsWon)
         ? Math.max(0, Math.floor(payload.coinsWon))
         : 0,
+    grantedExtraSpin: Boolean(payload.grantedExtraSpin),
     ...(typeof payload.orderId === 'number' ? { orderId: payload.orderId } : {}),
     createdAt: item.createdAt,
   };
@@ -1797,7 +2063,57 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       };
     }
 
-    if (target.stock !== null && target.stock <= 0) {
+    const deliveryType = normalizeStoreDeliveryType(target.deliveryType);
+    const isUniqueCodePool =
+      deliveryType === 'instant_code' && target.codeMode === 'unique_pool';
+    const currentPool = isUniqueCodePool
+      ? parseClubUniqueCodesList(target.uniqueCodes)
+      : [];
+
+    if (isUniqueCodePool) {
+      if (currentPool.length <= 0) {
+        return {
+          ok: false,
+          purchased: false,
+          newBalance: currentBalance,
+          reasonCode: 'OUT_OF_STOCK',
+        };
+      }
+    } else if (deliveryType === 'instant_code') {
+      if (!target.sharedCode || !target.sharedCode.trim()) {
+        return {
+          ok: false,
+          purchased: false,
+          newBalance: currentBalance,
+          reasonCode: 'ITEM_INACTIVE',
+        };
+      }
+      if (target.stock !== null && target.stock <= 0) {
+        return {
+          ok: false,
+          purchased: false,
+          newBalance: currentBalance,
+          reasonCode: 'OUT_OF_STOCK',
+        };
+      }
+    } else if (deliveryType === 'instant_file') {
+      if (!target.digitalFileId?.trim() && !target.digitalExternalUrl?.trim()) {
+        return {
+          ok: false,
+          purchased: false,
+          newBalance: currentBalance,
+          reasonCode: 'ITEM_INACTIVE',
+        };
+      }
+      if (target.stock !== null && target.stock <= 0) {
+        return {
+          ok: false,
+          purchased: false,
+          newBalance: currentBalance,
+          reasonCode: 'OUT_OF_STOCK',
+        };
+      }
+    } else if (target.stock !== null && target.stock <= 0) {
       return {
         ok: false,
         purchased: false,
@@ -1827,6 +2143,7 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       metadata: {
         itemId: target.id,
         coinPrice: target.coinPrice,
+        deliveryType,
       },
     });
 
@@ -1841,17 +2158,50 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
 
     const nowIso = effectiveNow.toISOString();
     let updatedItem: ClubStoreItem = target;
-    if (target.stock !== null) {
+    let deliveredCode: string | undefined;
+    let deliveredFileId: string | undefined;
+    let deliveredFileName: string | undefined;
+    let deliveredExternalUrl: string | undefined;
+
+    if (isUniqueCodePool) {
+      const [poppedCode, ...remainingCodes] = currentPool;
+      deliveredCode = poppedCode;
       updatedItem = {
         ...target,
-        stock: Math.max(0, target.stock - 1),
+        uniqueCodes: remainingCodes,
+        stock: remainingCodes.length,
         updatedAt: nowIso,
       };
       const nextItems = storeItems.map((it, i) => (i === idx ? updatedItem : it));
       await persistStoreItems(nextItems);
+    } else {
+      if (deliveryType === 'instant_code') {
+        deliveredCode = target.sharedCode?.trim();
+      } else if (deliveryType === 'instant_file') {
+        deliveredFileId = target.digitalFileId?.trim() || undefined;
+        deliveredFileName = target.digitalFileName?.trim() || undefined;
+        deliveredExternalUrl = target.digitalExternalUrl?.trim() || undefined;
+      }
+      if (target.stock !== null) {
+        updatedItem = {
+          ...target,
+          stock: Math.max(0, target.stock - 1),
+          updatedAt: nowIso,
+        };
+        const nextItems = storeItems.map((it, i) => (i === idx ? updatedItem : it));
+        await persistStoreItems(nextItems);
+      }
     }
 
-    const safeUserNote = sanitizeClubText(payload.userNote ?? '', 400);
+    const isInstantDelivery =
+      deliveryType === 'instant_code' || deliveryType === 'instant_file';
+    const orderStatus: ClubOrderStatus = isInstantDelivery
+      ? 'delivered'
+      : 'pending_delivery';
+    const safeUserNote =
+      deliveryType === 'manual_delivery'
+        ? sanitizeClubText(payload.userNote ?? '', 400)
+        : '';
     const safeDisplayName =
       sanitizeClubText(payload.userDisplayName, 100) || `#${userId}`;
 
@@ -1861,8 +2211,13 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       itemId: target.id,
       itemTitle: target.title,
       coinCost: target.coinPrice,
+      deliveryType,
+      ...(deliveredCode ? { deliveredCode } : {}),
+      ...(deliveredFileId ? { deliveredFileId } : {}),
+      ...(deliveredFileName ? { deliveredFileName } : {}),
+      ...(deliveredExternalUrl ? { deliveredExternalUrl } : {}),
       ...(safeUserNote ? { userNote: safeUserNote } : {}),
-      orderStatus: 'pending_delivery',
+      orderStatus,
       refunded: false,
       stockRestored: false,
     };
@@ -1872,7 +2227,9 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       title: target.title,
       description: safeUserNote || `store_order:${target.id}`,
       link: null,
-      status: ContentRequestStatus.Submitted,
+      status: isInstantDelivery
+        ? ContentRequestStatus.Done
+        : ContentRequestStatus.Submitted,
       adminNote: null,
       linkedContentId: null,
       createdAt: nowIso,
@@ -1990,18 +2347,40 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       // Idempotent stock restore (ONLY once per orderId)
       if (payload.restoreStockOnCancel && existing.itemId && !stockRestored) {
         const itemIdx = storeItems.findIndex((i) => i.id === existing.itemId);
-        if (itemIdx >= 0 && storeItems[itemIdx].stock !== null) {
-          const nextItems = storeItems.map((it, idx) =>
-            idx === itemIdx
-              ? {
-                  ...it,
-                  stock: (it.stock ?? 0) + 1,
-                  updatedAt: effectiveNow.toISOString(),
-                }
-              : it,
-          );
-          await persistStoreItems(nextItems);
-          stockRestoredNow = true;
+        if (itemIdx >= 0) {
+          const item = storeItems[itemIdx];
+          if (
+            item.deliveryType === 'instant_code' &&
+            item.codeMode === 'unique_pool' &&
+            existing.deliveredCode
+          ) {
+            const existingCodes = parseClubUniqueCodesList(item.uniqueCodes);
+            const nextCodes = [existing.deliveredCode, ...existingCodes];
+            const nextItems = storeItems.map((it, idx) =>
+              idx === itemIdx
+                ? {
+                    ...it,
+                    uniqueCodes: nextCodes,
+                    stock: nextCodes.length,
+                    updatedAt: effectiveNow.toISOString(),
+                  }
+                : it,
+            );
+            await persistStoreItems(nextItems);
+            stockRestoredNow = true;
+          } else if (item.stock !== null) {
+            const nextItems = storeItems.map((it, idx) =>
+              idx === itemIdx
+                ? {
+                    ...it,
+                    stock: (it.stock ?? 0) + 1,
+                    updatedAt: effectiveNow.toISOString(),
+                  }
+                : it,
+            );
+            await persistStoreItems(nextItems);
+            stockRestoredNow = true;
+          }
         }
         stockRestored = true;
       }
@@ -2018,6 +2397,17 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       ...(existing.itemId ? { itemId: existing.itemId } : {}),
       itemTitle: existing.itemTitle,
       coinCost: existing.coinCost,
+      deliveryType: existing.deliveryType,
+      ...(existing.deliveredCode ? { deliveredCode: existing.deliveredCode } : {}),
+      ...(existing.deliveredFileId
+        ? { deliveredFileId: existing.deliveredFileId }
+        : {}),
+      ...(existing.deliveredFileName
+        ? { deliveredFileName: existing.deliveredFileName }
+        : {}),
+      ...(existing.deliveredExternalUrl
+        ? { deliveredExternalUrl: existing.deliveredExternalUrl }
+        : {}),
       ...(existing.userNote ? { userNote: existing.userNote } : {}),
       orderStatus: payload.status,
       ...(safeAdminNote ? { adminNote: safeAdminNote } : {}),
@@ -2062,6 +2452,7 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
     const byUser = await this.requestRepo.getContentRequestsByUserId(userId);
     let freeSpinsUsedToday = 0;
     let paidSpinsUsedToday = 0;
+    let bonusFreeSpinsEarnedToday = 0;
     for (const raw of byUser) {
       const parsed = toClubWheelSpinRecord(raw);
       if (!parsed || parsed.dateKey !== todayDateKey) {
@@ -2072,11 +2463,21 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       } else {
         freeSpinsUsedToday += 1;
       }
+      if (parsed.grantedExtraSpin) {
+        bonusFreeSpinsEarnedToday += 1;
+      }
     }
 
+    bonusFreeSpinsEarnedToday = Math.min(
+      CLUB_WHEEL_MAX_DAILY_EXTRA_SPINS,
+      bonusFreeSpinsEarnedToday,
+    );
+
+    const totalFreeSpinsAllowanceToday =
+      config.freeSpinsPerDay + bonusFreeSpinsEarnedToday;
     const freeSpinsRemainingToday = Math.max(
       0,
-      config.freeSpinsPerDay - freeSpinsUsedToday,
+      totalFreeSpinsAllowanceToday - freeSpinsUsedToday,
     );
     const paidSpinsRemainingToday = config.paidSpinEnabled
       ? Math.max(0, config.maxPaidSpinsPerDay - paidSpinsUsedToday)
@@ -2089,6 +2490,8 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
         activeSegmentsCount: activeSegments.length,
         freeSpinsUsedToday,
         freeSpinsRemainingToday,
+        bonusFreeSpinsEarnedToday,
+        maxBonusSpinsPerDay: CLUB_WHEEL_MAX_DAILY_EXTRA_SPINS,
         paidSpinsUsedToday,
         paidSpinsRemainingToday,
         nextSpinMode: 'none',
@@ -2105,6 +2508,8 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
         activeSegmentsCount: activeSegments.length,
         freeSpinsUsedToday,
         freeSpinsRemainingToday,
+        bonusFreeSpinsEarnedToday,
+        maxBonusSpinsPerDay: CLUB_WHEEL_MAX_DAILY_EXTRA_SPINS,
         paidSpinsUsedToday,
         paidSpinsRemainingToday,
         nextSpinMode: 'none',
@@ -2121,6 +2526,8 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
         activeSegmentsCount: activeSegments.length,
         freeSpinsUsedToday,
         freeSpinsRemainingToday,
+        bonusFreeSpinsEarnedToday,
+        maxBonusSpinsPerDay: CLUB_WHEEL_MAX_DAILY_EXTRA_SPINS,
         paidSpinsUsedToday,
         paidSpinsRemainingToday,
         nextSpinMode: 'free',
@@ -2137,6 +2544,8 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
           activeSegmentsCount: activeSegments.length,
           freeSpinsUsedToday,
           freeSpinsRemainingToday,
+          bonusFreeSpinsEarnedToday,
+          maxBonusSpinsPerDay: CLUB_WHEEL_MAX_DAILY_EXTRA_SPINS,
           paidSpinsUsedToday,
           paidSpinsRemainingToday,
           nextSpinMode: 'paid',
@@ -2151,6 +2560,8 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
         activeSegmentsCount: activeSegments.length,
         freeSpinsUsedToday,
         freeSpinsRemainingToday,
+        bonusFreeSpinsEarnedToday,
+        maxBonusSpinsPerDay: CLUB_WHEEL_MAX_DAILY_EXTRA_SPINS,
         paidSpinsUsedToday,
         paidSpinsRemainingToday,
         nextSpinMode: 'paid',
@@ -2165,6 +2576,8 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       activeSegmentsCount: activeSegments.length,
       freeSpinsUsedToday,
       freeSpinsRemainingToday,
+      bonusFreeSpinsEarnedToday,
+      maxBonusSpinsPerDay: CLUB_WHEEL_MAX_DAILY_EXTRA_SPINS,
       paidSpinsUsedToday,
       paidSpinsRemainingToday,
       nextSpinMode: 'none',
@@ -2191,6 +2604,7 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
         segmentIndex: -1,
         coinsSpent: 0,
         coinsWon: 0,
+        grantedExtraSpin: false,
         newBalance: statusBefore.userBalance,
         status: statusBefore,
         reasonCode: statusBefore.reasonCode ?? 'DAILY_LIMIT_REACHED',
@@ -2205,6 +2619,7 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
         segmentIndex: -1,
         coinsSpent: 0,
         coinsWon: 0,
+        grantedExtraSpin: false,
         newBalance: statusBefore.userBalance,
         status: statusBefore,
         reasonCode: 'INSUFFICIENT_SEGMENTS',
@@ -2237,6 +2652,7 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
           segmentIndex: -1,
           coinsSpent: 0,
           coinsWon: 0,
+          grantedExtraSpin: false,
           newBalance: refreshed.userBalance,
           status: refreshed,
           reasonCode: 'INSUFFICIENT_BALANCE',
@@ -2267,6 +2683,8 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       sanitizeClubText(userDisplayName, 100) || `#${userId}`;
 
     let coinsWon = 0;
+    let grantedExtraSpin = false;
+    let extraSpinCapReached = false;
     let createdOrder: ClubOrder | undefined;
 
     if (winningSegment.rewardType === 'coins' && (winningSegment.coinAmount ?? 0) > 0) {
@@ -2298,6 +2716,7 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
         itemId: winningSegment.id,
         itemTitle: prizeTitle,
         coinCost: 0,
+        deliveryType: 'manual_delivery',
         orderStatus: 'pending_delivery',
         refunded: false,
         stockRestored: false,
@@ -2316,6 +2735,12 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
         payloadJson: JSON.stringify(orderPayload),
       });
       createdOrder = toClubOrder(createdRaw) ?? undefined;
+    } else if (winningSegment.rewardType === 'extra_spin') {
+      if (statusBefore.bonusFreeSpinsEarnedToday < CLUB_WHEEL_MAX_DAILY_EXTRA_SPINS) {
+        grantedExtraSpin = true;
+      } else {
+        extraSpinCapReached = true;
+      }
     }
 
     // 4. Record isolated wheel spin history
@@ -2328,6 +2753,7 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       rewardType: winningSegment.rewardType,
       coinsSpent,
       coinsWon,
+      grantedExtraSpin,
       ...(createdOrder ? { orderId: createdOrder.id } : {}),
     };
     await this.requestRepo.createContentRequest({
@@ -2358,6 +2784,8 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       spinMode,
       coinsSpent,
       coinsWon,
+      grantedExtraSpin,
+      extraSpinCapReached,
       newBalance: currentBalance,
       ...(createdOrder ? { orderId: createdOrder.id, order: createdOrder } : {}),
       status: updatedStatus,

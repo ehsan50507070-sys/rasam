@@ -1,4 +1,5 @@
 import type { IAdminRepository } from '../abstractions/adminRepository';
+import type { IFileStorage } from '../abstractions/fileStorage';
 import type { IClock } from '../abstractions/IClock';
 import type { ILogger } from '../abstractions/ILogger';
 import type { AppUser } from '../domain/auth';
@@ -37,6 +38,7 @@ import {
   type ClubWheelSpinOutcome,
   type ClubWheelUserStatus,
 } from './clubBackendAdapter';
+import { validateClubDigitalFileBytes } from './clubStoreImageService';
 import { PermissionPolicyService } from './permissionPolicyService';
 
 export interface ClubServiceDependencies {
@@ -44,8 +46,22 @@ export interface ClubServiceDependencies {
   adminRepository: IAdminRepository;
   extensionSettingsService: ExtensionSettingsService;
   permissionPolicyService: PermissionPolicyService;
+  fileStorage?: IFileStorage;
   clock: IClock;
   logger: ILogger;
+}
+
+export interface ClubUploadedDigitalFileInfo {
+  fileId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+export interface ClubOrderDigitalFileDownload {
+  bytes: Uint8Array;
+  fileName: string;
+  mimeType: string;
 }
 
 export interface ClubServiceResult<T = undefined> {
@@ -133,6 +149,7 @@ export class ClubService {
   private readonly adminRepository: IAdminRepository;
   private readonly extensionSettingsService: ExtensionSettingsService;
   private readonly permissionPolicyService: PermissionPolicyService;
+  private readonly fileStorage?: IFileStorage;
   private readonly clock: IClock;
   private readonly logger: ILogger;
 
@@ -141,6 +158,7 @@ export class ClubService {
     this.adminRepository = deps.adminRepository;
     this.extensionSettingsService = deps.extensionSettingsService;
     this.permissionPolicyService = deps.permissionPolicyService;
+    this.fileStorage = deps.fileStorage;
     this.clock = deps.clock;
     this.logger = deps.logger;
   }
@@ -888,14 +906,19 @@ export class ClubService {
       existing,
     );
     if (!validation.valid) {
+      const errorKeyMap: Record<string, string> = {
+        INVALID_ITEM_IMAGE: 'admin.club.store.imageError.invalidImage',
+        INVALID_SHARED_CODE: 'admin.club.store.error.invalidSharedCode',
+        INVALID_UNIQUE_CODES: 'admin.club.store.error.invalidUniqueCodes',
+        INVALID_DIGITAL_URL: 'admin.club.store.error.invalidDigitalUrl',
+        MISSING_DIGITAL_DELIVERY_ASSET: 'admin.club.store.error.missingDigitalAsset',
+      };
       return {
         ok: false,
         statusCode: 400,
         errorCode: validation.errorCode,
         messageKey:
-          validation.errorCode === 'INVALID_ITEM_IMAGE'
-            ? 'admin.club.store.imageError.invalidImage'
-            : 'admin.club.store.error.invalidItem',
+          errorKeyMap[validation.errorCode] ?? 'admin.club.store.error.invalidItem',
       };
     }
 
@@ -1055,6 +1078,161 @@ export class ClubService {
     });
 
     return { ok: true, statusCode: 201, data: outcome };
+  }
+
+  /**
+   * Admin-only upload for Club Store digital reward files (`instant_file`).
+   * Validates extension & Magic Bytes (PDF/MP3/MP4/ZIP/PNG/JPG) and strictly blocks SVG/XML.
+   */
+  public async uploadStoreDigitalFileAsync(
+    actor: AppUser | null,
+    input: { originalFileName: string; bytes: Uint8Array },
+  ): Promise<ClubServiceResult<ClubUploadedDigitalFileInfo>> {
+    const auth = await this.authorizeClubAdminAsync(actor);
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    if (!this.fileStorage) {
+      return {
+        ok: false,
+        statusCode: 400,
+        errorCode: 'FILE_STORAGE_UNAVAILABLE',
+        messageKey: 'admin.club.store.digitalFileError.invalid',
+      };
+    }
+
+    const check = validateClubDigitalFileBytes(input.bytes, input.originalFileName);
+    if (!check.valid || !check.detectedMime) {
+      return {
+        ok: false,
+        statusCode: 400,
+        errorCode: check.errorCode ?? 'INVALID_FILE_MAGIC_BYTES',
+        messageKey: check.messageKey ?? 'admin.club.store.digitalFileError.invalid',
+      };
+    }
+
+    const stored = await this.fileStorage.saveAsync({
+      bytes: input.bytes,
+      originalFileName: input.originalFileName.trim().slice(0, 180),
+      contentType: check.detectedMime,
+      visibility: 'private',
+      uploadedById: actor.id,
+    });
+
+    this.logger.info('ADMIN_CLUB_STORE_DIGITAL_FILE_UPLOADED', {
+      actorId: actor.id,
+      storageKey: stored.storageKey,
+      mimeType: stored.mimeType,
+      sizeBytes: stored.sizeBytes,
+    });
+
+    return {
+      ok: true,
+      statusCode: 201,
+      data: {
+        fileId: stored.storageKey,
+        fileName: stored.originalFileName,
+        mimeType: stored.mimeType,
+        sizeBytes: stored.sizeBytes,
+      },
+    };
+  }
+
+  /**
+   * Authenticated download of a purchased digital reward file.
+   * Allowed ONLY for the order owner or an authorized Club admin.
+   */
+  public async downloadOrderDigitalFileAsync(
+    actor: AppUser | null,
+    orderId: number,
+  ): Promise<ClubServiceResult<ClubOrderDigitalFileDownload>> {
+    if (!this.isAuthenticatedActiveUser(actor)) {
+      return {
+        ok: false,
+        statusCode: 401,
+        errorCode: 'AUTH_REQUIRED',
+        messageKey: 'club.guest.title',
+      };
+    }
+
+    if (!this.fileStorage) {
+      return {
+        ok: false,
+        statusCode: 404,
+        errorCode: 'FILE_STORAGE_UNAVAILABLE',
+        messageKey: 'club.store.error.digitalFileMissing',
+      };
+    }
+
+    const ownOrders = await this.adapter.listUserOrders(actor.id);
+    let targetOrder = ownOrders.find((o) => o.id === orderId);
+
+    if (!targetOrder) {
+      const adminAuth = await this.authorizeClubAdminAsync(actor);
+      if (adminAuth.allowed) {
+        const allOrders = await this.adapter.listAllOrders();
+        targetOrder = allOrders.find((o) => o.id === orderId);
+      } else {
+        return {
+          ok: false,
+          statusCode: 403,
+          errorCode: 'FORBIDDEN',
+          messageKey: 'admin.forbidden.title',
+        };
+      }
+    }
+
+    if (!targetOrder) {
+      return {
+        ok: false,
+        statusCode: 404,
+        errorCode: 'ORDER_NOT_FOUND',
+        messageKey: 'club.store.error.digitalFileMissing',
+      };
+    }
+
+    if (
+      targetOrder.status === 'cancelled' ||
+      targetOrder.deliveryType !== 'instant_file' ||
+      !targetOrder.deliveredFileId
+    ) {
+      return {
+        ok: false,
+        statusCode: 404,
+        errorCode: 'DIGITAL_FILE_NOT_AVAILABLE',
+        messageKey: 'club.store.error.digitalFileMissing',
+      };
+    }
+
+    const loaded = await this.fileStorage.openReadAsync(targetOrder.deliveredFileId);
+    if (!loaded) {
+      return {
+        ok: false,
+        statusCode: 404,
+        errorCode: 'DIGITAL_FILE_NOT_FOUND',
+        messageKey: 'club.store.error.digitalFileMissing',
+      };
+    }
+
+    return {
+      ok: true,
+      statusCode: 200,
+      data: {
+        bytes: loaded.bytes,
+        fileName:
+          targetOrder.deliveredFileName ||
+          loaded.metadata.originalFileName ||
+          'rassam-reward-file',
+        mimeType: loaded.metadata.mimeType || 'application/octet-stream',
+      },
+    };
   }
 
   // =========================================================================

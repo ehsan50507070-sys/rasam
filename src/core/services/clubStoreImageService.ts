@@ -253,3 +253,218 @@ export async function processClubStoreImageFileAsync(file: File): Promise<{
   }
   return { ok: true, dataUrl: fallbackValidation.normalized };
 }
+
+// ============================================================================
+// Club Store Instant Digital File & External HTTPS URL Validation
+// ============================================================================
+
+/** Maximum allowed size for uploaded digital reward files (25 MB) */
+export const CLUB_DIGITAL_FILE_MAX_BYTES = 25 * 1024 * 1024;
+
+export const ALLOWED_CLUB_DIGITAL_FILE_EXTENSIONS = [
+  'pdf',
+  'mp3',
+  'mp4',
+  'zip',
+  'png',
+  'jpg',
+  'jpeg',
+] as const;
+
+export type AllowedClubDigitalFileExtension =
+  (typeof ALLOWED_CLUB_DIGITAL_FILE_EXTENSIONS)[number];
+
+export interface ClubDigitalFileValidationResult {
+  valid: boolean;
+  extension?: AllowedClubDigitalFileExtension;
+  detectedMime?: string;
+  errorCode?:
+    | 'EMPTY_FILE'
+    | 'SVG_FORBIDDEN'
+    | 'UNSUPPORTED_FILE_EXTENSION'
+    | 'FILE_TOO_LARGE'
+    | 'INVALID_FILE_MAGIC_BYTES';
+  messageKey?: string;
+}
+
+function detectClubDigitalMimeFromMagicBytes(
+  bytes: Uint8Array,
+  ext: AllowedClubDigitalFileExtension,
+): string | null {
+  if (bytes.byteLength < 4) {
+    return null;
+  }
+
+  if (ext === 'pdf') {
+    // %PDF-
+    if (
+      bytes.byteLength >= 5 &&
+      bytes[0] === 0x25 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x44 &&
+      bytes[3] === 0x46 &&
+      bytes[4] === 0x2d
+    ) {
+      return 'application/pdf';
+    }
+    return null;
+  }
+
+  if (ext === 'zip') {
+    // PK\x03\x04 or PK\x05\x06 (empty zip) or PK\x07\x08
+    if (
+      bytes[0] === 0x50 &&
+      bytes[1] === 0x4b &&
+      ((bytes[2] === 0x03 && bytes[3] === 0x04) ||
+        (bytes[2] === 0x05 && bytes[3] === 0x06) ||
+        (bytes[2] === 0x07 && bytes[3] === 0x08))
+    ) {
+      return 'application/zip';
+    }
+    return null;
+  }
+
+  if (ext === 'mp3') {
+    // ID3 tag header OR MPEG frame sync
+    const isId3 = bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33;
+    const isMpegSync = bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0;
+    return isId3 || isMpegSync ? 'audio/mpeg' : null;
+  }
+
+  if (ext === 'mp4') {
+    // ISO Base Media File Format: "ftyp" at offset 4
+    if (
+      bytes.byteLength >= 8 &&
+      bytes[4] === 0x66 &&
+      bytes[5] === 0x74 &&
+      bytes[6] === 0x79 &&
+      bytes[7] === 0x70
+    ) {
+      return 'video/mp4';
+    }
+    return null;
+  }
+
+  if (ext === 'png') {
+    return detectImageMimeFromMagicBytes(bytes) === 'image/png'
+      ? 'image/png'
+      : null;
+  }
+
+  if (ext === 'jpg' || ext === 'jpeg') {
+    return detectImageMimeFromMagicBytes(bytes) === 'image/jpeg'
+      ? 'image/jpeg'
+      : null;
+  }
+
+  return null;
+}
+
+/**
+ * Strictly validates an admin-uploaded digital reward file for Club Store (`instant_file`).
+ * - Allows ONLY `.pdf`, `.mp3`, `.mp4`, `.zip`, `.png`, `.jpg`, `.jpeg`
+ * - Strictly bans `.svg`/`.svgz` and any SVG/XML/HTML/script payload
+ * - Verifies Magic Bytes match the declared extension
+ */
+export function validateClubDigitalFileBytes(
+  bytes: Uint8Array,
+  originalFileName: string,
+): ClubDigitalFileValidationResult {
+  const trimmedName = (originalFileName ?? '').trim();
+  const lowerName = trimmedName.toLowerCase();
+  if (lowerName.endsWith('.svg') || lowerName.endsWith('.svgz')) {
+    return {
+      valid: false,
+      errorCode: 'SVG_FORBIDDEN',
+      messageKey: 'admin.club.store.digitalFileError.svgForbidden',
+    };
+  }
+
+  if (!bytes || bytes.byteLength === 0) {
+    return {
+      valid: false,
+      errorCode: 'EMPTY_FILE',
+      messageKey: 'admin.club.store.digitalFileError.invalid',
+    };
+  }
+
+  if (looksLikeSvgOrXmlPayload(bytes)) {
+    return {
+      valid: false,
+      errorCode: 'SVG_FORBIDDEN',
+      messageKey: 'admin.club.store.digitalFileError.svgForbidden',
+    };
+  }
+
+  const dotIdx = lowerName.lastIndexOf('.');
+  const rawExt = dotIdx >= 0 ? lowerName.slice(dotIdx + 1) : '';
+  if (
+    !(ALLOWED_CLUB_DIGITAL_FILE_EXTENSIONS as readonly string[]).includes(rawExt)
+  ) {
+    return {
+      valid: false,
+      errorCode: 'UNSUPPORTED_FILE_EXTENSION',
+      messageKey: 'admin.club.store.digitalFileError.unsupportedType',
+    };
+  }
+
+  if (bytes.byteLength > CLUB_DIGITAL_FILE_MAX_BYTES) {
+    return {
+      valid: false,
+      errorCode: 'FILE_TOO_LARGE',
+      messageKey: 'admin.club.store.digitalFileError.tooLarge',
+    };
+  }
+
+  const ext = rawExt as AllowedClubDigitalFileExtension;
+  const detectedMime = detectClubDigitalMimeFromMagicBytes(bytes, ext);
+  if (!detectedMime) {
+    return {
+      valid: false,
+      errorCode: 'INVALID_FILE_MAGIC_BYTES',
+      messageKey: 'admin.club.store.digitalFileError.invalid',
+    };
+  }
+
+  return {
+    valid: true,
+    extension: ext,
+    detectedMime,
+  };
+}
+
+/**
+ * Validates an optional external digital delivery URL.
+ * Strictly requires `https://` protocol and blocks `http:`, `javascript:`, `data:`, and HTML tags.
+ */
+export function validateClubExternalHttpsUrl(raw: unknown): {
+  valid: boolean;
+  normalized?: string;
+} {
+  if (raw === undefined || raw === null || raw === '') {
+    return { valid: true, normalized: undefined };
+  }
+  if (typeof raw !== 'string') {
+    return { valid: false };
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { valid: true, normalized: undefined };
+  }
+  if (trimmed.length > 600 || /[\u0000-\u001f\u007f<>]/.test(trimmed)) {
+    return { valid: false };
+  }
+  if (!/^https:\/\//i.test(trimmed)) {
+    return { valid: false };
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' || !parsed.hostname) {
+      return { valid: false };
+    }
+    return { valid: true, normalized: parsed.toString() };
+  } catch {
+    return { valid: false };
+  }
+}
+

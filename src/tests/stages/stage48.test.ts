@@ -91,12 +91,18 @@ import {
   ExpertQaService,
 } from '../../core/services/expertQaService';
 import {
+  CLUB_WHEEL_MAX_DAILY_EXTRA_SPINS,
   DEFAULT_CLUB_RULES_CONFIG,
   LocalPreviewClubAdapter,
+  SUGGESTED_CLUB_WHEEL_SEGMENTS,
+  parseClubStoreItemsJson,
 } from '../../core/services/clubBackendAdapter';
 import { ClubService } from '../../core/services/clubService';
 import {
+  CLUB_DIGITAL_FILE_MAX_BYTES,
   CLUB_STORE_IMAGE_MAX_RAW_BYTES,
+  validateClubDigitalFileBytes,
+  validateClubExternalHttpsUrl,
   validateClubStoreImageBytes,
   validateClubStoreImageDataUrl,
 } from '../../core/services/clubStoreImageService';
@@ -4775,6 +4781,517 @@ export const stage48Tests: readonly UnitTestCase[] = [
           memberOrders.ok &&
           memberOrders.data?.length === 3,
         'club_order and club_wheel_spin records must remain 100% isolated from all other systems and expose exact 3 orders (2 store + 1 wheel)',
+      );
+    },
+  },
+  {
+    id: 'stage48.uxPack4BPatchDeliveryAndWheel',
+    nameKey: 'tests.stage48.uxPack4BPatchDeliveryAndWheel.name',
+    descriptionKey: 'tests.stage48.uxPack4BPatchDeliveryAndWheel.desc',
+    run: async () => {
+      // 1. Immutable guardrails locked
+      assert(
+        envConfig.databaseVersion === 35 &&
+          FEATURE_FLAG_KEYS.length === 7 &&
+          ALL_PERMISSION_KEYS.length === 10,
+        'Part 4-B Patch must keep DB_VERSION=35, FEATURE_FLAG_KEYS=7, and ALL_PERMISSION_KEYS=10 locked',
+      );
+
+      // 2. Setup isolated in-memory repositories + real-behavior in-memory IFileStorage
+      const settingsMap = new Map<string, SiteSetting>();
+      const requestRecords: ContentRequestItem[] = [];
+      const storedFiles = new Map<string, { meta: StoredFileMetadata; bytes: Uint8Array }>();
+      let nextRequestId = 1;
+      let nextFileSeq = 1;
+      let currentNow = new Date('2026-12-22T09:00:00.000Z');
+
+      const mockClock: IClock = {
+        now: () => new Date(currentNow.getTime()),
+        nowUtcIso: () => currentNow.toISOString(),
+        nowJalali: () => '1405/10/01 12:30',
+        toJalali: () => '1405/10/01 12:30',
+      };
+      const noopLogger = {
+        info: () => undefined,
+        warn: () => undefined,
+        error: () => undefined,
+        debug: () => undefined,
+      } as unknown as ILogger;
+      const mockAdminRepo = {
+        getSiteSettingByKey: async (key: string) => settingsMap.get(key) ?? null,
+        upsertSiteSetting: async (setting: SiteSetting) => {
+          settingsMap.set(setting.key, setting);
+          return setting;
+        },
+        upsertSiteSettings: async (settings: SiteSetting[]) => {
+          for (const s of settings) {
+            settingsMap.set(s.key, s);
+          }
+        },
+        getAllSiteSettings: async () => Array.from(settingsMap.values()),
+        addAuditLog: async () => 1,
+      } as unknown as IAdminRepository;
+      const mockRequestRepo: IContentRequestRepository = {
+        createContentRequest: async (input) => {
+          const item: ContentRequestItem = { ...input, id: nextRequestId++ };
+          requestRecords.push(item);
+          return item;
+        },
+        getAllContentRequests: async () => [...requestRecords],
+        getContentRequestsByUserId: async (userId) =>
+          requestRecords.filter((r) => r.userId === userId),
+        getContentRequestById: async (id) =>
+          requestRecords.find((r) => r.id === id) ?? null,
+        updateContentRequest: async (item) => {
+          const idx = requestRecords.findIndex((r) => r.id === item.id);
+          if (idx >= 0) {
+            requestRecords[idx] = item;
+          }
+        },
+        deleteContentRequest: async (id) => {
+          const idx = requestRecords.findIndex((r) => r.id === id);
+          if (idx >= 0) {
+            requestRecords.splice(idx, 1);
+          }
+        },
+      };
+      const mockFileStorage: IFileStorage = {
+        saveAsync: async (input) => {
+          const ext = input.originalFileName.split('.').pop()?.toLowerCase() || 'bin';
+          const storageKey = `club_digital_${nextFileSeq++}.${ext}`;
+          const copy = new Uint8Array(input.bytes);
+          const meta: StoredFileMetadata = {
+            storageKey,
+            originalFileName: input.originalFileName,
+            extension: ext,
+            mimeType: input.contentType,
+            sizeBytes: copy.byteLength,
+            visibility: input.visibility,
+            category: 'document',
+            uploadedById: input.uploadedById ?? null,
+            createdAt: currentNow.toISOString(),
+          };
+          storedFiles.set(storageKey, { meta, bytes: copy });
+          return meta;
+        },
+        openReadAsync: async (storageKey) => {
+          const entry = storedFiles.get(storageKey);
+          if (!entry) return null;
+          return {
+            metadata: entry.meta,
+            bytes: new Uint8Array(entry.bytes),
+          };
+        },
+        openReadRangeAsync: async () => null,
+        deleteAsync: async (storageKey) => {
+          storedFiles.delete(storageKey);
+        },
+        existsAsync: async (storageKey) => storedFiles.has(storageKey),
+        getMetadataAsync: async (storageKey) =>
+          storedFiles.get(storageKey)?.meta ?? null,
+        listAllMetadataAsync: async () =>
+          Array.from(storedFiles.values()).map((entry) => entry.meta),
+      };
+      const mockPolicy = {
+        authorizePermission: async (actor: AppUser | null) => ({
+          allowed: actor !== null && actor.role === 'SuperAdmin',
+          statusCode: actor !== null && actor.role === 'SuperAdmin' ? 200 : 403,
+          reason: actor !== null && actor.role === 'SuperAdmin' ? 'OK' : 'FORBIDDEN',
+        }),
+        authorizeAnyPermission: async (actor: AppUser | null) => ({
+          allowed: actor !== null && actor.role === 'SuperAdmin',
+          statusCode: actor !== null && actor.role === 'SuperAdmin' ? 200 : 403,
+          reason: actor !== null && actor.role === 'SuperAdmin' ? 'OK' : 'FORBIDDEN',
+        }),
+      } as unknown as PermissionPolicyService;
+
+      const superAdmin: AppUser = {
+        id: 1,
+        email: 'admin@rassam.local',
+        normalizedEmail: 'admin@rassam.local',
+        emailConfirmed: true,
+        phoneNumber: null,
+        normalizedPhoneNumber: null,
+        phoneNumberConfirmed: false,
+        passwordHash: '',
+        passwordSalt: '',
+        displayName: 'مدیر کل',
+        ageGroupId: null,
+        personalizationEnabled: true,
+        mustChangePassword: false,
+        isActive: true,
+        role: 'SuperAdmin',
+        failedLoginCount: 0,
+        lockoutEnd: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        lastLoginAt: null,
+      };
+      const buyerA: AppUser = {
+        ...superAdmin,
+        id: 701,
+        email: 'buyer_a@rassam.local',
+        normalizedEmail: 'buyer_a@rassam.local',
+        displayName: 'خریدار الف',
+        role: 'Member',
+      };
+      const otherMemberB: AppUser = {
+        ...superAdmin,
+        id: 702,
+        email: 'member_b@rassam.local',
+        normalizedEmail: 'member_b@rassam.local',
+        displayName: 'عضو ب',
+        role: 'Member',
+      };
+
+      const extService = new ExtensionSettingsService(
+        mockAdminRepo,
+        mockPolicy,
+        noopLogger,
+      );
+      const adapter = new LocalPreviewClubAdapter(mockRequestRepo, mockClock);
+      const clubService = new ClubService({
+        adapter,
+        adminRepository: mockAdminRepo,
+        extensionSettingsService: extService,
+        permissionPolicyService: mockPolicy,
+        fileStorage: mockFileStorage,
+        clock: mockClock,
+        logger: noopLogger,
+      });
+
+      await extService.setExtensionFlagAsync(
+        superAdmin,
+        EXTENSION_CLUB_MODULE_ENABLED_KEY,
+        true,
+      );
+
+      // Give buyerA 250 coins (10 approved submissions x 25)
+      for (let i = 1; i <= 10; i += 1) {
+        await clubService.grantApprovedContentSubmissionRewardAsync(superAdmin, {
+          submissionId: 1200 + i,
+          targetUserId: buyerA.id,
+          targetUserDisplayName: buyerA.displayName,
+          submissionTitle: `محتوای تأییدشده ${i}`,
+        });
+      }
+
+      // 3. Backward compatibility: legacy JSON missing deliveryType defaults cleanly to manual_delivery
+      const legacyParsed = parseClubStoreItemsJson(
+        JSON.stringify([
+          {
+            id: 'legacy_1',
+            title: 'کالای قدیمی',
+            description: 'توضیح قدیمی',
+            coinPrice: 20,
+            stock: 3,
+            isActive: true,
+            order: 0,
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+          },
+        ]),
+      );
+      assert(
+        legacyParsed.length === 1 && legacyParsed[0].deliveryType === 'manual_delivery',
+        'Legacy StoreItem JSON without deliveryType must default to manual_delivery',
+      );
+
+      // 4. Instant Code — Single Shared Code
+      const sharedItemRes = await clubService.saveStoreItemAsync(superAdmin, {
+        title: 'کد تخفیف همگانی کتاب',
+        coinPrice: 20,
+        stock: null,
+        deliveryType: 'instant_code',
+        codeMode: 'single_shared',
+        sharedCode: 'RASSAM-30OFF',
+        isActive: true,
+      });
+      assert(
+        sharedItemRes.ok &&
+          sharedItemRes.data?.deliveryType === 'instant_code' &&
+          sharedItemRes.data.codeMode === 'single_shared' &&
+          sharedItemRes.data.sharedCode === 'RASSAM-30OFF',
+        'Admin must be able to create single_shared instant_code product',
+      );
+
+      const buyShared1 = await clubService.purchaseStoreItemAsync(buyerA, {
+        itemId: sharedItemRes.data!.id,
+      });
+      const buyShared2 = await clubService.purchaseStoreItemAsync(buyerA, {
+        itemId: sharedItemRes.data!.id,
+      });
+      assert(
+        buyShared1.ok &&
+          buyShared1.data?.order?.status === 'delivered' &&
+          buyShared1.data.order.deliveryType === 'instant_code' &&
+          buyShared1.data.order.deliveredCode === 'RASSAM-30OFF' &&
+          buyShared2.ok &&
+          buyShared2.data?.order?.status === 'delivered' &&
+          buyShared2.data.order.deliveredCode === 'RASSAM-30OFF',
+        'single_shared instant_code purchases must immediately mark order delivered with sharedCode every time',
+      );
+
+      // 5. Instant Code — Unique Pool (shift + stock sync + OUT_OF_STOCK + restore on cancel)
+      const uniqueItemRes = await clubService.saveStoreItemAsync(superAdmin, {
+        title: 'لایسنس یکتای اشتراک ویژه',
+        coinPrice: 30,
+        stock: 99, // must auto-sync to uniqueCodes.length (2)
+        deliveryType: 'instant_code',
+        codeMode: 'unique_pool',
+        uniqueCodes: ['UNI-AAA-01', 'UNI-BBB-02'],
+        isActive: true,
+      });
+      assert(
+        uniqueItemRes.ok &&
+          uniqueItemRes.data?.stock === 2 &&
+          uniqueItemRes.data.uniqueCodes?.length === 2,
+        'unique_pool item stock must automatically equal uniqueCodes.length',
+      );
+      const uniqueItemId = uniqueItemRes.data!.id;
+
+      const buyUni1 = await clubService.purchaseStoreItemAsync(buyerA, {
+        itemId: uniqueItemId,
+      });
+      const buyUni2 = await clubService.purchaseStoreItemAsync(buyerA, {
+        itemId: uniqueItemId,
+      });
+      const buyUni3 = await clubService.purchaseStoreItemAsync(buyerA, {
+        itemId: uniqueItemId,
+      });
+      assert(
+        buyUni1.ok &&
+          buyUni1.data?.order?.status === 'delivered' &&
+          buyUni1.data.order.deliveredCode === 'UNI-AAA-01' &&
+          buyUni1.data.updatedItem?.stock === 1 &&
+          buyUni2.ok &&
+          buyUni2.data?.order?.status === 'delivered' &&
+          buyUni2.data.order.deliveredCode === 'UNI-BBB-02' &&
+          buyUni2.data.updatedItem?.stock === 0 &&
+          !buyUni3.ok &&
+          buyUni3.errorCode === 'OUT_OF_STOCK',
+        'unique_pool purchases must pop codes in FIFO order, decrement stock to 0, and block subsequent purchase with OUT_OF_STOCK',
+      );
+
+      // Admin cancels buyUni2 with restoreStockOnCancel -> UNI-BBB-02 returned to pool and stock becomes 1
+      const cancelUni2 = await clubService.updateOrderStatusAsync(superAdmin, {
+        orderId: buyUni2.data!.order!.id,
+        status: 'cancelled',
+        refundCoinsOnCancel: true,
+        restoreStockOnCancel: true,
+      });
+      const itemAfterRestore = (await clubService.listStoreItemsAsync()).find(
+        (it) => it.id === uniqueItemId,
+      );
+      assert(
+        cancelUni2.ok &&
+          cancelUni2.data?.stockRestoredNow === true &&
+          itemAfterRestore?.stock === 1 &&
+          itemAfterRestore.uniqueCodes?.includes('UNI-BBB-02'),
+        'Cancelling unique_pool order with restoreStockOnCancel must restore the popped code and stock',
+      );
+
+      // 6. Instant Digital File: Magic Bytes validation, SVG & unsafe URL bans, upload, instant order, strict owner/admin download
+      const validPdfBytes = new TextEncoder().encode('%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF');
+      const svgPayload = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+      assert(
+        validateClubDigitalFileBytes(validPdfBytes, 'guide.pdf').valid &&
+          validateClubDigitalFileBytes(validPdfBytes, 'bad.svg').errorCode === 'SVG_FORBIDDEN' &&
+          validateClubDigitalFileBytes(svgPayload, 'spoofed.pdf').errorCode === 'SVG_FORBIDDEN' &&
+          validateClubDigitalFileBytes(new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x03]), 'fake.pdf').errorCode === 'INVALID_FILE_MAGIC_BYTES' &&
+          CLUB_DIGITAL_FILE_MAX_BYTES === 25 * 1024 * 1024 &&
+          validateClubExternalHttpsUrl('https://files.rassam.ir/book.pdf').valid &&
+          !validateClubExternalHttpsUrl('http://insecure.example.com/a.pdf').valid &&
+          !validateClubExternalHttpsUrl('javascript:alert(1)').valid,
+        'Digital file Magic Bytes validation must accept valid PDF, strictly reject SVG/spoofed EXE, and enforce https-only external links',
+      );
+
+      const uploadSvgAttempt = await clubService.uploadStoreDigitalFileAsync(superAdmin, {
+        originalFileName: 'evil.svg',
+        bytes: svgPayload,
+      });
+      assert(
+        !uploadSvgAttempt.ok && uploadSvgAttempt.errorCode === 'SVG_FORBIDDEN',
+        'uploadStoreDigitalFileAsync must reject SVG files',
+      );
+
+      const uploadPdfRes = await clubService.uploadStoreDigitalFileAsync(superAdmin, {
+        originalFileName: 'rassam-guide.pdf',
+        bytes: validPdfBytes,
+      });
+      assert(
+        uploadPdfRes.ok &&
+          uploadPdfRes.data !== undefined &&
+          uploadPdfRes.data.fileName === 'rassam-guide.pdf',
+        'Admin must be able to upload a verified PDF digital reward file',
+      );
+
+      const badUrlFileItem = await clubService.saveStoreItemAsync(superAdmin, {
+        title: 'فایل با لینک ناامن',
+        coinPrice: 15,
+        stock: null,
+        deliveryType: 'instant_file',
+        digitalExternalUrl: 'http://bad.local/file.pdf',
+        isActive: true,
+      });
+      assert(
+        !badUrlFileItem.ok && badUrlFileItem.errorCode === 'INVALID_DIGITAL_URL',
+        'instant_file item with non-https URL must fail with INVALID_DIGITAL_URL',
+      );
+
+      const fileItemRes = await clubService.saveStoreItemAsync(superAdmin, {
+        title: 'جزوه آموزشی PDF رسام',
+        coinPrice: 25,
+        stock: null,
+        deliveryType: 'instant_file',
+        digitalFileId: uploadPdfRes.data!.fileId,
+        digitalFileName: uploadPdfRes.data!.fileName,
+        digitalExternalUrl: 'https://cdn.rassam.ir/guide.pdf',
+        isActive: true,
+      });
+      assert(
+        fileItemRes.ok &&
+          fileItemRes.data?.deliveryType === 'instant_file' &&
+          fileItemRes.data.digitalFileId === uploadPdfRes.data!.fileId,
+        'Admin must be able to create an instant_file store item',
+      );
+
+      const buyFile = await clubService.purchaseStoreItemAsync(buyerA, {
+        itemId: fileItemRes.data!.id,
+      });
+      assert(
+        buyFile.ok &&
+          buyFile.data?.order?.status === 'delivered' &&
+          buyFile.data.order.deliveryType === 'instant_file' &&
+          buyFile.data.order.deliveredFileId === uploadPdfRes.data!.fileId &&
+          buyFile.data.order.deliveredExternalUrl === 'https://cdn.rassam.ir/guide.pdf',
+        'instant_file purchase must immediately deliver order with fileId and external HTTPS URL',
+      );
+
+      const fileOrderId = buyFile.data!.order!.id;
+      const guestDownload = await clubService.downloadOrderDigitalFileAsync(null, fileOrderId);
+      const otherMemberDownload = await clubService.downloadOrderDigitalFileAsync(
+        otherMemberB,
+        fileOrderId,
+      );
+      const ownerDownload = await clubService.downloadOrderDigitalFileAsync(
+        buyerA,
+        fileOrderId,
+      );
+      const adminDownload = await clubService.downloadOrderDigitalFileAsync(
+        superAdmin,
+        fileOrderId,
+      );
+      assert(
+        !guestDownload.ok &&
+          guestDownload.statusCode === 401 &&
+          !otherMemberDownload.ok &&
+          otherMemberDownload.statusCode === 403 &&
+          ownerDownload.ok &&
+          ownerDownload.data?.bytes.byteLength === validPdfBytes.byteLength &&
+          adminDownload.ok &&
+          adminDownload.data?.fileName === 'rassam-guide.pdf',
+        'downloadOrderDigitalFileAsync must reject guests (401) and non-owners (403) while serving exact bytes to owner and admin',
+      );
+
+      // 7. Wheel of Fortune: real extra_spin (+1 free spin with safe daily cap 5) vs empty + suggested template check
+      assert(
+        SUGGESTED_CLUB_WHEEL_SEGMENTS.some((s) => s.rewardType === 'extra_spin') &&
+          SUGGESTED_CLUB_WHEEL_SEGMENTS.some((s) => s.rewardType === 'empty'),
+        'SUGGESTED_CLUB_WHEEL_SEGMENTS must separate extra_spin and empty reward types',
+      );
+
+      await clubService.saveWheelConfigAsync(superAdmin, {
+        enabled: true,
+        freeSpinsPerDay: 1,
+        paidSpinEnabled: false,
+        paidSpinCoinCost: 10,
+        maxPaidSpinsPerDay: 0,
+        segments: [
+          {
+            id: 'seg_extra',
+            label: 'شانس مجدد',
+            rewardType: 'extra_spin',
+            weight: 50,
+            colorHex: '#0284c7',
+            isActive: true,
+          },
+          {
+            id: 'seg_empty',
+            label: 'پوچ',
+            rewardType: 'empty',
+            weight: 50,
+            colorHex: '#64748b',
+            isActive: true,
+          },
+        ],
+      });
+
+      // Land on extra_spin 5 times in a row (each grants +1 free spin -> remaining stays 1 until cap of 5 is reached)
+      for (let i = 1; i <= CLUB_WHEEL_MAX_DAILY_EXTRA_SPINS; i += 1) {
+        const extraSpinRes = await clubService.spinWheelAsync(
+          buyerA,
+          currentNow,
+          () => 0.1,
+        );
+        assert(
+          extraSpinRes.ok &&
+            extraSpinRes.data?.spun === true &&
+            extraSpinRes.data.segment?.rewardType === 'extra_spin' &&
+            extraSpinRes.data.grantedExtraSpin === true &&
+            extraSpinRes.data.extraSpinCapReached === false &&
+            extraSpinRes.data.status.bonusFreeSpinsEarnedToday === i &&
+            extraSpinRes.data.status.freeSpinsRemainingToday === 1 &&
+            extraSpinRes.data.status.canSpin === true,
+          `Extra spin #${i} must grant +1 real free spin (remaining=1, bonusEarned=${i})`,
+        );
+      }
+
+      // 6th spin lands on extra_spin again -> daily bonus cap (5) reached, no 6th bonus spin granted
+      const cappedExtraSpin = await clubService.spinWheelAsync(
+        buyerA,
+        currentNow,
+        () => 0.1,
+      );
+      assert(
+        cappedExtraSpin.ok &&
+          cappedExtraSpin.data?.spun === true &&
+          cappedExtraSpin.data.grantedExtraSpin === false &&
+          cappedExtraSpin.data.extraSpinCapReached === true &&
+          cappedExtraSpin.data.status.bonusFreeSpinsEarnedToday ===
+            CLUB_WHEEL_MAX_DAILY_EXTRA_SPINS &&
+          cappedExtraSpin.data.status.freeSpinsRemainingToday === 0 &&
+          cappedExtraSpin.data.status.canSpin === false,
+        'Extra spin must stop granting bonus spins once CLUB_WHEEL_MAX_DAILY_EXTRA_SPINS (5) is reached',
+      );
+
+      // Next member lands on empty -> zero bonus spin, zero coins, quota drops 1->0
+      const emptySpinRes = await clubService.spinWheelAsync(
+        otherMemberB,
+        currentNow,
+        () => 0.9,
+      );
+      assert(
+        emptySpinRes.ok &&
+          emptySpinRes.data?.segment?.rewardType === 'empty' &&
+          emptySpinRes.data.grantedExtraSpin === false &&
+          emptySpinRes.data.coinsWon === 0 &&
+          emptySpinRes.data.status.bonusFreeSpinsEarnedToday === 0 &&
+          emptySpinRes.data.status.freeSpinsRemainingToday === 0,
+        'Landing on empty segment must grant no coins, no order, and no extra spin',
+      );
+
+      // 8. SVG wheel rotation math: monotonic >= 5 full turns, exact center when jitter=0, safely inside slice when jitter=±1
+      const rot1 = computeWheelTargetRotation(0, 2, 6, 5, 0);
+      const rot2 = computeWheelTargetRotation(rot1, 4, 6, 5, 0.9);
+      const sliceDeg = 360 / 6;
+      const slice4Center = 4 * sliceDeg + sliceDeg / 2; // 270 deg
+      const finalPointerPos = (slice4Center + rot2) % 360;
+      const distanceFromTop = Math.min(finalPointerPos, 360 - finalPointerPos);
+      assert(
+        rot1 >= 5 * 360 &&
+          rot2 - rot1 >= 5 * 360 &&
+          distanceFromTop < sliceDeg / 2,
+        'computeWheelTargetRotation must always advance >= 5 full turns and land cleanly inside the target slice bounds',
       );
     },
   },

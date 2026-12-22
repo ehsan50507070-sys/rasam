@@ -79,12 +79,12 @@ export function AdminClubWheelTab({
 
   const activeWeightSum = useMemo(() => {
     return draft.segments
-      .filter((s) => s.isActive)
+      .filter((s) => s.isActive && s.weight > 0)
       .reduce((acc, s) => acc + Math.max(0, s.weight), 0);
   }, [draft.segments]);
 
   const activeCount = useMemo(
-    () => draft.segments.filter((s) => s.isActive).length,
+    () => draft.segments.filter((s) => s.isActive && s.weight > 0).length,
     [draft.segments],
   );
 
@@ -445,6 +445,9 @@ export function AdminClubWheelTab({
                   <option value="custom_prize">
                     {t('admin.club.wheel.type.custom_prize')}
                   </option>
+                  <option value="extra_spin">
+                    {t('admin.club.wheel.type.extra_spin')}
+                  </option>
                   <option value="empty">{t('admin.club.wheel.type.empty')}</option>
                 </select>
               </div>
@@ -628,7 +631,9 @@ export function AdminClubWheelTab({
                               ? `+${toPersianDigits(seg.coinAmount ?? 0)} ${t('club.unit.coin')}`
                               : seg.rewardType === 'custom_prize'
                                 ? seg.prizeTitle || seg.label
-                                : t('admin.club.wheel.type.empty')}{' '}
+                                : seg.rewardType === 'extra_spin'
+                                  ? t('admin.club.wheel.type.extra_spin')
+                                  : t('admin.club.wheel.type.empty')}{' '}
                             • {t('admin.club.wheel.weightLabel', { weight: toPersianDigits(seg.weight) })}{' '}
                             • {t('admin.club.wheel.chanceLabel', { percent: toPersianDigits(pct) })}
                           </p>

@@ -502,6 +502,7 @@ const clubService = new ClubService({
   adminRepository,
   extensionSettingsService,
   permissionPolicyService,
+  fileStorage,
   clock,
   logger,
 });

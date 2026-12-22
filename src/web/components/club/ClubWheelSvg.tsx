@@ -67,25 +67,42 @@ function truncateSliceLabel(label: string, maxChars: number): string {
   return `${clean.slice(0, Math.max(2, maxChars - 1))}…`;
 }
 
+/** Default clockwise wheel spin duration (ms) */
+export const CLUB_WHEEL_SPIN_DURATION_MS = 4200;
+/** Reduced-motion fallback spin duration (ms) */
+export const CLUB_WHEEL_REDUCED_SPIN_DURATION_MS = 220;
+
 /**
  * Computes the next cumulative clockwise rotation (in degrees) so that
- * `segments[segmentIndex]` lands centered directly beneath the fixed 12-o'clock pointer.
+ * `segments[segmentIndex]` lands under the fixed 12-o'clock pointer.
+ *
+ * `jitterRatio` (optional, clamped to [-1, 1], default 0) adds a realistic landing
+ * offset strictly within ±20% of the slice angle so it never crosses a slice border.
  */
 export function computeWheelTargetRotation(
   currentRotationDeg: number,
   segmentIndex: number,
   segmentCount: number,
   extraFullTurns = 5,
+  jitterRatio = 0,
 ): number {
   if (segmentCount < 2 || segmentIndex < 0 || segmentIndex >= segmentCount) {
     return currentRotationDeg;
   }
   const sliceAngle = 360 / segmentCount;
-  const sliceMidDeg = (segmentIndex + 0.5) * sliceAngle;
-  const desiredMod = (360 - (sliceMidDeg % 360)) % 360;
+  const clampedJitter = Number.isFinite(jitterRatio)
+    ? Math.max(-1, Math.min(1, jitterRatio))
+    : 0;
+  const jitterDeg = clampedJitter * sliceAngle * 0.2;
+  const targetAngleInSlice = (segmentIndex + 0.5) * sliceAngle + jitterDeg;
+  const desiredMod = (360 - (((targetAngleInSlice % 360) + 360) % 360)) % 360;
   const currentMod = ((currentRotationDeg % 360) + 360) % 360;
   const deltaForward = (desiredMod - currentMod + 360) % 360;
-  return currentRotationDeg + 360 * Math.max(1, extraFullTurns) + deltaForward;
+  return (
+    currentRotationDeg +
+    360 * Math.max(1, Math.floor(extraFullTurns)) +
+    deltaForward
+  );
 }
 
 export function prefersReducedMotion(): boolean {
@@ -103,15 +120,16 @@ export function ClubWheelSvg({
   emptyLabel,
   onSpinTransitionEnd,
 }: ClubWheelSvgProps) {
-  const activeSegments = segments.filter((s) => s.isActive);
+  // Must match backend adapter filter (isActive && weight > 0) so segmentIndex aligns 100%
+  const activeSegments = segments.filter((s) => s.isActive && s.weight > 0);
   const count = activeSegments.length;
   const reducedMotion = prefersReducedMotion();
   const rimDotCount = 24;
 
   const transitionStyle = isSpinning
     ? reducedMotion
-      ? 'transform 180ms ease-out'
-      : 'transform 4.2s cubic-bezier(0.14, 0.86, 0.18, 1)'
+      ? `transform ${CLUB_WHEEL_REDUCED_SPIN_DURATION_MS}ms ease-out`
+      : `transform ${CLUB_WHEEL_SPIN_DURATION_MS}ms cubic-bezier(0.12, 0.82, 0.18, 1)`
     : 'none';
 
   return (
@@ -119,20 +137,32 @@ export function ClubWheelSvg({
       className="relative mx-auto select-none aspect-square w-full"
       style={{ maxWidth: `${size}px` }}
     >
-      {/* Fixed 12-o'clock pointer */}
+      {/* Fixed 12-o'clock pointer — strictly OUTSIDE the rotating disc */}
       <svg
         viewBox={`0 0 ${VIEW_SIZE} ${VIEW_SIZE}`}
         className="pointer-events-none absolute inset-0 z-20 w-full h-full"
         aria-hidden="true"
       >
         <defs>
-          <filter id="club-wheel-pointer-shadow" x="-30%" y="-30%" width="160%" height="160%">
-            <feDropShadow dx="0" dy="2" stdDeviation="2.5" floodColor="#0f172a" floodOpacity="0.35" />
+          <filter
+            id="club-wheel-pointer-shadow"
+            x="-30%"
+            y="-30%"
+            width="160%"
+            height="160%"
+          >
+            <feDropShadow
+              dx="0"
+              dy="2"
+              stdDeviation="2.5"
+              floodColor="#0f172a"
+              floodOpacity="0.38"
+            />
           </filter>
         </defs>
         <g filter="url(#club-wheel-pointer-shadow)">
           <path
-            d={`M ${CX - 13} 6 L ${CX + 13} 6 L ${CX} 36 Z`}
+            d={`M ${CX - 14} 5 L ${CX + 14} 5 L ${CX} 37 Z`}
             fill="#d97706"
             stroke="#ffffff"
             strokeWidth="2.5"
@@ -142,12 +172,13 @@ export function ClubWheelSvg({
         </g>
       </svg>
 
-      {/* Rotating wheel disc */}
+      {/* Stable rotating disc container (never remounted via changing key) */}
       <div
-        className="w-full h-full will-change-transform"
+        className="wheel-rotator w-full h-full"
         style={{
           transform: `rotate(${rotationDeg}deg)`,
           transition: transitionStyle,
+          willChange: 'transform',
         }}
         onTransitionEnd={(e) => {
           if (e.propertyName === 'transform' && onSpinTransitionEnd) {
@@ -173,7 +204,12 @@ export function ClubWheelSvg({
 
           {/* Decorative rim lights */}
           {Array.from({ length: rimDotCount }).map((_, idx) => {
-            const pos = polarToCartesian(CX, CY, RIM_DOT_R, (360 / rimDotCount) * idx);
+            const pos = polarToCartesian(
+              CX,
+              CY,
+              RIM_DOT_R,
+              (360 / rimDotCount) * idx,
+            );
             return (
               <circle
                 key={`rim-dot-${idx}`}
@@ -215,9 +251,13 @@ export function ClubWheelSvg({
                 const endDeg = (idx + 1) * sliceAngle;
                 const midDeg = startDeg + sliceAngle / 2;
                 const textColor = getContrastingTextColor(seg.colorHex);
-                const useRadialText = count > 8;
-                const fontSize = count <= 6 ? 12.5 : count <= 8 ? 11 : 10;
-                const maxChars = count <= 6 ? 15 : count <= 8 ? 12 : 11;
+                const haloColor =
+                  textColor === '#ffffff'
+                    ? 'rgba(15, 23, 42, 0.35)'
+                    : 'rgba(255, 255, 255, 0.45)';
+                const useRadialText = count > 7;
+                const fontSize = count <= 6 ? 13 : count <= 8 ? 11.5 : 10;
+                const maxChars = count <= 6 ? 14 : count <= 8 ? 12 : 11;
                 const displayLabel = truncateSliceLabel(seg.label, maxChars);
 
                 return (
@@ -231,12 +271,17 @@ export function ClubWheelSvg({
                     {useRadialText ? (
                       <g transform={`rotate(${midDeg - 90} ${CX} ${CY})`}>
                         <text
-                          x={CX + WHEEL_R * 0.62}
-                          y={CY + 4}
+                          x={CX + WHEEL_R * 0.61}
+                          y={CY}
                           textAnchor="middle"
+                          dominantBaseline="central"
                           fill={textColor}
+                          stroke={haloColor}
+                          strokeWidth="2.2"
+                          paintOrder="stroke"
                           fontSize={fontSize}
                           fontWeight="700"
+                          fontFamily="inherit"
                         >
                           {displayLabel}
                         </text>
@@ -245,12 +290,16 @@ export function ClubWheelSvg({
                       <g transform={`rotate(${midDeg} ${CX} ${CY})`}>
                         <text
                           x={CX}
-                          y={CY - WHEEL_R * 0.67}
+                          y={CY - WHEEL_R * 0.65}
                           textAnchor="middle"
-                          dominantBaseline="middle"
+                          dominantBaseline="central"
                           fill={textColor}
+                          stroke={haloColor}
+                          strokeWidth="2.4"
+                          paintOrder="stroke"
                           fontSize={fontSize}
                           fontWeight="700"
+                          fontFamily="inherit"
                         >
                           {displayLabel}
                         </text>
@@ -278,3 +327,4 @@ export function ClubWheelSvg({
     </div>
   );
 }
+

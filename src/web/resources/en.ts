@@ -2901,7 +2901,8 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
   'admin.club.wheel.seg.color': 'Slice Color',
   'admin.club.wheel.type.coins': 'Club Coins',
   'admin.club.wheel.type.custom_prize': 'Custom Prize (Order Delivery)',
-  'admin.club.wheel.type.empty': 'Empty / Try Again',
+  'admin.club.wheel.type.extra_spin': 'Extra Spin (+1 Free Spin)',
+  'admin.club.wheel.type.empty': 'Empty (No Prize)',
   'admin.club.wheel.addSegmentButton': 'Add to Draft',
   'admin.club.wheel.updateSegmentButton': 'Update Segment',
   'admin.club.wheel.segmentsListTitle': 'Configured Segments',
@@ -2944,6 +2945,80 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
     'Rassam Club Part 4-B regressions (Store + Magic Bytes image security, Orders + idempotent refund, and SVG Wheel of Fortune)',
   'tests.stage48.uxPack4BClubStoreOrdersWheel.desc':
     'Verifies empty [] defaults for StoreItems & WheelConfig.segments, strict SVG ban + PNG/WebP Magic Bytes acceptance, atomic store purchase/stock decrement/order creation, idempotent single-use coin refund & stock restore on cancellation, free/paid wheel quotas & deterministic weighted outcomes (coins/custom_prize/empty), full club_order/club_wheel_spin isolation, and locked DB_VERSION=35 / FEATURE_FLAG_KEYS=7 / ALL_PERMISSION_KEYS=10.',
+  'club.store.deliveryBadge.instantCode': 'Instant Delivery (Code)',
+  'club.store.deliveryBadge.instantFile': 'Instant Delivery (Digital File)',
+  'club.store.deliveryBadge.manualDelivery': 'Admin Fulfillment',
+  'club.store.instantPurchaseSuccess':
+    'Purchase of "{title}" succeeded and instant delivery is ready.',
+  'club.store.copyCodeButton': 'Copy Code',
+  'club.store.copiedButton': 'Copied!',
+  'club.store.downloadFileButton': 'Download Digital File',
+  'club.store.downloadNamedFileButton': 'Download File ({fileName})',
+  'club.store.openExternalLinkButton': 'Open File Link',
+  'club.store.error.digitalFileMissing':
+    'The digital file for this order is unavailable.',
+  'club.store.modal.instantSuccessTitle': 'Instant Delivery Complete',
+  'club.store.modal.instantSuccessSubtitle':
+    'Your order for "{title}" was confirmed and delivered instantly.',
+  'club.store.modal.instantSavedInHistoryNote':
+    'This code/file will remain permanently available under "History & My Rewards".',
+  'club.store.modal.instantDeliveryHint':
+    'This reward is delivered automatically right after confirmation—no address or delivery note needed.',
+  'club.order.deliveredCodeLabel': 'Your Delivered Code',
+  'club.order.deliveredFileLabel': 'Delivered Digital File / Link',
+  'club.wheel.bonusSpinsEarnedLabel': 'Bonus Spins Earned Today',
+  'club.wheel.resultExtraSpin':
+    'You won an extra spin! +1 free spin was added to your quota today.',
+  'club.wheel.resultExtraSpinCapReached':
+    'You landed on extra spin, but today’s daily cap ({max} bonus spins) has been reached.',
+  'admin.club.store.field.deliveryType': 'Product Delivery Type',
+  'admin.club.store.deliveryType.manual_delivery':
+    'Manual / Physical Delivery (by Admin)',
+  'admin.club.store.deliveryType.instant_code':
+    'Instant Delivery — Discount Code / License',
+  'admin.club.store.deliveryType.instant_file':
+    'Instant Delivery — Digital File / PDF',
+  'admin.club.store.codeMode.single_shared':
+    'Single Shared Code (for all buyers)',
+  'admin.club.store.codeMode.unique_pool':
+    'Unique Code Pool (one unique code per purchase)',
+  'admin.club.store.field.sharedCode': 'Shared Code',
+  'admin.club.store.placeholder.sharedCode': 'e.g., RASSAM-20OFF',
+  'admin.club.store.field.uniqueCodes': 'Unique Codes List (one code per line)',
+  'admin.club.store.placeholder.uniqueCodes': 'CODE-001\nCODE-002\nCODE-003',
+  'admin.club.store.uniqueCodesReadyCount': '{count} codes ready',
+  'admin.club.store.uniqueCodesHint':
+    'Each purchase pops and delivers the first code. Effective stock equals the remaining codes count.',
+  'admin.club.store.uniquePoolStockAuto': 'Auto from unique codes: {count}',
+  'admin.club.store.field.digitalFileUpload': 'Upload Digital File',
+  'admin.club.store.uploadDigitalFileButton': 'Choose & Upload File',
+  'admin.club.store.removeDigitalFileButton': 'Remove File',
+  'admin.club.store.digitalFileHint':
+    'Allowed formats: PDF, MP3, MP4, ZIP, PNG, JPG (max 25 MB; SVG forbidden).',
+  'admin.club.store.field.digitalExternalUrl':
+    'Or Secure External Download Link (https://)',
+  'admin.club.store.digitalExternalUrlHint':
+    'Only secure https:// links are accepted.',
+  'admin.club.store.error.invalidSharedCode':
+    'Please enter a valid shared code (at least 2 characters).',
+  'admin.club.store.error.invalidUniqueCodes':
+    'Please enter at least one unique code for unique-pool delivery.',
+  'admin.club.store.error.invalidDigitalUrl':
+    'The digital file URL must be a valid https:// link.',
+  'admin.club.store.error.missingDigitalAsset':
+    'For instant digital file products, please upload a file or provide a valid https:// link.',
+  'admin.club.store.digitalFileError.svgForbidden':
+    'SVG files are forbidden for security reasons.',
+  'admin.club.store.digitalFileError.unsupportedType':
+    'Unsupported file format (only PDF, MP3, MP4, ZIP, PNG, JPG allowed).',
+  'admin.club.store.digitalFileError.tooLarge':
+    'Digital file size must not exceed 25 MB.',
+  'admin.club.store.digitalFileError.invalid':
+    'Selected file is invalid or its content does not match its extension.',
+  'tests.stage48.uxPack4BPatchDeliveryAndWheel.name':
+    'Rassam Club Part 4-B Patch regressions (instant code/file delivery with Magic Bytes, real wheel extra_spin & rotation math)',
+  'tests.stage48.uxPack4BPatchDeliveryAndWheel.desc':
+    'Verifies instant_code (single_shared & unique_pool pop/stock sync/cancel restore), instant_file (Magic Bytes PDF upload, strict SVG & unsafe URL ban, owner/admin-only download), backward compatibility of legacy items to manual_delivery, real wheel extra_spin with daily cap 5 vs empty, and SVG wheel target rotation math without changing DB_VERSION=35 / FEATURE_FLAG_KEYS=7 / ALL_PERMISSION_KEYS=10.',
 };
 
 

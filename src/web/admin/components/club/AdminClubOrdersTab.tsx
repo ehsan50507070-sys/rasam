@@ -5,6 +5,7 @@ import type {
   ClubOrder,
   ClubOrderSource,
   ClubOrderStatus,
+  ClubStoreDeliveryType,
 } from '../../../../core/services/clubBackendAdapter';
 import { CLUB_STATE_CHANGED_EVENT } from '../../../components/club/ClubRewardToast';
 import { Alert, Button, Tag } from '../../../components/ui';
@@ -27,6 +28,20 @@ function getOrderStatusVariant(
 ): 'warning' | 'success' | 'neutral' {
   if (status === 'delivered') return 'success';
   if (status === 'pending_delivery') return 'warning';
+  return 'neutral';
+}
+
+function getOrderDeliveryBadgeKey(deliveryType: ClubStoreDeliveryType): ResourceKey {
+  if (deliveryType === 'instant_code') return 'club.store.deliveryBadge.instantCode';
+  if (deliveryType === 'instant_file') return 'club.store.deliveryBadge.instantFile';
+  return 'club.store.deliveryBadge.manualDelivery';
+}
+
+function getOrderDeliveryBadgeVariant(
+  deliveryType: ClubStoreDeliveryType,
+): 'success' | 'accent' | 'neutral' {
+  if (deliveryType === 'instant_code') return 'success';
+  if (deliveryType === 'instant_file') return 'accent';
   return 'neutral';
 }
 
@@ -58,6 +73,8 @@ export function AdminClubOrdersTab({
           ord.userDisplayName,
           String(ord.userId),
           ord.itemTitle,
+          ord.deliveredCode ?? '',
+          ord.deliveredFileName ?? '',
           ord.userNote ?? '',
           ord.adminNote ?? '',
         ]
@@ -191,6 +208,10 @@ export function AdminClubOrdersTab({
                         label={t(`club.order.status.${order.status}` as ResourceKey)}
                         variant={getOrderStatusVariant(order.status)}
                       />
+                      <Tag
+                        label={t(getOrderDeliveryBadgeKey(order.deliveryType))}
+                        variant={getOrderDeliveryBadgeVariant(order.deliveryType)}
+                      />
                     </div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--color-muted)] tabular-nums-strict">
                       <span className="font-semibold text-[var(--color-text)]">
@@ -216,6 +237,29 @@ export function AdminClubOrdersTab({
                     #{toPersianDigits(order.id)}
                   </span>
                 </div>
+
+                {order.deliveryType === 'instant_code' && order.deliveredCode && (
+                  <p className="text-xs text-[var(--color-text)] bg-[var(--color-surface)] border border-[var(--color-success-border)] rounded-[var(--radius-control)] px-3 py-2 flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-[var(--color-success-text)]">
+                      {t('club.order.deliveredCodeLabel')}:
+                    </span>
+                    <code dir="ltr" className="font-mono font-bold select-all">
+                      {order.deliveredCode}
+                    </code>
+                  </p>
+                )}
+
+                {order.deliveryType === 'instant_file' &&
+                  (order.deliveredFileName || order.deliveredExternalUrl) && (
+                    <p className="text-xs text-[var(--color-text)] bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-control)] px-3 py-2 flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-[var(--color-primary)]">
+                        {t('club.order.deliveredFileLabel')}:
+                      </span>
+                      <span dir="ltr" className="font-mono break-all">
+                        {order.deliveredFileName || order.deliveredExternalUrl}
+                      </span>
+                    </p>
+                  )}
 
                 {order.userNote && (
                   <p className="text-xs text-[var(--color-text)] bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-control)] px-3 py-2">

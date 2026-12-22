@@ -3,9 +3,13 @@ import {
   BookOpen,
   CalendarCheck,
   CalendarClock,
+  Check,
   CheckCircle2,
   Compass,
+  Copy,
   Disc3,
+  Download,
+  ExternalLink,
   Gamepad2,
   Gift,
   HeartHandshake,
@@ -17,12 +21,14 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type {
-  ClubActivityType,
-  ClubOrder,
-  ClubOrderStatus,
-  ClubStoreItem,
-  ClubWheelSpinOutcome,
+import {
+  getEffectiveStoreItemStock,
+  type ClubActivityType,
+  type ClubOrder,
+  type ClubOrderStatus,
+  type ClubStoreDeliveryType,
+  type ClubStoreItem,
+  type ClubWheelSpinOutcome,
 } from '../../core/services/clubBackendAdapter';
 import type { ClubUserDashboardData } from '../../core/services/clubService';
 import { useAuth } from '../auth/AuthContext';
@@ -32,6 +38,8 @@ import {
   emitClubCoinEarnedToast,
 } from '../components/club/ClubRewardToast';
 import {
+  CLUB_WHEEL_REDUCED_SPIN_DURATION_MS,
+  CLUB_WHEEL_SPIN_DURATION_MS,
   ClubWheelSvg,
   computeWheelTargetRotation,
   prefersReducedMotion,
@@ -87,6 +95,20 @@ function getOrderStatusLabelKey(status: ClubOrderStatus): ResourceKey {
   return `club.order.status.${status}` as ResourceKey;
 }
 
+function getDeliveryTypeBadgeKey(deliveryType: ClubStoreDeliveryType): ResourceKey {
+  if (deliveryType === 'instant_code') return 'club.store.deliveryBadge.instantCode';
+  if (deliveryType === 'instant_file') return 'club.store.deliveryBadge.instantFile';
+  return 'club.store.deliveryBadge.manualDelivery';
+}
+
+function getDeliveryTypeBadgeVariant(
+  deliveryType: ClubStoreDeliveryType,
+): 'success' | 'accent' | 'neutral' {
+  if (deliveryType === 'instant_code') return 'success';
+  if (deliveryType === 'instant_file') return 'accent';
+  return 'neutral';
+}
+
 export function ClubPage({ currentRoute }: ClubPageProps) {
   const { currentUser, siteTitle, isAuthReady } = useAuth();
   const [activeTab, setActiveTab] = useState<ClubTabId>(() =>
@@ -103,8 +125,12 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
 
   // Store purchase modal state
   const [selectedStoreItem, setSelectedStoreItem] = useState<ClubStoreItem | null>(null);
+  const [completedInstantOrder, setCompletedInstantOrder] = useState<ClubOrder | null>(null);
   const [purchaseNote, setPurchaseNote] = useState<string>('');
   const [isPurchasing, setIsPurchasing] = useState<boolean>(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [downloadingOrderId, setDownloadingOrderId] = useState<number | null>(null);
+  const [downloadErrorMessage, setDownloadErrorMessage] = useState<string | null>(null);
   const [storeFeedback, setStoreFeedback] = useState<{
     variant: 'success' | 'error';
     message: string;
@@ -117,6 +143,11 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
   const [confirmPaidSpin, setConfirmPaidSpin] = useState<boolean>(false);
   const [wheelError, setWheelError] = useState<string | null>(null);
   const [wheelResult, setWheelResult] = useState<ClubWheelSpinOutcome | null>(null);
+  const wheelRotationRef = useRef<number>(0);
+  const isWheelSpinningRef = useRef<boolean>(false);
+  const spinStartedAtRef = useRef<number>(0);
+  const spinRaf1Ref = useRef<number | null>(null);
+  const spinRaf2Ref = useRef<number | null>(null);
   const pendingSpinOutcomeRef = useRef<ClubWheelSpinOutcome | null>(null);
   const spinSafetyTimerRef = useRef<number | null>(null);
 
@@ -131,35 +162,45 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
     setActiveTab(parseInitialTab(currentRoute));
   }, [currentRoute]);
 
-  const loadClubState = useCallback(async () => {
-    if (!isAuthReady) {
-      return;
-    }
-    setIsLoading(true);
-    try {
-      await appContainer.ensureInitializedAtStartup();
-      const enabled = await appContainer.clubService.isClubModuleEnabledAsync();
-      setClubEnabled(enabled);
-      if (!enabled || !currentUser || !currentUser.isActive) {
-        setDashboard(null);
+  const loadClubState = useCallback(
+    async (silent = false) => {
+      if (!isAuthReady) {
         return;
       }
-      const res = await appContainer.clubService.getUserDashboardAsync(currentUser);
-      if (res.ok && res.data) {
-        setDashboard(res.data);
-      } else {
-        setDashboard(null);
+      if (!silent) {
+        setIsLoading(true);
       }
-    } finally {
-      setIsLoading(false);
-    }
-  }, [currentUser, isAuthReady]);
+      try {
+        await appContainer.ensureInitializedAtStartup();
+        const enabled = await appContainer.clubService.isClubModuleEnabledAsync();
+        setClubEnabled(enabled);
+        if (!enabled || !currentUser || !currentUser.isActive) {
+          setDashboard(null);
+          return;
+        }
+        const res = await appContainer.clubService.getUserDashboardAsync(currentUser);
+        if (res.ok && res.data) {
+          setDashboard(res.data);
+        } else if (!silent) {
+          setDashboard(null);
+        }
+      } finally {
+        if (!silent) {
+          setIsLoading(false);
+        }
+      }
+    },
+    [currentUser, isAuthReady],
+  );
 
   useEffect(() => {
-    void loadClubState();
+    void loadClubState(false);
+  }, [loadClubState]);
+
+  useEffect(() => {
     const handleRefresh = () => {
-      if (!isWheelSpinning) {
-        void loadClubState();
+      if (!isWheelSpinningRef.current) {
+        void loadClubState(true);
       }
     };
     window.addEventListener('meraj:extensions-changed', handleRefresh);
@@ -168,28 +209,35 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
       window.removeEventListener('meraj:extensions-changed', handleRefresh);
       window.removeEventListener(CLUB_STATE_CHANGED_EVENT, handleRefresh);
     };
-  }, [loadClubState, isWheelSpinning]);
+  }, [loadClubState]);
 
-  // Cleanup safety timer on unmount
+  // Cleanup animation frames & timers on unmount
   useEffect(() => {
     return () => {
       if (spinSafetyTimerRef.current !== null) {
         window.clearTimeout(spinSafetyTimerRef.current);
+      }
+      if (spinRaf1Ref.current !== null) {
+        window.cancelAnimationFrame(spinRaf1Ref.current);
+      }
+      if (spinRaf2Ref.current !== null) {
+        window.cancelAnimationFrame(spinRaf2Ref.current);
       }
     };
   }, []);
 
   // Escape key closes purchase modal
   useEffect(() => {
-    if (!selectedStoreItem) return;
+    if (!selectedStoreItem && !completedInstantOrder) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !isPurchasing) {
         setSelectedStoreItem(null);
+        setCompletedInstantOrder(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedStoreItem, isPurchasing]);
+  }, [selectedStoreItem, completedInstantOrder, isPurchasing]);
 
   const handleSelectTab = (tab: ClubTabId) => {
     setActiveTab(tab);
@@ -239,16 +287,84 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
         balance: res.data.balance,
         activityType: 'daily_login',
       });
-      await loadClubState();
+      await loadClubState(true);
     } finally {
       setIsClaimingStreak(false);
     }
   };
 
+  const handleCopyCode = async (code: string, keyId: string) => {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(code);
+      } else {
+        const el = document.createElement('textarea');
+        el.value = code;
+        el.setAttribute('readonly', '');
+        el.style.position = 'fixed';
+        el.style.opacity = '0';
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand('copy');
+        document.body.removeChild(el);
+      }
+      setCopiedKey(keyId);
+      window.setTimeout(() => {
+        setCopiedKey((prev) => (prev === keyId ? null : prev));
+      }, 2200);
+    } catch {
+      // Ignore clipboard failure silently
+    }
+  };
+
+  const handleDownloadOrderDigitalFile = async (order: ClubOrder) => {
+    if (!currentUser || downloadingOrderId !== null) {
+      return;
+    }
+    setDownloadingOrderId(order.id);
+    setDownloadErrorMessage(null);
+    try {
+      const res = await appContainer.clubService.downloadOrderDigitalFileAsync(
+        currentUser,
+        order.id,
+      );
+      if (!res.ok || !res.data) {
+        setDownloadErrorMessage(
+          res.messageKey
+            ? t(res.messageKey as ResourceKey)
+            : t('club.store.error.digitalFileMissing'),
+        );
+        return;
+      }
+      const copyBytes = new Uint8Array(res.data.bytes.byteLength);
+      copyBytes.set(res.data.bytes);
+      const blob = new Blob([copyBytes], { type: res.data.mimeType });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = res.data.fileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } finally {
+      setDownloadingOrderId(null);
+    }
+  };
+
   const handleOpenPurchaseModal = (item: ClubStoreItem) => {
     setSelectedStoreItem(item);
+    setCompletedInstantOrder(null);
     setPurchaseNote('');
+    setDownloadErrorMessage(null);
     setStoreFeedback(null);
+  };
+
+  const handleClosePurchaseModal = () => {
+    if (isPurchasing) return;
+    setSelectedStoreItem(null);
+    setCompletedInstantOrder(null);
+    setDownloadErrorMessage(null);
   };
 
   const handleConfirmPurchase = async () => {
@@ -257,10 +373,12 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
     }
     setIsPurchasing(true);
     setStoreFeedback(null);
+    setDownloadErrorMessage(null);
     try {
+      const isManual = selectedStoreItem.deliveryType === 'manual_delivery';
       const res = await appContainer.clubService.purchaseStoreItemAsync(currentUser, {
         itemId: selectedStoreItem.id,
-        userNote: purchaseNote.trim() || undefined,
+        userNote: isManual ? purchaseNote.trim() || undefined : undefined,
       });
       if (!res.ok || !res.data || !res.data.purchased) {
         setStoreFeedback({
@@ -270,22 +388,41 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
             : t('club.store.error.unavailable'),
         });
         setSelectedStoreItem(null);
-        await loadClubState();
+        setCompletedInstantOrder(null);
+        await loadClubState(true);
         return;
       }
 
-      setSelectedStoreItem(null);
+      const createdOrder = res.data.order;
       setPurchaseNote('');
-      setStoreFeedback({
-        variant: 'success',
-        message: t('club.store.purchaseSuccess', {
-          title: selectedStoreItem.title,
-          coins: toPersianDigits(selectedStoreItem.coinPrice),
-        }),
-        showHistoryShortcut: true,
-      });
+      if (
+        createdOrder &&
+        (createdOrder.deliveryType === 'instant_code' ||
+          createdOrder.deliveryType === 'instant_file')
+      ) {
+        // Keep modal open and immediately reveal the delivered code or digital file
+        setCompletedInstantOrder(createdOrder);
+        setStoreFeedback({
+          variant: 'success',
+          message: t('club.store.instantPurchaseSuccess', {
+            title: selectedStoreItem.title,
+          }),
+          showHistoryShortcut: true,
+        });
+      } else {
+        setSelectedStoreItem(null);
+        setCompletedInstantOrder(null);
+        setStoreFeedback({
+          variant: 'success',
+          message: t('club.store.purchaseSuccess', {
+            title: selectedStoreItem.title,
+            coins: toPersianDigits(selectedStoreItem.coinPrice),
+          }),
+          showHistoryShortcut: true,
+        });
+      }
       window.dispatchEvent(new CustomEvent(CLUB_STATE_CHANGED_EVENT));
-      await loadClubState();
+      await loadClubState(true);
     } finally {
       setIsPurchasing(false);
     }
@@ -298,10 +435,12 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
     }
     const outcome = pendingSpinOutcomeRef.current;
     if (!outcome) {
+      isWheelSpinningRef.current = false;
       setIsWheelSpinning(false);
       return;
     }
     pendingSpinOutcomeRef.current = null;
+    isWheelSpinningRef.current = false;
     setIsWheelSpinning(false);
     setWheelResult(outcome);
 
@@ -314,14 +453,16 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
     } else {
       window.dispatchEvent(new CustomEvent(CLUB_STATE_CHANGED_EVENT));
     }
-    await loadClubState();
+    await loadClubState(true);
   }, [loadClubState]);
 
   const executeWheelSpin = async () => {
-    if (!currentUser || !dashboard || isWheelSpinning) {
+    if (!currentUser || !dashboard || isWheelSpinningRef.current) {
       return;
     }
-    const activeSegments = dashboard.wheelConfig.segments.filter((s) => s.isActive);
+    const activeSegments = dashboard.wheelConfig.segments.filter(
+      (s) => s.isActive && s.weight > 0,
+    );
     if (activeSegments.length < 2) {
       setWheelError(t('club.wheel.error.insufficientSegments'));
       return;
@@ -338,27 +479,48 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
           ? t(res.messageKey as ResourceKey)
           : t('club.wheel.error.dailyLimitReached'),
       );
-      await loadClubState();
+      await loadClubState(true);
       return;
     }
 
     const outcome = res.data;
-    pendingSpinOutcomeRef.current = outcome;
-    setIsWheelSpinning(true);
-
+    const reduced = prefersReducedMotion();
+    const jitter = reduced ? 0 : (Math.random() - 0.5) * 2;
     const nextRot = computeWheelTargetRotation(
-      wheelRotationDeg,
+      wheelRotationRef.current,
       outcome.segmentIndex,
       activeSegments.length,
-      prefersReducedMotion() ? 1 : 5,
+      reduced ? 1 : 5,
+      jitter,
     );
-    setWheelRotationDeg(nextRot);
 
-    // Safety timeout in case transitionend doesn't fire (e.g. background tab)
-    const safetyMs = prefersReducedMotion() ? 280 : 4450;
+    pendingSpinOutcomeRef.current = outcome;
+    isWheelSpinningRef.current = true;
+    spinStartedAtRef.current = Date.now();
+    // Step 1: apply CSS transition on the rotator first
+    setIsWheelSpinning(true);
+
+    // Step 2: update transform angle in double-rAF so browser always paints transition before transform
+    if (spinRaf1Ref.current !== null) {
+      window.cancelAnimationFrame(spinRaf1Ref.current);
+    }
+    if (spinRaf2Ref.current !== null) {
+      window.cancelAnimationFrame(spinRaf2Ref.current);
+    }
+    spinRaf1Ref.current = window.requestAnimationFrame(() => {
+      spinRaf2Ref.current = window.requestAnimationFrame(() => {
+        wheelRotationRef.current = nextRot;
+        setWheelRotationDeg(nextRot);
+      });
+    });
+
+    // Step 3: reveal outcome strictly after full spin duration
+    const revealDelayMs = reduced
+      ? CLUB_WHEEL_REDUCED_SPIN_DURATION_MS + 60
+      : CLUB_WHEEL_SPIN_DURATION_MS + 120;
     spinSafetyTimerRef.current = window.setTimeout(() => {
       void finalizeWheelSpinReveal();
-    }, safetyMs);
+    }, revealDelayMs);
   };
 
   const handleWheelSpinButtonClick = () => {
@@ -465,7 +627,9 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
     orders,
   } = dashboard;
 
-  const activeWheelSegments = wheelConfig.segments.filter((s) => s.isActive);
+  const activeWheelSegments = wheelConfig.segments.filter(
+    (s) => s.isActive && s.weight > 0,
+  );
 
   const displayedDayNumber = streakState.claimedToday
     ? streakState.currentDayIndex
@@ -851,7 +1015,8 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                   {storeItems.map((item) => {
-                    const isOutOfStock = item.stock !== null && item.stock <= 0;
+                    const effectiveStock = getEffectiveStoreItemStock(item);
+                    const isOutOfStock = effectiveStock !== null && effectiveStock <= 0;
                     const canAfford = balance >= item.coinPrice;
                     const canBuy = !isOutOfStock && canAfford;
 
@@ -877,6 +1042,12 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
                           </div>
 
                           <div className="p-4 sm:p-5 space-y-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Tag
+                                label={t(getDeliveryTypeBadgeKey(item.deliveryType))}
+                                variant={getDeliveryTypeBadgeVariant(item.deliveryType)}
+                              />
+                            </div>
                             <h3 className="text-sm sm:text-base font-bold text-[var(--color-text)] leading-snug">
                               {item.title}
                             </h3>
@@ -885,7 +1056,7 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
                                 {item.description}
                               </p>
                             )}
-                            {item.deliveryHint && (
+                            {item.deliveryType === 'manual_delivery' && item.deliveryHint && (
                               <p className="text-[11px] text-[var(--color-muted)] pt-1">
                                 {item.deliveryHint}
                               </p>
@@ -905,12 +1076,12 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
                                   : 'text-[var(--color-muted)]'
                               }`}
                             >
-                              {item.stock === null
+                              {effectiveStock === null
                                 ? t('club.store.stockUnlimited')
                                 : isOutOfStock
                                   ? t('club.store.stockOut')
                                   : t('club.store.stockRemaining', {
-                                      count: toPersianDigits(item.stock),
+                                      count: toPersianDigits(effectiveStock),
                                     })}
                             </span>
                           </div>
@@ -978,7 +1149,9 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
                     size={340}
                     emptyLabel={t('club.wheel.emptyTitle')}
                     onSpinTransitionEnd={() => {
-                      if (isWheelSpinning) {
+                      const elapsed = Date.now() - spinStartedAtRef.current;
+                      const minElapsed = prefersReducedMotion() ? 120 : 1200;
+                      if (isWheelSpinningRef.current && elapsed >= minElapsed) {
                         void finalizeWheelSpinReveal();
                       }
                     }}
@@ -996,9 +1169,20 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
                         <span>{t('club.wheel.freeSpinsLabel')}</span>
                         <span className="font-bold text-[var(--color-text)] tabular-nums-strict">
                           {toPersianDigits(wheelStatus.freeSpinsRemainingToday)} /{' '}
-                          {toPersianDigits(wheelConfig.freeSpinsPerDay)}
+                          {toPersianDigits(
+                            wheelConfig.freeSpinsPerDay +
+                              wheelStatus.bonusFreeSpinsEarnedToday,
+                          )}
                         </span>
                       </div>
+                      {wheelStatus.bonusFreeSpinsEarnedToday > 0 && (
+                        <div className="flex items-center justify-between gap-2 text-[var(--color-primary)]">
+                          <span>{t('club.wheel.bonusSpinsEarnedLabel')}</span>
+                          <span className="font-bold tabular-nums-strict">
+                            +{toPersianDigits(wheelStatus.bonusFreeSpinsEarnedToday)}
+                          </span>
+                        </div>
+                      )}
                       {wheelConfig.paidSpinEnabled && (
                         <div className="flex items-center justify-between gap-2">
                           <span>
@@ -1119,9 +1303,17 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
                                   wheelResult.segment.prizeTitle ||
                                   wheelResult.segment.label,
                               })
-                            : t('club.wheel.resultEmpty', {
-                                label: wheelResult.segment.label,
-                              })}
+                            : wheelResult.segment.rewardType === 'extra_spin'
+                              ? wheelResult.grantedExtraSpin
+                                ? t('club.wheel.resultExtraSpin')
+                                : t('club.wheel.resultExtraSpinCapReached', {
+                                    max: toPersianDigits(
+                                      wheelResult.status.maxBonusSpinsPerDay,
+                                    ),
+                                  })
+                              : t('club.wheel.resultEmpty', {
+                                  label: wheelResult.segment.label,
+                                })}
                       </p>
                       {wheelResult.segment.rewardType === 'custom_prize' && (
                         <div className="space-y-2">
@@ -1465,6 +1657,94 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
                         </span>
                       </div>
 
+                      {downloadErrorMessage && (
+                        <Alert
+                          variant="error"
+                          message={downloadErrorMessage}
+                          onDismiss={() => setDownloadErrorMessage(null)}
+                        />
+                      )}
+
+                      {/* Permanent Instant Delivery Box (Code or Digital File) */}
+                      {order.status !== 'cancelled' &&
+                        order.deliveryType === 'instant_code' &&
+                        order.deliveredCode && (
+                          <div className="rounded-[var(--radius-control)] border border-[var(--color-success-border)] bg-[var(--color-surface)] p-3 space-y-2">
+                            <p className="text-[11px] font-bold text-[var(--color-success-text)]">
+                              {t('club.order.deliveredCodeLabel')}
+                            </p>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <code
+                                dir="ltr"
+                                className="px-2.5 py-1.5 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] text-xs sm:text-sm font-mono font-bold text-[var(--color-text)] select-all break-all"
+                              >
+                                {order.deliveredCode}
+                              </code>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                startIcon={
+                                  copiedKey === `order-${order.id}` ? (
+                                    <Check className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <Copy className="w-3.5 h-3.5" />
+                                  )
+                                }
+                                onClick={() =>
+                                  void handleCopyCode(
+                                    order.deliveredCode!,
+                                    `order-${order.id}`,
+                                  )
+                                }
+                              >
+                                {copiedKey === `order-${order.id}`
+                                  ? t('club.store.copiedButton')
+                                  : t('club.store.copyCodeButton')}
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+
+                      {order.status !== 'cancelled' &&
+                        order.deliveryType === 'instant_file' &&
+                        (order.deliveredFileId || order.deliveredExternalUrl) && (
+                          <div className="rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-3 space-y-2">
+                            <p className="text-[11px] font-bold text-[var(--color-primary)]">
+                              {t('club.order.deliveredFileLabel')}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {order.deliveredFileId && (
+                                <Button
+                                  type="button"
+                                  variant="primary"
+                                  size="sm"
+                                  disabled={downloadingOrderId === order.id}
+                                  startIcon={<Download className="w-3.5 h-3.5" />}
+                                  onClick={() => void handleDownloadOrderDigitalFile(order)}
+                                >
+                                  {order.deliveredFileName
+                                    ? t('club.store.downloadNamedFileButton', {
+                                        fileName: order.deliveredFileName,
+                                      })
+                                    : t('club.store.downloadFileButton')}
+                                </Button>
+                              )}
+                              {order.deliveredExternalUrl && (
+                                <a
+                                  href={order.deliveredExternalUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-alt)] text-xs font-semibold text-[var(--color-primary)] hover:bg-[var(--color-surface)] transition-colors"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                                  <span>{t('club.store.openExternalLinkButton')}</span>
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
                       {order.userNote && (
                         <p className="text-xs text-[var(--color-muted)]">
                           <span className="font-semibold text-[var(--color-text)]">
@@ -1570,13 +1850,11 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
         )}
       </div>
 
-      {/* Purchase Confirmation Modal */}
-      {selectedStoreItem && (
+      {/* Purchase Confirmation & Instant Delivery Result Modal */}
+      {(selectedStoreItem || completedInstantOrder) && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          onClick={() => {
-            if (!isPurchasing) setSelectedStoreItem(null);
-          }}
+          onClick={handleClosePurchaseModal}
         >
           <div
             role="dialog"
@@ -1585,92 +1863,261 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
             className="w-full max-w-md rounded-[var(--radius-card)] bg-[var(--color-surface)] border border-[var(--color-border)] shadow-xl p-5 sm:p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-3">
-              <h2
-                id="club-purchase-modal-title"
-                className="text-base sm:text-lg font-bold text-[var(--color-text)]"
-              >
-                {t('club.store.modal.title')}
-              </h2>
-              <button
-                type="button"
-                disabled={isPurchasing}
-                onClick={() => setSelectedStoreItem(null)}
-                className="p-1 rounded-[var(--radius-control)] text-[var(--color-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]"
-                aria-label={t('common.cancel')}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+            {completedInstantOrder ? (
+              <>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2
+                      className="w-5 h-5 text-[var(--color-success-text)] shrink-0"
+                      aria-hidden="true"
+                    />
+                    <h2
+                      id="club-purchase-modal-title"
+                      className="text-base sm:text-lg font-bold text-[var(--color-text)]"
+                    >
+                      {t('club.store.modal.instantSuccessTitle')}
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleClosePurchaseModal}
+                    className="p-1 rounded-[var(--radius-control)] text-[var(--color-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]"
+                    aria-label={t('common.close')}
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
 
-            <div className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] p-3.5 space-y-2 text-xs sm:text-sm">
-              <p className="font-bold text-[var(--color-text)]">
-                {selectedStoreItem.title}
-              </p>
-              <div className="flex items-center justify-between text-xs text-[var(--color-muted)] tabular-nums-strict">
-                <span>{t('club.store.modal.itemPrice')}</span>
-                <span className="font-bold text-[var(--color-primary)]">
-                  {toPersianDigits(selectedStoreItem.coinPrice)} {t('club.unit.coin')}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-xs text-[var(--color-muted)] tabular-nums-strict">
-                <span>{t('club.store.modal.balanceBefore')}</span>
-                <span className="font-semibold text-[var(--color-text)]">
-                  {toPersianDigits(balance)} {t('club.unit.coin')}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-xs text-[var(--color-muted)] pt-1.5 border-t border-[var(--color-border)] tabular-nums-strict">
-                <span>{t('club.store.modal.balanceAfter')}</span>
-                <span className="font-bold text-[var(--color-text)]">
-                  {toPersianDigits(Math.max(0, balance - selectedStoreItem.coinPrice))}{' '}
-                  {t('club.unit.coin')}
-                </span>
-              </div>
-              {selectedStoreItem.deliveryHint && (
-                <p className="text-[11px] text-[var(--color-muted)] pt-1">
-                  {selectedStoreItem.deliveryHint}
+                <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed">
+                  {t('club.store.modal.instantSuccessSubtitle', {
+                    title: completedInstantOrder.itemTitle,
+                  })}
                 </p>
-              )}
-            </div>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="club-purchase-note"
-                className="block text-xs font-medium text-[var(--color-text)]"
-              >
-                {t('club.store.modal.noteLabel')}
-              </label>
-              <textarea
-                id="club-purchase-note"
-                rows={3}
-                maxLength={400}
-                value={purchaseNote}
-                onChange={(e) => setPurchaseNote(e.target.value)}
-                placeholder={t('club.store.modal.notePlaceholder')}
-                className="w-full px-3 py-2 rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] placeholder:text-[var(--color-muted)] border border-[var(--color-border-strong)] text-xs sm:text-sm"
-              />
-            </div>
+                {downloadErrorMessage && (
+                  <Alert
+                    variant="error"
+                    message={downloadErrorMessage}
+                    onDismiss={() => setDownloadErrorMessage(null)}
+                  />
+                )}
 
-            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[var(--color-border)]">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={isPurchasing}
-                onClick={() => setSelectedStoreItem(null)}
-              >
-                {t('common.cancel')}
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                disabled={isPurchasing}
-                onClick={() => void handleConfirmPurchase()}
-              >
-                {t('club.store.modal.confirmButton')}
-              </Button>
-            </div>
+                {completedInstantOrder.deliveryType === 'instant_code' &&
+                  completedInstantOrder.deliveredCode && (
+                    <div className="rounded-[var(--radius-control)] border border-[var(--color-success-border)] bg-[var(--color-success-bg)]/30 p-4 space-y-3">
+                      <p className="text-xs font-bold text-[var(--color-success-text)]">
+                        {t('club.order.deliveredCodeLabel')}
+                      </p>
+                      <code
+                        dir="ltr"
+                        className="block w-full text-center px-3 py-2.5 rounded-[var(--radius-control)] bg-[var(--color-surface)] border border-[var(--color-border-strong)] text-base font-mono font-extrabold text-[var(--color-text)] select-all break-all"
+                      >
+                        {completedInstantOrder.deliveredCode}
+                      </code>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        className="w-full justify-center"
+                        startIcon={
+                          copiedKey === `modal-${completedInstantOrder.id}` ? (
+                            <Check className="w-4 h-4" />
+                          ) : (
+                            <Copy className="w-4 h-4" />
+                          )
+                        }
+                        onClick={() =>
+                          void handleCopyCode(
+                            completedInstantOrder.deliveredCode!,
+                            `modal-${completedInstantOrder.id}`,
+                          )
+                        }
+                      >
+                        {copiedKey === `modal-${completedInstantOrder.id}`
+                          ? t('club.store.copiedButton')
+                          : t('club.store.copyCodeButton')}
+                      </Button>
+                    </div>
+                  )}
+
+                {completedInstantOrder.deliveryType === 'instant_file' && (
+                  <div className="rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-alt)] p-4 space-y-3">
+                    <p className="text-xs font-bold text-[var(--color-primary)]">
+                      {t('club.order.deliveredFileLabel')}
+                    </p>
+                    <div className="flex flex-col gap-2">
+                      {completedInstantOrder.deliveredFileId && (
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          className="w-full justify-center"
+                          disabled={downloadingOrderId === completedInstantOrder.id}
+                          startIcon={<Download className="w-4 h-4" />}
+                          onClick={() =>
+                            void handleDownloadOrderDigitalFile(completedInstantOrder)
+                          }
+                        >
+                          {completedInstantOrder.deliveredFileName
+                            ? t('club.store.downloadNamedFileButton', {
+                                fileName: completedInstantOrder.deliveredFileName,
+                              })
+                            : t('club.store.downloadFileButton')}
+                        </Button>
+                      )}
+                      {completedInstantOrder.deliveredExternalUrl && (
+                        <a
+                          href={completedInstantOrder.deliveredExternalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-xs sm:text-sm font-semibold text-[var(--color-primary)] hover:bg-[var(--color-surface-alt)] transition-colors"
+                        >
+                          <ExternalLink className="w-4 h-4" aria-hidden="true" />
+                          <span>{t('club.store.openExternalLinkButton')}</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <p className="text-[11px] text-[var(--color-muted)] leading-relaxed">
+                  {t('club.store.modal.instantSavedInHistoryNote')}
+                </p>
+
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[var(--color-border)]">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      handleClosePurchaseModal();
+                      handleSelectTab('history');
+                    }}
+                  >
+                    {t('club.store.viewMyOrdersCta')}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={handleClosePurchaseModal}
+                  >
+                    {t('common.close')}
+                  </Button>
+                </div>
+              </>
+            ) : (
+              selectedStoreItem && (
+                <>
+                  <div className="flex items-start justify-between gap-3">
+                    <h2
+                      id="club-purchase-modal-title"
+                      className="text-base sm:text-lg font-bold text-[var(--color-text)]"
+                    >
+                      {t('club.store.modal.title')}
+                    </h2>
+                    <button
+                      type="button"
+                      disabled={isPurchasing}
+                      onClick={handleClosePurchaseModal}
+                      className="p-1 rounded-[var(--radius-control)] text-[var(--color-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]"
+                      aria-label={t('common.cancel')}
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] p-3.5 space-y-2 text-xs sm:text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-bold text-[var(--color-text)]">
+                        {selectedStoreItem.title}
+                      </p>
+                      <Tag
+                        label={t(
+                          getDeliveryTypeBadgeKey(selectedStoreItem.deliveryType),
+                        )}
+                        variant={getDeliveryTypeBadgeVariant(
+                          selectedStoreItem.deliveryType,
+                        )}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-xs text-[var(--color-muted)] tabular-nums-strict">
+                      <span>{t('club.store.modal.itemPrice')}</span>
+                      <span className="font-bold text-[var(--color-primary)]">
+                        {toPersianDigits(selectedStoreItem.coinPrice)}{' '}
+                        {t('club.unit.coin')}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs text-[var(--color-muted)] tabular-nums-strict">
+                      <span>{t('club.store.modal.balanceBefore')}</span>
+                      <span className="font-semibold text-[var(--color-text)]">
+                        {toPersianDigits(balance)} {t('club.unit.coin')}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs text-[var(--color-muted)] pt-1.5 border-t border-[var(--color-border)] tabular-nums-strict">
+                      <span>{t('club.store.modal.balanceAfter')}</span>
+                      <span className="font-bold text-[var(--color-text)]">
+                        {toPersianDigits(
+                          Math.max(0, balance - selectedStoreItem.coinPrice),
+                        )}{' '}
+                        {t('club.unit.coin')}
+                      </span>
+                    </div>
+                    {selectedStoreItem.deliveryType === 'manual_delivery' &&
+                      selectedStoreItem.deliveryHint && (
+                        <p className="text-[11px] text-[var(--color-muted)] pt-1">
+                          {selectedStoreItem.deliveryHint}
+                        </p>
+                      )}
+                  </div>
+
+                  {selectedStoreItem.deliveryType === 'manual_delivery' ? (
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="club-purchase-note"
+                        className="block text-xs font-medium text-[var(--color-text)]"
+                      >
+                        {t('club.store.modal.noteLabel')}
+                      </label>
+                      <textarea
+                        id="club-purchase-note"
+                        rows={3}
+                        maxLength={400}
+                        value={purchaseNote}
+                        onChange={(e) => setPurchaseNote(e.target.value)}
+                        placeholder={t('club.store.modal.notePlaceholder')}
+                        className="w-full px-3 py-2 rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] placeholder:text-[var(--color-muted)] border border-[var(--color-border-strong)] text-xs sm:text-sm"
+                      />
+                    </div>
+                  ) : (
+                    <p className="text-xs text-[var(--color-muted)] leading-relaxed">
+                      {t('club.store.modal.instantDeliveryHint')}
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[var(--color-border)]">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isPurchasing}
+                      onClick={handleClosePurchaseModal}
+                    >
+                      {t('common.cancel')}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      disabled={isPurchasing}
+                      onClick={() => void handleConfirmPurchase()}
+                    >
+                      {t('club.store.modal.confirmButton')}
+                    </Button>
+                  </div>
+                </>
+              )
+            )}
           </div>
         </div>
       )}
