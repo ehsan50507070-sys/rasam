@@ -172,7 +172,7 @@ export const INITIAL_FEATURE_FLAGS: readonly FeatureFlag[] = FEATURE_FLAG_KEYS.m
 }));
 
 export const INITIAL_SITE_SETTINGS: readonly SiteSetting[] = [
-  { key: 'Site.Title', value: 'معراج اندیشه' },
+  { key: 'Site.Title', value: 'رسام' },
   { key: 'Site.Subtitle', value: 'بانک محتوای مستند و تبیینی' },
   { key: 'Personalization.DefaultEnabled', value: '1' },
   { key: 'Personalization.MinViews', value: '3' },

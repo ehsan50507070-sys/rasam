@@ -3,12 +3,15 @@ import type { ITaxonomyRepository } from '../abstractions/taxonomyRepository';
 import {
   ContentStatus,
   isContentSoftDeleted,
+  type ContentFormat,
   type ContentItem,
 } from '../domain/content';
 import {
   expandAgeGroupIdsWithLegacyAlias,
   normalizeToCanonicalAgeKey,
   type AgeGroup,
+  type Person,
+  type Tag,
   type Topic,
 } from '../domain/taxonomy';
 import { getCanonicalAgeKeysForContent } from './ageRuleService';
@@ -85,6 +88,35 @@ export interface TopicAutocompleteResult {
   relatedSuggestions: TopicAutocompleteItem[];
 }
 
+export type ContentSearchMatchReason = 'title' | 'topic' | 'person' | 'tag' | 'summary';
+
+export interface ContentSearchSuggestionItem {
+  id: number;
+  slug: string;
+  title: string;
+  format: ContentFormat;
+  primaryTopicTitle?: string | null;
+  routePath: string;
+  matchReason: ContentSearchMatchReason;
+  matchLabel?: string | null;
+  score: number;
+}
+
+export interface ContentSearchQueryInput {
+  query: string;
+  activeAgeGroup?: AgeGroup | null;
+  selectedAgeGroupIds?: readonly number[];
+  language?: 'fa' | 'en';
+  maxDirect?: number;
+  maxRecommended?: number;
+}
+
+export interface ContentSearchResult {
+  normalizedQuery: string;
+  directContents: ContentSearchSuggestionItem[];
+  recommendedContents: ContentSearchSuggestionItem[];
+}
+
 /**
  * Backend-ready Strategy interface so local IndexedDB similarity can later be
  * swapped transparently for an API / vector-search backend provider.
@@ -93,6 +125,7 @@ export interface IRecommendationProvider {
   getRelatedTopics(input: RelatedTopicsQueryInput): Promise<RelatedTopicSuggestion[]>;
   getSeeAlsoRecommendations(input: SeeAlsoQueryInput): Promise<SeeAlsoRecommendationItem[]>;
   suggestTopicsForQuery(input: TopicAutocompleteQueryInput): Promise<TopicAutocompleteResult>;
+  suggestContentSearch(input: ContentSearchQueryInput): Promise<ContentSearchResult>;
 }
 
 function getChildAgeGroupIdSet(
@@ -736,6 +769,517 @@ function parseTimestampMs(iso: string | null | undefined): number {
   return Number.isNaN(ms) ? 0 : ms;
 }
 
+function matchesNormalizedSearchText(
+  normalizedText: string,
+  normalizedQuery: string,
+  compactQuery: string,
+  queryTokens: readonly string[],
+): boolean {
+  if (!normalizedText) {
+    return false;
+  }
+  const compactText = normalizedText.replace(/\s+/g, '');
+  if (
+    normalizedText.includes(normalizedQuery) ||
+    (compactQuery.length >= MIN_TOPIC_AUTOCOMPLETE_CHARS &&
+      compactText.includes(compactQuery))
+  ) {
+    return true;
+  }
+  if (
+    queryTokens.length > 1 &&
+    queryTokens.every((tok) => normalizedText.includes(tok) || compactText.includes(tok))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function evaluateContentTitleScore(
+  normalizedTitle: string,
+  normalizedQuery: string,
+  compactQuery: string,
+  queryTokens: readonly string[],
+): number {
+  if (!normalizedTitle) {
+    return 0;
+  }
+  const compactTitle = normalizedTitle.replace(/\s+/g, '');
+
+  if (
+    normalizedTitle === normalizedQuery ||
+    (compactQuery.length >= MIN_TOPIC_AUTOCOMPLETE_CHARS && compactTitle === compactQuery)
+  ) {
+    return 100;
+  }
+
+  if (
+    normalizedTitle.startsWith(normalizedQuery) ||
+    (compactQuery.length >= MIN_TOPIC_AUTOCOMPLETE_CHARS &&
+      compactTitle.startsWith(compactQuery))
+  ) {
+    return 75;
+  }
+
+  const words = normalizedTitle.split(' ').filter((w) => w.length > 0);
+  if (
+    words.some((word) => word.startsWith(normalizedQuery)) ||
+    (queryTokens.length > 1 &&
+      queryTokens.every(
+        (tok) => words.some((word) => word.startsWith(tok)) || normalizedTitle.includes(tok),
+      ) &&
+      words.some((word) => word.startsWith(queryTokens[0])))
+  ) {
+    return 55;
+  }
+
+  if (
+    normalizedTitle.includes(normalizedQuery) ||
+    (compactQuery.length >= MIN_TOPIC_AUTOCOMPLETE_CHARS &&
+      compactTitle.includes(compactQuery)) ||
+    (queryTokens.length > 1 &&
+      queryTokens.every((tok) => normalizedTitle.includes(tok) || compactTitle.includes(tok)))
+  ) {
+    return 40;
+  }
+
+  return 0;
+}
+
+/**
+ * Pure two-section live Search Autocomplete engine (>= 2 normalized chars):
+ * 1. `directContents` (max 5): published, non-deleted content matching title, connected topics,
+ *    connected persons/speaker, connected tags, or summary.
+ * 2. `recommendedContents` (max 4, zero overlap with `directContents`): related content items
+ *    with positive relation score from shared topics (+30), topic tree family (+20),
+ *    shared persons (+20), or shared tags (+15).
+ * 3. Strict child zero-leak: in `child` mode, the eligible pool is restricted to published
+ *    items explicitly tagged with a `child` ageGroupId before scoring either section.
+ */
+export function computeContentSearchSuggestions(params: {
+  query: string;
+  snapshots: readonly RecommendationContentSnapshot[];
+  topics: readonly Topic[];
+  tags: readonly Tag[];
+  persons: readonly Person[];
+  allAgeGroups: readonly AgeGroup[];
+  activeAgeGroup?: AgeGroup | null;
+  selectedAgeGroupIds?: readonly number[];
+  language?: 'fa' | 'en';
+  normalizer?: SearchNormalizer;
+  maxDirect?: number;
+  maxRecommended?: number;
+}): ContentSearchResult {
+  const {
+    query,
+    snapshots,
+    topics,
+    tags,
+    persons,
+    allAgeGroups,
+    activeAgeGroup = null,
+    selectedAgeGroupIds = [],
+    normalizer = new SearchNormalizer(),
+    maxDirect = 5,
+    maxRecommended = 4,
+  } = params;
+
+  const trimmed = (query ?? '').trim();
+  const normalizedQuery = normalizer.normalize(trimmed);
+  const compactQuery = normalizedQuery.replace(/\s+/g, '');
+
+  if (
+    normalizedQuery.length < MIN_TOPIC_AUTOCOMPLETE_CHARS ||
+    compactQuery.length < MIN_TOPIC_AUTOCOMPLETE_CHARS
+  ) {
+    return {
+      normalizedQuery: '',
+      directContents: [],
+      recommendedContents: [],
+    };
+  }
+
+  const directLimit = Math.max(0, Math.min(10, Math.floor(maxDirect)));
+  const recommendedLimit = Math.max(0, Math.min(10, Math.floor(maxRecommended)));
+
+  const eligibleSnapshots = snapshots.filter((snap) =>
+    isSnapshotAllowedForRelatedTopics(snap, allAgeGroups, activeAgeGroup, selectedAgeGroupIds),
+  );
+  if (eligibleSnapshots.length === 0) {
+    return {
+      normalizedQuery,
+      directContents: [],
+      recommendedContents: [],
+    };
+  }
+
+  const activeTopics = topics.filter((t) => t.isActive);
+  const topicById = new Map<number, Topic>(activeTopics.map((t) => [t.id, t]));
+  const tagById = new Map<number, Tag>(tags.map((tag) => [tag.id, tag]));
+  const personById = new Map<number, Person>(persons.map((person) => [person.id, person]));
+
+  const queryTokens = normalizedQuery.split(' ').filter((tok) => tok.length > 0);
+
+  // Pre-match topics, persons, and tags against the normalized query
+  const queryMatchedTopicIds = new Set<number>();
+  for (const topic of activeTopics) {
+    const normName = normalizer.normalize(topic.name);
+    const normSlug = normalizer.normalize(topic.slug.replace(/[-_]+/g, ' '));
+    if (
+      matchesNormalizedSearchText(normName, normalizedQuery, compactQuery, queryTokens) ||
+      matchesNormalizedSearchText(normSlug, normalizedQuery, compactQuery, queryTokens)
+    ) {
+      queryMatchedTopicIds.add(topic.id);
+    }
+  }
+
+  const queryMatchedPersonIds = new Set<number>();
+  for (const person of persons) {
+    const normName = normalizer.normalize(person.name);
+    if (matchesNormalizedSearchText(normName, normalizedQuery, compactQuery, queryTokens)) {
+      queryMatchedPersonIds.add(person.id);
+    }
+  }
+
+  const queryMatchedTagIds = new Set<number>();
+  for (const tag of tags) {
+    const normName = normalizer.normalize(tag.name);
+    const normSlug = normalizer.normalize(tag.slug.replace(/[-_]+/g, ' '));
+    if (
+      matchesNormalizedSearchText(normName, normalizedQuery, compactQuery, queryTokens) ||
+      matchesNormalizedSearchText(normSlug, normalizedQuery, compactQuery, queryTokens)
+    ) {
+      queryMatchedTagIds.add(tag.id);
+    }
+  }
+
+  const activeAgeCanonicalKey = activeAgeGroup
+    ? normalizeToCanonicalAgeKey(activeAgeGroup.key)
+    : null;
+  const ageRelevanceRank = (snap: RecommendationContentSnapshot): number => {
+    if (!activeAgeCanonicalKey) {
+      return 0;
+    }
+    const keys = getCanonicalAgeKeysForContent(snap.ageGroupIds, allAgeGroups);
+    return keys.includes(activeAgeCanonicalKey) ? 1 : 0;
+  };
+
+  const resolvePrimaryTopicTitle = (snap: RecommendationContentSnapshot): string | null => {
+    for (const tid of snap.topicIds) {
+      const topic = topicById.get(tid);
+      if (topic) {
+        return topic.name;
+      }
+    }
+    return null;
+  };
+
+  // Section 1: Direct matching published contents
+  interface ScoredSnapshotCandidate {
+    snap: RecommendationContentSnapshot;
+    suggestion: ContentSearchSuggestionItem;
+    ageRelevance: number;
+  }
+
+  const directCandidates: ScoredSnapshotCandidate[] = [];
+
+  for (const snap of eligibleSnapshots) {
+    const normTitle = normalizer.normalize(snap.item.title);
+    const titleScore = evaluateContentTitleScore(
+      normTitle,
+      normalizedQuery,
+      compactQuery,
+      queryTokens,
+    );
+
+    let matchedTopicName: string | null = null;
+    for (const tid of snap.topicIds) {
+      if (queryMatchedTopicIds.has(tid)) {
+        matchedTopicName = topicById.get(tid)?.name ?? null;
+        if (matchedTopicName) {
+          break;
+        }
+      }
+    }
+
+    let matchedPersonName: string | null = null;
+    for (const pid of snap.personIds) {
+      if (queryMatchedPersonIds.has(pid)) {
+        matchedPersonName = personById.get(pid)?.name ?? null;
+        if (matchedPersonName) {
+          break;
+        }
+      }
+    }
+    if (!matchedPersonName && snap.item.speakerName) {
+      const normSpeaker = normalizer.normalize(snap.item.speakerName);
+      if (matchesNormalizedSearchText(normSpeaker, normalizedQuery, compactQuery, queryTokens)) {
+        matchedPersonName = snap.item.speakerName.trim();
+      }
+    }
+
+    let matchedTagName: string | null = null;
+    for (const tagId of snap.tagIds) {
+      if (queryMatchedTagIds.has(tagId)) {
+        matchedTagName = tagById.get(tagId)?.name ?? null;
+        if (matchedTagName) {
+          break;
+        }
+      }
+    }
+
+    const normSummary = normalizer.normalize(snap.item.summary);
+    const summaryMatches = matchesNormalizedSearchText(
+      normSummary,
+      normalizedQuery,
+      compactQuery,
+      queryTokens,
+    );
+
+    let score = 0;
+    if (titleScore > 0) {
+      score += titleScore;
+    }
+    if (matchedTopicName) {
+      score += 25;
+    }
+    if (matchedPersonName) {
+      score += 25;
+    }
+    if (matchedTagName) {
+      score += 25;
+    }
+    if (summaryMatches) {
+      score += 10;
+    }
+
+    if (score <= 0) {
+      continue;
+    }
+
+    let matchReason: ContentSearchMatchReason = 'title';
+    let matchLabel: string | null = null;
+
+    if (titleScore > 0) {
+      matchReason = 'title';
+      matchLabel = null;
+    } else if (matchedTopicName) {
+      matchReason = 'topic';
+      matchLabel = matchedTopicName;
+    } else if (matchedPersonName) {
+      matchReason = 'person';
+      matchLabel = matchedPersonName;
+    } else if (matchedTagName) {
+      matchReason = 'tag';
+      matchLabel = matchedTagName;
+    } else {
+      matchReason = 'summary';
+      matchLabel = null;
+    }
+
+    directCandidates.push({
+      snap,
+      ageRelevance: ageRelevanceRank(snap),
+      suggestion: {
+        id: snap.item.id,
+        slug: snap.item.slug,
+        title: snap.item.title,
+        format: snap.item.format,
+        primaryTopicTitle: resolvePrimaryTopicTitle(snap),
+        routePath: resolveContentRouteHash(snap.item),
+        matchReason,
+        matchLabel,
+        score,
+      },
+    });
+  }
+
+  const sortCandidates = (a: ScoredSnapshotCandidate, b: ScoredSnapshotCandidate): number => {
+    if (b.suggestion.score !== a.suggestion.score) {
+      return b.suggestion.score - a.suggestion.score;
+    }
+    if (b.ageRelevance !== a.ageRelevance) {
+      return b.ageRelevance - a.ageRelevance;
+    }
+    if (b.snap.item.viewCount !== a.snap.item.viewCount) {
+      return b.snap.item.viewCount - a.snap.item.viewCount;
+    }
+    const pubDiff =
+      parseTimestampMs(b.snap.item.publishedAt) - parseTimestampMs(a.snap.item.publishedAt);
+    if (pubDiff !== 0) {
+      return pubDiff;
+    }
+    return b.snap.item.id - a.snap.item.id;
+  };
+
+  directCandidates.sort(sortCandidates);
+  const pickedDirect = directCandidates.slice(0, directLimit);
+  const directContents = pickedDirect.map((c) => c.suggestion);
+  const directIdSet = new Set<number>(directContents.map((c) => c.id));
+
+  // Section 2: Related & recommended contents (strictly excluding directContents)
+  const seedTopicIds = new Set<number>(queryMatchedTopicIds);
+  const seedPersonIds = new Set<number>(queryMatchedPersonIds);
+  const seedTagIds = new Set<number>(queryMatchedTagIds);
+  const seedSpeakerNames = new Set<string>();
+
+  for (const candidate of pickedDirect) {
+    for (const tid of candidate.snap.topicIds) {
+      if (topicById.has(tid)) {
+        seedTopicIds.add(tid);
+      }
+    }
+    for (const pid of candidate.snap.personIds) {
+      seedPersonIds.add(pid);
+    }
+    for (const tagId of candidate.snap.tagIds) {
+      seedTagIds.add(tagId);
+    }
+    const normSpeaker = normalizer.normalize(candidate.snap.item.speakerName ?? '');
+    if (normSpeaker.length >= MIN_TOPIC_AUTOCOMPLETE_CHARS) {
+      seedSpeakerNames.add(normSpeaker);
+    }
+  }
+
+  // Build parent / direct children / sibling topic family set
+  const seedFamilyTopicIds = new Set<number>();
+  for (const seedId of seedTopicIds) {
+    const seedTopic = topicById.get(seedId);
+    if (!seedTopic) {
+      continue;
+    }
+    if (seedTopic.parentId !== null && !seedTopicIds.has(seedTopic.parentId)) {
+      seedFamilyTopicIds.add(seedTopic.parentId);
+    }
+    for (const candidateTopic of activeTopics) {
+      if (seedTopicIds.has(candidateTopic.id)) {
+        continue;
+      }
+      if (
+        candidateTopic.parentId === seedId ||
+        (seedTopic.parentId !== null && candidateTopic.parentId === seedTopic.parentId)
+      ) {
+        seedFamilyTopicIds.add(candidateTopic.id);
+      }
+    }
+  }
+
+  const recommendedCandidates: ScoredSnapshotCandidate[] = [];
+
+  if (
+    recommendedLimit > 0 &&
+    (seedTopicIds.size > 0 ||
+      seedFamilyTopicIds.size > 0 ||
+      seedPersonIds.size > 0 ||
+      seedSpeakerNames.size > 0 ||
+      seedTagIds.size > 0)
+  ) {
+    for (const snap of eligibleSnapshots) {
+      if (directIdSet.has(snap.item.id)) {
+        continue;
+      }
+
+      let relationScore = 0;
+      let sharedTopicLabel: string | null = null;
+      let familyTopicLabel: string | null = null;
+      let sharedPersonLabel: string | null = null;
+      let sharedTagLabel: string | null = null;
+
+      let exactTopicHits = 0;
+      let familyTopicHits = 0;
+      for (const tid of snap.topicIds) {
+        if (seedTopicIds.has(tid)) {
+          exactTopicHits += 1;
+          if (!sharedTopicLabel) {
+            sharedTopicLabel = topicById.get(tid)?.name ?? null;
+          }
+        } else if (seedFamilyTopicIds.has(tid)) {
+          familyTopicHits += 1;
+          if (!familyTopicLabel) {
+            familyTopicLabel = topicById.get(tid)?.name ?? null;
+          }
+        }
+      }
+      relationScore += exactTopicHits * 30;
+      if (exactTopicHits === 0 && familyTopicHits > 0) {
+        relationScore += 20;
+      } else if (familyTopicHits > 0) {
+        relationScore += 10;
+      }
+
+      let personHits = 0;
+      for (const pid of snap.personIds) {
+        if (seedPersonIds.has(pid)) {
+          personHits += 1;
+          if (!sharedPersonLabel) {
+            sharedPersonLabel = personById.get(pid)?.name ?? null;
+          }
+        }
+      }
+      if (personHits === 0 && snap.item.speakerName) {
+        const normSpeaker = normalizer.normalize(snap.item.speakerName);
+        if (normSpeaker.length >= MIN_TOPIC_AUTOCOMPLETE_CHARS && seedSpeakerNames.has(normSpeaker)) {
+          personHits += 1;
+          sharedPersonLabel = snap.item.speakerName.trim();
+        }
+      }
+      relationScore += personHits * 20;
+
+      let tagHits = 0;
+      for (const tagId of snap.tagIds) {
+        if (seedTagIds.has(tagId)) {
+          tagHits += 1;
+          if (!sharedTagLabel) {
+            sharedTagLabel = tagById.get(tagId)?.name ?? null;
+          }
+        }
+      }
+      relationScore += tagHits * 15;
+
+      if (relationScore <= 0) {
+        continue;
+      }
+
+      let matchReason: ContentSearchMatchReason = 'topic';
+      let matchLabel: string | null = sharedTopicLabel ?? familyTopicLabel;
+      if (!matchLabel && sharedPersonLabel) {
+        matchReason = 'person';
+        matchLabel = sharedPersonLabel;
+      } else if (!matchLabel && sharedTagLabel) {
+        matchReason = 'tag';
+        matchLabel = sharedTagLabel;
+      }
+
+      recommendedCandidates.push({
+        snap,
+        ageRelevance: ageRelevanceRank(snap),
+        suggestion: {
+          id: snap.item.id,
+          slug: snap.item.slug,
+          title: snap.item.title,
+          format: snap.item.format,
+          primaryTopicTitle: resolvePrimaryTopicTitle(snap),
+          routePath: resolveContentRouteHash(snap.item),
+          matchReason,
+          matchLabel,
+          score: relationScore,
+        },
+      });
+    }
+  }
+
+  recommendedCandidates.sort(sortCandidates);
+  const recommendedContents = recommendedCandidates
+    .slice(0, recommendedLimit)
+    .map((c) => c.suggestion);
+
+  return {
+    normalizedQuery,
+    directContents,
+    recommendedContents,
+  };
+}
+
 /**
  * Pure algorithm computing 4–6 "See Also" recommendations for detail pages.
  * Scoring:
@@ -933,11 +1477,15 @@ export class LocalContentSimilarityStrategy implements IRecommendationProvider {
   private async loadSnapshotsAsync(): Promise<{
     snapshots: RecommendationContentSnapshot[];
     topics: Topic[];
+    tags: Tag[];
+    persons: Person[];
     allAgeGroups: AgeGroup[];
   }> {
     const [
       allItems,
       allTopics,
+      allTags,
+      allPersons,
       allAgeGroups,
       allContentTopics,
       allContentTags,
@@ -946,6 +1494,8 @@ export class LocalContentSimilarityStrategy implements IRecommendationProvider {
     ] = await Promise.all([
       this.contentRepository.getAllContentItems(),
       this.taxonomyRepository.getAllTopics(),
+      this.taxonomyRepository.getAllTags(),
+      this.taxonomyRepository.getAllPersons(),
       this.taxonomyRepository.getAllAgeGroups(),
       this.contentRepository.getAllContentTopics(),
       this.contentRepository.getAllContentTags(),
@@ -989,7 +1539,7 @@ export class LocalContentSimilarityStrategy implements IRecommendationProvider {
       ageGroupIds: agesByContent.get(item.id) ?? [],
     }));
 
-    return { snapshots, topics: allTopics, allAgeGroups };
+    return { snapshots, topics: allTopics, tags: allTags, persons: allPersons, allAgeGroups };
   }
 
   public async getRelatedTopics(
@@ -1029,6 +1579,7 @@ export class LocalContentSimilarityStrategy implements IRecommendationProvider {
       limit: input.limit,
     });
   }
+
   public async suggestTopicsForQuery(
     input: TopicAutocompleteQueryInput,
   ): Promise<TopicAutocompleteResult> {
@@ -1053,6 +1604,35 @@ export class LocalContentSimilarityStrategy implements IRecommendationProvider {
       normalizer: this.normalizer,
       maxDirect: input.maxDirect,
       maxRelated: input.maxRelated,
+    });
+  }
+
+  public async suggestContentSearch(
+    input: ContentSearchQueryInput,
+  ): Promise<ContentSearchResult> {
+    const normalizedPreview = this.normalizer.normalize((input.query ?? '').trim());
+    if (normalizedPreview.replace(/\s+/g, '').length < MIN_TOPIC_AUTOCOMPLETE_CHARS) {
+      return {
+        normalizedQuery: '',
+        directContents: [],
+        recommendedContents: [],
+      };
+    }
+
+    const { snapshots, topics, tags, persons, allAgeGroups } = await this.loadSnapshotsAsync();
+    return computeContentSearchSuggestions({
+      query: input.query,
+      snapshots,
+      topics,
+      tags,
+      persons,
+      allAgeGroups,
+      activeAgeGroup: input.activeAgeGroup,
+      selectedAgeGroupIds: input.selectedAgeGroupIds,
+      language: input.language,
+      normalizer: this.normalizer,
+      maxDirect: input.maxDirect,
+      maxRecommended: input.maxRecommended,
     });
   }
 }
@@ -1080,5 +1660,11 @@ export class RecommendationService {
     input: TopicAutocompleteQueryInput,
   ): Promise<TopicAutocompleteResult> {
     return this.provider.suggestTopicsForQuery(input);
+  }
+
+  public suggestContentSearch(
+    input: ContentSearchQueryInput,
+  ): Promise<ContentSearchResult> {
+    return this.provider.suggestContentSearch(input);
   }
 }

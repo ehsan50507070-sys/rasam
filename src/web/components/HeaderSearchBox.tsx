@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { TopicAutocompleteItem } from '../../core/services/recommendationService';
+import type { ContentSearchSuggestionItem } from '../../core/services/recommendationService';
 import { useAge } from '../context/AgeContext';
 import { t } from '../resources/i18n';
 import { navigateToHash } from '../router/HashRouter';
@@ -46,10 +46,9 @@ export function HeaderSearchBox({
     }
   };
 
-  const handleSelectTopic = (item: TopicAutocompleteItem) => {
-    setQuery('');
+  const handleSelectContent = (item: ContentSearchSuggestionItem) => {
     onNavigate?.();
-    navigateToHash(`/content?topics=${item.topic.id}`);
+    navigateToHash(item.routePath.replace(/^#/, ''));
   };
 
   return (
@@ -58,7 +57,7 @@ export function HeaderSearchBox({
       value={query}
       onChange={setQuery}
       onSubmitTextSearch={handleSubmitTextSearch}
-      onSelectTopic={handleSelectTopic}
+      onSelectContent={handleSelectContent}
       activeAgeGroup={effectiveAgeGroup}
       placeholder={t('liveSearch.placeholder')}
       ariaLabel={t('layout.header.searchAriaLabel')}

@@ -466,7 +466,7 @@ export const stage30Tests: UnitTestCase[] = [
           fa: faResources,
           en: enResources,
         }),
-        'معراج اندیشه',
+        faResources['app.name'],
         'Persian resource lookup must remain untouched',
       );
       assertEqual(

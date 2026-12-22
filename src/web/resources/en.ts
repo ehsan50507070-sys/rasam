@@ -6,15 +6,15 @@ import type { ResourceKey } from './fa';
  */
 export const enResources: Partial<Record<ResourceKey, string>> = {
   // Brand & Global
-  'app.name': 'Meraj Andisheh',
+  'app.name': 'Rassam',
   'app.subtitle': 'Persian Educational Content Bank',
   'app.stageLabel': 'Stage {stage} of {total}',
-  'app.footerNote': 'Meraj Andisheh Platform · Age-Adaptive Educational Content Bank',
+  'app.footerNote': 'Rassam Platform · Age-Adaptive Educational Content Bank',
 
   // Meta Titles
   'meta.titleFormat': '{page} | {site}',
   'meta.defaultDescription':
-    'Meraj Andisheh — age-adaptive educational content bank with curated articles, films, books, and interactive learning games.',
+    'Rassam — age-adaptive educational content bank with curated articles, films, books, and interactive learning games.',
   'meta.title.home': 'Home',
   'meta.title.catalog': 'Content Bank',
   'meta.title.films': 'Films & Documentaries',
@@ -25,7 +25,7 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
 
   // Header & Navigation
   'layout.header.searchPlaceholder': 'Search title, topic, or keyword...',
-  'layout.header.searchAriaLabel': 'Search in Meraj Andisheh',
+  'layout.header.searchAriaLabel': 'Search in Rassam',
   'layout.header.searchAction': 'Search',
   'layout.header.ageGroupLabel': 'Age Group',
   'layout.header.personalize': 'Personalization',
@@ -60,7 +60,7 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
   'layout.nav.closeNotice': 'Dismiss',
 
   // Footer
-  'layout.footer.studioTitle': 'Meraj Andisheh Studio',
+  'layout.footer.studioTitle': 'Rassam Studio',
   'layout.footer.studioDesc':
     'An age-adaptive Persian content bank designed for safe, fast, and accessible learning across mobile and desktop.',
   'layout.footer.quickAccessTitle': 'Quick Access',
@@ -139,8 +139,8 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
 
   // Games Portal
   'games.portal.badge': 'HTML5 Educational Games Portal',
-  'games.portal.exclusiveBadge': 'Meraj Andisheh Studio Exclusive',
-  'games.portal.title': 'Meraj Andisheh Educational Games',
+  'games.portal.exclusiveBadge': 'Rassam Studio Exclusive',
+  'games.portal.title': 'Rassam Educational Games',
   'games.portal.openAction': 'Play Game',
 
   // Health i18n Card
@@ -176,7 +176,7 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
 
   'collections.portal.title': 'Content Pathways',
   'collections.portal.subtitle':
-    'Structured learning paths, curated editorial dossiers, and multi-part series assembled from Meraj Andisheh content.',
+    'Structured learning paths, curated editorial dossiers, and multi-part series assembled from Rassam content.',
   'collections.portal.searchLabel': 'Search collections',
   'collections.portal.searchPlaceholder': 'Search dossier, course, or keyword...',
   'collections.portal.searchButton': 'Search',
@@ -3260,15 +3260,26 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
   'tests.stage48.uxPack4UnifiedPrizeDelivery.desc':
     'Verifies physical store orders enforce valid recipient/mobile/address/10-digit postalCode, wheel & lottery instant_code (auto-excluding exhausted wheel pool & enforcing uniqueCodes >= winnerCount in lotteries) and instant_file (strict SVG ban) deliver immediately, manual wheel/lottery wins start in awaiting_address with owner-only (403) edit transitioning to pending_delivery and locking once delivered, admin delivery desk enriches profile contact + persists trackingOrDeliveryCode/deliveredAt, and DB_VERSION=35 / FEATURE_FLAG_KEYS=7 / ALL_PERMISSION_KEYS=10 remain unchanged.',
   'searchAutocomplete.clearAria': 'Clear search query',
-  'searchAutocomplete.listboxAria': 'Live topic search suggestions',
+  'searchAutocomplete.listboxAria': 'Live search suggestions',
   'searchAutocomplete.directHeading': 'Suggested Topics',
   'searchAutocomplete.relatedHeading': 'Related & Similar Topics',
   'searchAutocomplete.countBadge': '{count} items',
   'searchAutocomplete.textSearchFooter': 'Search text "{query}" across all content',
+  'searchAutocomplete.contentHeading': 'Content',
+  'searchAutocomplete.recommendedHeading': 'Recommended Content',
+  'searchAutocomplete.emptyDirect': 'No direct match found',
+  'searchAutocomplete.fullSearchFooter': 'Full search for "{query}" across all content',
+  'searchAutocomplete.matchReason.topic': 'Topic: {value}',
+  'searchAutocomplete.matchReason.person': 'Person: {value}',
+  'searchAutocomplete.matchReason.tag': 'Keyword: {value}',
   'tests.stage48.searchTopicAutocomplete.name':
     'Live Search Topic Autocomplete regressions (>=2 chars, Persian normalization, startsWith ranking & child zero-leak)',
   'tests.stage48.searchTopicAutocomplete.desc':
     'Verifies 0/1-char queries (including padded "  م  ") return empty results, >=2-char Persian/Arabic queries ("كتاب"->"کتاب") match with startsWith priority, parentTitle, and zero-overlap relatedSuggestions, empty/non-child topics never leak in child mode, safe highlight range works without HTML injection, and DB_VERSION=35 / FEATURE_FLAG_KEYS=7 / ALL_PERMISSION_KEYS=10 remain unchanged.',
+  'tests.stage48.contentSearchAutocompleteAndRassamBrand.name':
+    'Two-section content autocomplete (Content + Recommended Content) & Rassam display rebrand regressions',
+  'tests.stage48.contentSearchAutocompleteAndRassamBrand.desc':
+    'Verifies 0/1-char queries return empty lists, exact title matches rank first with format-aware routePath (#/films/, #/books/, #/content/), topic/person/tag matches populate directContents + zero-overlap recommendedContents (relation score > 0), strict child zero-leak blocks non-child items even on exact title match, legacy brand title migration maps "معراج اندیشه"->"رسام" and "Meraj Andisheh"->"Rassam" while preserving custom titles, and technical DB/backup/constants invariants remain untouched.',
 };
 
 

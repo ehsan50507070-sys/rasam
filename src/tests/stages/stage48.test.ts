@@ -25,6 +25,8 @@ import {
   getCanonicalDisplayAgeGroups,
   normalizeToCanonicalAgeKey,
   type AgeGroup,
+  type Person,
+  type Tag,
   type Topic,
 } from '../../core/domain/taxonomy';
 import {
@@ -128,12 +130,23 @@ import {
 import { PermissionPolicyService } from '../../core/services/permissionPolicyService';
 import { isRenderableCustomIconDataUrl } from '../../web/components/PlatformIcon';
 import {
+  computeContentSearchSuggestions,
   computeRelatedTopics,
   computeSeeAlsoRecommendations,
   computeTopicSuggestionsForQuery,
   resolveContentRouteHash,
   type RecommendationContentSnapshot,
 } from '../../core/services/recommendationService';
+import {
+  BACKUP_APP_NAME,
+  RESTORE_SANDBOX_DB_NAME,
+} from '../../core/services/backupService';
+import {
+  DEFAULT_BRAND_TITLE_EN,
+  DEFAULT_BRAND_TITLE_FA,
+  normalizeLegacyBrandSiteTitle,
+} from '../../core/services/settingsManagementService';
+import { INITIAL_SITE_SETTINGS } from '../../infrastructure/data/seed';
 import { findSafeHighlightRange } from '../../web/components/TopicSearchInput';
 import { validateCspPolicy } from '../../core/services/securityAuditService';
 import {
@@ -6931,6 +6944,369 @@ export const stage48Tests: readonly UnitTestCase[] = [
         range !== null &&
           'کتاب‌خوانی کودک'.slice(range.start, range.end) === 'کتاب',
         'findSafeHighlightRange must accurately locate normalized Arabic/Persian substring safely',
+      );
+    },
+  },
+  {
+    id: 'stage48.contentSearchAutocompleteAndRassamBrand',
+    nameKey: 'tests.stage48.contentSearchAutocompleteAndRassamBrand.name',
+    descriptionKey: 'tests.stage48.contentSearchAutocompleteAndRassamBrand.desc',
+    run: async () => {
+      // 1. Immutable technical guardrails (DB name, sandbox DB name, backup appName, DB_VERSION, constants)
+      assert(
+        envConfig.databaseVersion === 35 && DATABASE_MIGRATIONS.length === 35,
+        `DB_VERSION and DATABASE_MIGRATIONS must stay 35 (got ${envConfig.databaseVersion}/${DATABASE_MIGRATIONS.length})`,
+      );
+      assert(
+        envConfig.databaseName === 'MerajAndishehDB' &&
+          RESTORE_SANDBOX_DB_NAME === 'MerajAndisheh_RestoreTestDB' &&
+          BACKUP_APP_NAME === 'MerajAndisheh',
+        'Technical IndexedDB name, restore sandbox DB name, and .bak appName must remain untouched',
+      );
+      assert(
+        FEATURE_FLAG_KEYS.length === 7 && ALL_PERMISSION_KEYS.length === 10,
+        'FEATURE_FLAG_KEYS (7) and ALL_PERMISSION_KEYS (10) must remain unchanged',
+      );
+      assert(
+        enResources['health.card.logs.title'] === undefined,
+        'health.card.logs.title must remain intentionally omitted in en.ts',
+      );
+
+      // 2. Display Brand rebrand to Rassam + safe legacy migration
+      assert(
+        faPublicResources['app.name'] === DEFAULT_BRAND_TITLE_FA &&
+          DEFAULT_BRAND_TITLE_FA === 'رسام' &&
+          enResources['app.name'] === DEFAULT_BRAND_TITLE_EN &&
+          DEFAULT_BRAND_TITLE_EN === 'Rassam',
+        'Display app.name must be رسام (fa) and Rassam (en)',
+      );
+      assert(
+        INITIAL_SITE_SETTINGS.find((s) => s.key === 'Site.Title')?.value === 'رسام',
+        'Default seeded Site.Title must be رسام',
+      );
+      assert(
+        normalizeLegacyBrandSiteTitle('معراج اندیشه') === 'رسام' &&
+          normalizeLegacyBrandSiteTitle('معراج‌اندیشه') === 'رسام' &&
+          normalizeLegacyBrandSiteTitle('Meraj Andisheh') === 'Rassam' &&
+          normalizeLegacyBrandSiteTitle('meraj andisheh') === 'Rassam' &&
+          normalizeLegacyBrandSiteTitle('   ') === 'رسام' &&
+          normalizeLegacyBrandSiteTitle('معراج اندیشه نو') === 'معراج اندیشه نو' &&
+          normalizeLegacyBrandSiteTitle('استودیو نور') === 'استودیو نور',
+        'Legacy brand migration must upgrade exact legacy defaults while preserving custom admin titles',
+      );
+
+      // 3. Build fixture catalog for two-section content autocomplete
+      const ageGroups: AgeGroup[] = [
+        {
+          id: 1,
+          key: 'child',
+          name: 'کودک',
+          minAge: 7,
+          maxAge: 11,
+          themeKey: 'playful',
+          sortOrder: 1,
+          isActive: true,
+        },
+        {
+          id: 2,
+          key: 'teen',
+          name: 'نوجوان',
+          minAge: 12,
+          maxAge: 15,
+          themeKey: 'modern',
+          sortOrder: 2,
+          isActive: true,
+        },
+        {
+          id: 3,
+          key: 'youth',
+          name: 'جوان و بزرگسال',
+          minAge: 16,
+          maxAge: null,
+          themeKey: 'editorial',
+          sortOrder: 3,
+          isActive: true,
+        },
+      ];
+
+      const topics: Topic[] = [
+        {
+          id: 100,
+          parentId: null,
+          name: 'رسانه و فرهنگ',
+          slug: 'media-culture',
+          icon: null,
+          sortOrder: 1,
+          isActive: true,
+        },
+        {
+          id: 101,
+          parentId: 100,
+          name: 'سواد رسانه‌ای',
+          slug: 'media-literacy',
+          icon: null,
+          sortOrder: 2,
+          isActive: true,
+        },
+        {
+          id: 102,
+          parentId: 100,
+          name: 'سینمای مستند',
+          slug: 'documentary-cinema',
+          icon: null,
+          sortOrder: 3,
+          isActive: true,
+        },
+        {
+          id: 200,
+          parentId: null,
+          name: 'داستان کودک',
+          slug: 'child-stories',
+          icon: null,
+          sortOrder: 4,
+          isActive: true,
+        },
+      ];
+
+      const tags: Tag[] = [
+        { id: 10, name: 'خبر جعلی', slug: 'fake-news' },
+        { id: 11, name: 'کتاب‌خوانی', slug: 'book-reading' },
+      ];
+
+      const persons: Person[] = [
+        { id: 50, name: 'استاد کیانی', slug: 'ostad-kiani', bio: '', photoKey: null },
+      ];
+
+      const makeContent = (
+        id: number,
+        title: string,
+        slug: string,
+        format: ContentItem['format'],
+        opts?: {
+          summary?: string;
+          status?: ContentStatus;
+          deletedAt?: string | null;
+          viewCount?: number;
+          speakerName?: string | null;
+        },
+      ): ContentItem => ({
+        id,
+        title,
+        slug,
+        format,
+        status: opts?.status ?? ContentStatus.Published,
+        summary: opts?.summary ?? title,
+        body: `<p>${title}</p>`,
+        searchText: title,
+        languageCode: 'fa',
+        thumbnailKey: null,
+        readWatchMinutes: 10,
+        viewCount: opts?.viewCount ?? 20,
+        likeCount: 5,
+        downloadCount: 0,
+        isFeatured: false,
+        impactLevelId: 1,
+        speakerName: opts?.speakerName ?? null,
+        publishedAt:
+          (opts?.status ?? ContentStatus.Published) === ContentStatus.Published
+            ? '2026-08-10T10:00:00.000Z'
+            : null,
+        createdAt: '2026-08-10T10:00:00.000Z',
+        updatedAt: '2026-08-10T10:00:00.000Z',
+        createdById: 1,
+        deletedAt: opts?.deletedAt ?? null,
+      });
+
+      const snapshots: RecommendationContentSnapshot[] = [
+        // Exact title match (Film -> #/films/...)
+        {
+          item: makeContent(1, 'سواد رسانه‌ای', 'media-literacy-film', 'Film', {
+            viewCount: 50,
+          }),
+          topicIds: [101],
+          tagIds: [10],
+          personIds: [50],
+          ageGroupIds: [3],
+        },
+        // Prefix title match (Book -> #/books/...)
+        {
+          item: makeContent(2, 'سواد رسانه‌ای در خانواده', 'media-literacy-book', 'Book', {
+            viewCount: 80,
+          }),
+          topicIds: [101],
+          tagIds: [11],
+          personIds: [],
+          ageGroupIds: [3],
+        },
+        // Unrelated title, matched ONLY via connected person/tag (Article -> #/content/...)
+        {
+          item: makeContent(3, 'روایت‌های معاصر تصویر', 'contemporary-visuals', 'Article', {
+            viewCount: 40,
+          }),
+          topicIds: [102],
+          tagIds: [10],
+          personIds: [50],
+          ageGroupIds: [3],
+        },
+        // Sibling topic content — does NOT match query directly, MUST appear in recommendedContents!
+        {
+          item: makeContent(4, 'تحلیل قاب و تصویر در مستند', 'doc-frame-analysis', 'Video', {
+            viewCount: 65,
+          }),
+          topicIds: [102],
+          tagIds: [],
+          personIds: [],
+          ageGroupIds: [3],
+        },
+        // Child-only content
+        {
+          item: makeContent(5, 'ماجرای روباه باهوش', 'smart-fox-story', 'Book', {
+            viewCount: 30,
+          }),
+          topicIds: [200],
+          tagIds: [11],
+          personIds: [],
+          ageGroupIds: [1],
+        },
+        // Draft item matching exact title -> must NEVER appear
+        {
+          item: makeContent(6, 'سواد رسانه‌ای', 'draft-media-literacy', 'Article', {
+            status: ContentStatus.Draft,
+          }),
+          topicIds: [101],
+          tagIds: [10],
+          personIds: [50],
+          ageGroupIds: [1, 2, 3],
+        },
+        // Soft-deleted item matching exact title -> must NEVER appear
+        {
+          item: makeContent(7, 'سواد رسانه‌ای', 'deleted-media-literacy', 'Article', {
+            deletedAt: '2026-08-12T00:00:00.000Z',
+          }),
+          topicIds: [101],
+          tagIds: [10],
+          personIds: [50],
+          ageGroupIds: [1, 2, 3],
+        },
+      ];
+
+      // 4. < 2 normalized chars -> strictly empty results
+      for (const shortQ of ['', '   ', 'س', '  س  ', 'x']) {
+        const emptyRes = computeContentSearchSuggestions({
+          query: shortQ,
+          snapshots,
+          topics,
+          tags,
+          persons,
+          allAgeGroups: ageGroups,
+          activeAgeGroup: ageGroups[2],
+        });
+        assert(
+          emptyRes.directContents.length === 0 && emptyRes.recommendedContents.length === 0,
+          `Query "${shortQ}" (< 2 normalized chars) must return empty directContents and recommendedContents`,
+        );
+      }
+
+      // 5. Exact title ranks #1, format-aware routePath, zero draft/deleted leakage, and non-overlapping recommendedContents
+      const exactTitleRes = computeContentSearchSuggestions({
+        query: 'سواد رسانه ای',
+        snapshots,
+        topics,
+        tags,
+        persons,
+        allAgeGroups: ageGroups,
+        activeAgeGroup: ageGroups[2],
+      });
+      assert(
+        exactTitleRes.directContents.length >= 2 &&
+          exactTitleRes.directContents[0].id === 1 &&
+          exactTitleRes.directContents[0].routePath === '#/films/media-literacy-film' &&
+          exactTitleRes.directContents[1].id === 2 &&
+          exactTitleRes.directContents[1].routePath === '#/books/media-literacy-book',
+        'Exact normalized title must rank #1 with #/films/... and prefix book match #2 with #/books/...',
+      );
+      const directIdSet = new Set(exactTitleRes.directContents.map((c) => c.id));
+      assert(
+        !directIdSet.has(6) && !directIdSet.has(7),
+        'Draft (6) and soft-deleted (7) items must never appear in directContents',
+      );
+      assert(
+        exactTitleRes.recommendedContents.length > 0 &&
+          exactTitleRes.recommendedContents.every((r) => !directIdSet.has(r.id) && r.score > 0) &&
+          exactTitleRes.recommendedContents.some(
+            (r) => r.id === 4 && r.routePath === '#/content/doc-frame-analysis',
+          ),
+        'recommendedContents must contain related sibling-topic content (4 -> #/content/...) with score > 0 and ZERO overlap with directContents',
+      );
+
+      // 6. Person & Tag matching with Arabic Kaf/Yeh normalization ("كیانی" -> "کیانی", "كتابخوانی" -> "کتاب‌خوانی")
+      const personRes = computeContentSearchSuggestions({
+        query: 'كیانی',
+        snapshots,
+        topics,
+        tags,
+        persons,
+        allAgeGroups: ageGroups,
+        activeAgeGroup: ageGroups[2],
+      });
+      assert(
+        personRes.directContents.some(
+          (c) => c.id === 3 && c.matchReason === 'person' && c.matchLabel === 'استاد کیانی',
+        ) &&
+          personRes.recommendedContents.some((c) => c.id === 4) &&
+          personRes.recommendedContents.every(
+            (r) => !personRes.directContents.some((d) => d.id === r.id),
+          ),
+        'Arabic Kaf/Yeh normalized person query "كیانی" must match item 3 with matchReason="person" and suggest related content without overlap',
+      );
+
+      const tagRes = computeContentSearchSuggestions({
+        query: 'كتابخوانی',
+        snapshots,
+        topics,
+        tags,
+        persons,
+        allAgeGroups: ageGroups,
+        activeAgeGroup: ageGroups[2],
+      });
+      assert(
+        tagRes.directContents.some(
+          (c) => c.id === 5 && c.matchReason === 'tag' && c.matchLabel === 'کتاب‌خوانی',
+        ),
+        'Arabic Kaf normalized tag query "كتابخوانی" must match tagged content item 5 with matchReason="tag"',
+      );
+
+      // 7. Strict Child Zero-Leak: even typing the EXACT title of youth-only content returns ZERO items in child mode
+      const childLeakCheck = computeContentSearchSuggestions({
+        query: 'سواد رسانه‌ای',
+        snapshots,
+        topics,
+        tags,
+        persons,
+        allAgeGroups: ageGroups,
+        activeAgeGroup: ageGroups[0], // child
+      });
+      assert(
+        childLeakCheck.directContents.length === 0 &&
+          childLeakCheck.recommendedContents.length === 0,
+        'In child mode, even exact title of non-child content must return ZERO direct and ZERO recommended results',
+      );
+
+      const childAllowedCheck = computeContentSearchSuggestions({
+        query: 'روباه',
+        snapshots,
+        topics,
+        tags,
+        persons,
+        allAgeGroups: ageGroups,
+        activeAgeGroup: ageGroups[0], // child
+      });
+      assert(
+        childAllowedCheck.directContents.length === 1 &&
+          childAllowedCheck.directContents[0].id === 5 &&
+          childAllowedCheck.directContents[0].routePath === '#/books/smart-fox-story' &&
+          childAllowedCheck.recommendedContents.length === 0,
+        'In child mode, explicitly child-tagged published content (5) must be returned without leaking youth items sharing tag 11',
       );
     },
   },

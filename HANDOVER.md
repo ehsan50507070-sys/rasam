@@ -397,6 +397,20 @@
 2. **کامپوننت مشترک و دسترس‌پذیر (`src/web/components/TopicSearchInput.tsx`, `HeaderSearchBox.tsx`, `CatalogExplorerView.tsx`):**
    - طراحی کادر جستجوی مشترک با `debounce` سبک (`135ms`)، هایلایت ۱۰۰٪ امن React بدون `dangerouslySetInnerHTML`، ناوبری کامل کیبورد (`ArrowDown`/`ArrowUp`/`Enter`/`Escape`)، دکمه پاک‌سازی سریع (`×`)، فوتر ثابت «جستجوی متنی در همه محتواها» و ویژگی‌های استاندارد ARIA (`combobox`/`listbox`/`option`) سازگار با ۳ تم رنگی و RTL/LTR.
 
+## ۸.۱۶. بازطراحی جستجوی زنده دو‌بخشی («محتوا» + «محتوای پیشنهادی») و یکپارچه‌سازی نام نمایشی برند «رسام» (بدون تغییر در `DB_VERSION = 35`)
+
+در اصلاح یکپارچه پایانی (بدون هیچ تغییری در `DB_VERSION = 35`، نام فنی IndexedDB، سندباکس بازیابی `MerajAndisheh_RestoreTestDB`، امضای `.bak`، `FEATURE_FLAG_KEYS` و `ALL_PERMISSION_KEYS`):
+1. **موتور و لیست کشویی دو‌بخشی جستجوی زنده (`src/core/services/recommendationService.ts`, `src/web/components/TopicSearchInput.tsx`, `HeaderSearchBox.tsx`, `CatalogExplorerView.tsx`):**
+   - افزودن متد `suggestContentSearch` و الگوریتم خالص `computeContentSearchSuggestions` (با حفظ کامل `suggestTopicsForQuery` برای سازگاری عقب‌رو و حفظ کامل `<RelatedTopicsBar />` در صفحه بانک محتوا).
+   - نمایش دقیقاً ۲ بخش پس از تایپ ≥۲ کاراکتر نرمال‌شده (با `debounce` ۱۲۰ میلی‌ثانیه):
+     - **بخش ۱ — «محتوا» (`directContents`، حداکثر ۵ مورد):** تطابق مستقیم محتواهای منتشرشده و غیرحذف‌شده روی ۴ محور عنوان (با اولویت دقیق `+100` > ابتدا `+75` > ابتدای کلمه `+55` > شامل `+40`)، موضوع متصل (`+25`)، شخصیت/سخنران (`+25`)، کلیدواژه/برچسب (`+25`) و چکیده (`+10`) همراه با هایلایت امن عنوان، نشان قالب و مسیر مستقیم جزئیات (`#/films/:slug`، `#/books/:slug`، `#/content/:slug`).
+     - **بخش ۲ — «محتوای پیشنهادی» (`recommendedContents`، حداکثر ۴ مورد با هم‌پوشانی صفر):** آثار مرتبط دارای امتیاز ارتباط > ۰ از موضوع مشترک (`+30`)، خانواده موضوعی والد/فرزند/هم‌سطح (`+20`)، شخصیت مشترک (`+20`) و برچسب مشترک (`+15`).
+   - اعمال قاطع **قانون صفر نشت کودک** پیش از امتیازدهی هر دو بخش (در حالت `child` حتی با تایپ دقیق عنوان یک محتوای غیرکودک، هیچ نتیجه‌ای در هیچ‌یک از دو بخش نشت نمی‌کند) همراه با حالت خالی کوتاه و فوتر ثابت «جستجوی کامل برای «{query}» در همه محتواها».
+2. **تغییر نام نمایشی برند به «رسام» / `Rassam` با مهاجرت خودکار امن:**
+   - افزودن تابع `normalizeLegacyBrandSiteTitle` در `src/core/services/settingsManagementService.ts` برای تبدیل خودکار مقادیر پیش‌فرض قدیمی ذخیره شده (`معراج اندیشه` → `رسام` و `Meraj Andisheh` → `Rassam`) در خوانش عمومی و پنل تنظیمات بدون دست‌زدن به عناوین سفارشی ثبت‌شده توسط ادمین.
+   - یکپارچه‌سازی نام نمایشی در `index.html` (بدون تغییر CSP)، `public/manifest.webmanifest`، `public/pwa-icon.svg`، `src/infrastructure/data/seed.ts`، `stage18LayoutSeed.ts`، `AuthContext.tsx`، `storyService.ts`، `survivalExportService.ts` و فایل‌های ترجمه `fa/public.ts`، `fa/admin.ts` و `en.ts`.
+   - ثبت آزمون رگرسیون جامع `stage48.contentSearchAutocompleteAndRassamBrand` در `src/tests/stages/stage48.test.ts`.
+
 ---
 
 ## ۹. قوانین و مرزهای غیرقابل‌تغییر پروژه (Immutable Guardrails)

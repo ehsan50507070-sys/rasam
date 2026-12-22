@@ -8,7 +8,11 @@ import {
 } from 'react';
 import type { AppUser } from '../../core/domain/auth';
 import type { PermissionKey } from '../../core/domain/permissions';
-import { t } from '../resources/i18n';
+import {
+  DEFAULT_BRAND_TITLE_EN,
+  DEFAULT_BRAND_TITLE_FA,
+} from '../../core/services/settingsManagementService';
+import { getActiveLanguage, subscribeActiveLanguage, t } from '../resources/i18n';
 import { appContainer } from '../services/appContainer';
 
 export interface AuthContextValue {
@@ -53,15 +57,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [hasStaffUser, setHasStaffUser] = useState<boolean>(true);
   const [isAuthReady, setIsAuthReady] = useState<boolean>(false);
 
+  const localizeDefaultBrandTitle = useCallback((resolvedTitle: string): string => {
+    const lang = getActiveLanguage();
+    if (lang === 'en' && resolvedTitle === DEFAULT_BRAND_TITLE_FA) {
+      return DEFAULT_BRAND_TITLE_EN;
+    }
+    if (lang === 'fa' && resolvedTitle === DEFAULT_BRAND_TITLE_EN) {
+      return DEFAULT_BRAND_TITLE_FA;
+    }
+    return resolvedTitle;
+  }, []);
+
   const refreshSiteTitle = useCallback(async () => {
     await appContainer.ensureInitializedAtStartup();
     const [resolvedTitle, resolvedSubtitle] = await Promise.all([
       appContainer.settingsManagementService.getPublicSiteTitle(t('app.name')),
       appContainer.settingsManagementService.getPublicSiteSubtitle(t('app.subtitle')),
     ]);
-    setSiteTitle(resolvedTitle);
+    setSiteTitle(localizeDefaultBrandTitle(resolvedTitle));
     setSiteSubtitle(resolvedSubtitle);
-  }, []);
+  }, [localizeDefaultBrandTitle]);
 
   const refreshFeatureFlags = useCallback(async () => {
     await appContainer.ensureInitializedAtStartup();
@@ -133,7 +148,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUserPermissions(permissions);
     setHasSuperAdmin(superAdminExists);
     setHasStaffUser(staffExists);
-    setSiteTitle(resolvedTitle);
+    setSiteTitle(localizeDefaultBrandTitle(resolvedTitle));
     setSiteSubtitle(resolvedSubtitle);
     setIsCommentsEnabled(commentsEnabled);
     setIsContentRequestsEnabled(contentRequestsEnabled);
@@ -143,11 +158,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsStoryGeneratorEnabled(storyGeneratorEnabled);
     setIsNewsTickerEnabled(newsTickerEnabled);
     setIsAuthReady(true);
-  }, []);
+  }, [localizeDefaultBrandTitle]);
 
   useEffect(() => {
     void refreshAuthState();
   }, [refreshAuthState]);
+
+  useEffect(() => {
+    return subscribeActiveLanguage(() => {
+      void refreshSiteTitle();
+    });
+  }, [refreshSiteTitle]);
 
   const logout = useCallback(async () => {
     await appContainer.authService.logout();

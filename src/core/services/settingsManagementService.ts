@@ -62,6 +62,30 @@ export interface UpdateSiteSettingsResult {
   messageKey?: string;
 }
 
+export const DEFAULT_BRAND_TITLE_FA = 'رسام';
+export const DEFAULT_BRAND_TITLE_EN = 'Rassam';
+
+/**
+ * Safely upgrades stored legacy default brand titles ('معراج اندیشه' / 'Meraj Andisheh')
+ * to the new display brand ('رسام' / 'Rassam'), while preserving any custom admin-entered title.
+ */
+export function normalizeLegacyBrandSiteTitle(
+  rawTitle: string | null | undefined,
+  fallbackTitle: string = DEFAULT_BRAND_TITLE_FA,
+): string {
+  const trimmed = (rawTitle ?? '').trim();
+  if (!trimmed) {
+    return fallbackTitle;
+  }
+  if (trimmed === 'معراج اندیشه' || trimmed === 'معراج‌اندیشه') {
+    return DEFAULT_BRAND_TITLE_FA;
+  }
+  if (trimmed.toLowerCase() === 'meraj andisheh') {
+    return DEFAULT_BRAND_TITLE_EN;
+  }
+  return trimmed;
+}
+
 export function isValidFeatureFlagKey(key: string): key is FeatureFlagKey {
   return (FEATURE_FLAG_KEYS as readonly string[]).includes(key);
 }
@@ -81,10 +105,11 @@ export class SettingsManagementService {
     this.policyService = policyService;
   }
 
-  public async getPublicSiteTitle(fallbackTitle: string): Promise<string> {
+  public async getPublicSiteTitle(
+    fallbackTitle: string = DEFAULT_BRAND_TITLE_FA,
+  ): Promise<string> {
     const setting = await this.repository.getSiteSettingByKey('Site.Title');
-    const trimmed = setting?.value?.trim();
-    return trimmed && trimmed.length > 0 ? trimmed : fallbackTitle;
+    return normalizeLegacyBrandSiteTitle(setting?.value, fallbackTitle);
   }
 
   public async getPublicSiteSubtitle(fallbackSubtitle: string): Promise<string> {
@@ -190,7 +215,14 @@ export class SettingsManagementService {
     for (const key of KNOWN_SITE_SETTING_KEYS) {
       const existing = byKey.get(key);
       if (existing) {
-        ordered.push(existing);
+        ordered.push(
+          key === 'Site.Title'
+            ? {
+                ...existing,
+                value: normalizeLegacyBrandSiteTitle(existing.value, DEFAULT_BRAND_TITLE_FA),
+              }
+            : existing,
+        );
       }
     }
     for (const item of stored) {

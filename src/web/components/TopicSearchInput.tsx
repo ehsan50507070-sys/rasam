@@ -1,4 +1,15 @@
-import { ChevronLeft, ChevronRight, Compass, FolderTree, Search, X } from 'lucide-react';
+import {
+  BookOpen,
+  FileText,
+  Film,
+  Headphones,
+  Image as ImageIcon,
+  Presentation,
+  Search,
+  Sparkles,
+  Video,
+  X,
+} from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -9,15 +20,16 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from 'react';
+import type { ContentFormat } from '../../core/domain/content';
 import type { AgeGroup } from '../../core/domain/taxonomy';
 import {
   MIN_TOPIC_AUTOCOMPLETE_CHARS,
-  type TopicAutocompleteItem,
-  type TopicAutocompleteResult,
+  type ContentSearchResult,
+  type ContentSearchSuggestionItem,
 } from '../../core/services/recommendationService';
 import { defaultSearchNormalizer } from '../../core/services/searchNormalizer';
 import { useLocale } from '../context/LocaleContext';
-import { formatNumber } from '../resources/formatters';
+import type { ResourceKey } from '../resources/fa';
 import { t } from '../resources/i18n';
 import { appContainer } from '../services/appContainer';
 import { Button } from './ui';
@@ -27,7 +39,7 @@ export interface TopicSearchInputProps {
   value: string;
   onChange: (nextValue: string) => void;
   onSubmitTextSearch: (query: string) => void;
-  onSelectTopic: (item: TopicAutocompleteItem) => void;
+  onSelectContent: (item: ContentSearchSuggestionItem) => void;
   activeAgeGroup: AgeGroup | null;
   selectedAgeGroupIds?: readonly number[];
   placeholder?: string;
@@ -39,12 +51,12 @@ export interface TopicSearchInputProps {
   submitButtonLabel?: string;
 }
 
-const AUTOCOMPLETE_DEBOUNCE_MS = 135;
+const AUTOCOMPLETE_DEBOUNCE_MS = 120;
 
-const EMPTY_AUTOCOMPLETE: TopicAutocompleteResult = {
+const EMPTY_CONTENT_AUTOCOMPLETE: ContentSearchResult = {
   normalizedQuery: '',
-  directMatches: [],
-  relatedSuggestions: [],
+  directContents: [],
+  recommendedContents: [],
 };
 
 const PERSIAN_ARABIC_DIGITS_MAP: Record<string, string> = {
@@ -109,7 +121,6 @@ export function findSafeHighlightRange(
     return null;
   }
 
-  // Build normalized string with exact source character indices
   const chars: string[] = [];
   const origIdx: number[] = [];
   let prevWasSpace = false;
@@ -142,8 +153,8 @@ export function findSafeHighlightRange(
   }
 
   const normalizedTitle = chars.join('');
-  let matchStart = normalizedTitle.indexOf(normQuery);
-  let matchLen = normQuery.length;
+  const matchStart = normalizedTitle.indexOf(normQuery);
+  const matchLen = normQuery.length;
 
   // Fallback to compact (no-space) comparison for ZWNJ/joined Persian words (e.g. "کتابخوانی" vs "کتاب‌خوانی")
   if (matchStart === -1) {
@@ -191,8 +202,46 @@ function renderSafeHighlightedTitle(title: string, rawQuery: string): ReactNode 
   );
 }
 
+function renderFormatIcon(format: ContentFormat): ReactNode {
+  const cls = 'w-4 h-4 text-[var(--color-primary)] shrink-0';
+  switch (format) {
+    case 'Video':
+      return <Video className={cls} aria-hidden="true" />;
+    case 'Film':
+      return <Film className={cls} aria-hidden="true" />;
+    case 'Audio':
+      return <Headphones className={cls} aria-hidden="true" />;
+    case 'Book':
+      return <BookOpen className={cls} aria-hidden="true" />;
+    case 'Image':
+      return <ImageIcon className={cls} aria-hidden="true" />;
+    case 'Presentation':
+      return <Presentation className={cls} aria-hidden="true" />;
+    case 'Pdf':
+    case 'Article':
+    default:
+      return <FileText className={cls} aria-hidden="true" />;
+  }
+}
+
+function formatDirectMatchReason(item: ContentSearchSuggestionItem): string | null {
+  if (!item.matchLabel) {
+    return null;
+  }
+  if (item.matchReason === 'topic') {
+    return t('searchAutocomplete.matchReason.topic', { value: item.matchLabel });
+  }
+  if (item.matchReason === 'person') {
+    return t('searchAutocomplete.matchReason.person', { value: item.matchLabel });
+  }
+  if (item.matchReason === 'tag') {
+    return t('searchAutocomplete.matchReason.tag', { value: item.matchLabel });
+  }
+  return null;
+}
+
 type FlatSelectableOption =
-  | { kind: 'topic'; item: TopicAutocompleteItem; domId: string }
+  | { kind: 'content'; item: ContentSearchSuggestionItem; domId: string }
   | { kind: 'text_search'; domId: string };
 
 export function TopicSearchInput({
@@ -200,7 +249,7 @@ export function TopicSearchInput({
   value,
   onChange,
   onSubmitTextSearch,
-  onSelectTopic,
+  onSelectContent,
   activeAgeGroup,
   selectedAgeGroupIds,
   placeholder,
@@ -211,8 +260,10 @@ export function TopicSearchInput({
   submitButtonLabel,
 }: TopicSearchInputProps) {
   const { language } = useLocale();
-  const [autocomplete, setAutocomplete] =
-    useState<TopicAutocompleteResult>(EMPTY_AUTOCOMPLETE);
+  const [autocomplete, setAutocomplete] = useState<ContentSearchResult>(
+    EMPTY_CONTENT_AUTOCOMPLETE,
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(false);
   const [dropdownOpen, setDropdownOpen] = useState<boolean>(false);
   const [activeIndex, setActiveIndex] = useState<number>(-1);
 
@@ -245,37 +296,41 @@ export function TopicSearchInput({
     };
   }, []);
 
-  // Debounced live topic suggestions (only when >= 2 normalized chars)
+  // Debounced two-section live content suggestions (only when >= 2 normalized chars)
   useEffect(() => {
     if (!meetsMinLength) {
       requestSeqRef.current += 1;
-      setAutocomplete(EMPTY_AUTOCOMPLETE);
+      setAutocomplete(EMPTY_CONTENT_AUTOCOMPLETE);
+      setIsLoading(false);
       setActiveIndex(-1);
       return;
     }
 
     let cancelled = false;
     const seq = ++requestSeqRef.current;
+    setIsLoading(true);
 
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
           await appContainer.ensureInitializedAtStartup();
-          const result = await appContainer.recommendationService.suggestTopicsForQuery({
+          const result = await appContainer.recommendationService.suggestContentSearch({
             query: trimmedValue,
             activeAgeGroup,
             selectedAgeGroupIds,
             language,
             maxDirect: 5,
-            maxRelated: 4,
+            maxRecommended: 4,
           });
           if (!cancelled && requestSeqRef.current === seq) {
             setAutocomplete(result);
+            setIsLoading(false);
             setActiveIndex(-1);
           }
         } catch {
           if (!cancelled && requestSeqRef.current === seq) {
-            setAutocomplete(EMPTY_AUTOCOMPLETE);
+            setAutocomplete(EMPTY_CONTENT_AUTOCOMPLETE);
+            setIsLoading(false);
           }
         }
       })();
@@ -287,28 +342,25 @@ export function TopicSearchInput({
     };
   }, [meetsMinLength, trimmedValue, activeAgeGroup, selectedAgeKey, language]);
 
-  const hasAnyTopicSuggestions =
-    autocomplete.directMatches.length > 0 || autocomplete.relatedSuggestions.length > 0;
-
-  const shouldShowDropdown = dropdownOpen && meetsMinLength && hasAnyTopicSuggestions;
+  const shouldShowDropdown = dropdownOpen && meetsMinLength;
 
   const flatOptions = useMemo<FlatSelectableOption[]>(() => {
     if (!shouldShowDropdown) {
       return [];
     }
     const list: FlatSelectableOption[] = [];
-    autocomplete.directMatches.forEach((item) => {
+    autocomplete.directContents.forEach((item) => {
       list.push({
-        kind: 'topic',
+        kind: 'content',
         item,
-        domId: `${listboxId}-direct-${item.topic.id}`,
+        domId: `${listboxId}-direct-${item.id}`,
       });
     });
-    autocomplete.relatedSuggestions.forEach((item) => {
+    autocomplete.recommendedContents.forEach((item) => {
       list.push({
-        kind: 'topic',
+        kind: 'content',
         item,
-        domId: `${listboxId}-related-${item.topic.id}`,
+        domId: `${listboxId}-rec-${item.id}`,
       });
     });
     list.push({
@@ -328,9 +380,9 @@ export function TopicSearchInput({
     setActiveIndex(-1);
   };
 
-  const handleChooseTopic = (item: TopicAutocompleteItem) => {
+  const handleChooseContent = (item: ContentSearchSuggestionItem) => {
     closeDropdown();
-    onSelectTopic(item);
+    onSelectContent(item);
   };
 
   const handleChooseTextSearch = () => {
@@ -342,8 +394,8 @@ export function TopicSearchInput({
     event.preventDefault();
     if (shouldShowDropdown && activeIndex >= 0 && activeIndex < flatOptions.length) {
       const selected = flatOptions[activeIndex];
-      if (selected.kind === 'topic') {
-        handleChooseTopic(selected.item);
+      if (selected.kind === 'content') {
+        handleChooseContent(selected.item);
         return;
       }
       handleChooseTextSearch();
@@ -380,13 +432,15 @@ export function TopicSearchInput({
 
   const handleClear = () => {
     onChange('');
-    setAutocomplete(EMPTY_AUTOCOMPLETE);
+    setAutocomplete(EMPTY_CONTENT_AUTOCOMPLETE);
+    setIsLoading(false);
     closeDropdown();
     inputRef.current?.focus();
   };
 
-  const directCount = autocomplete.directMatches.length;
-  const BreadcrumbSeparatorIcon = language === 'fa' ? ChevronLeft : ChevronRight;
+  const directCount = autocomplete.directContents.length;
+  const hasAnySuggestions =
+    autocomplete.directContents.length > 0 || autocomplete.recommendedContents.length > 0;
 
   return (
     <div ref={containerRef} className={`relative ${className}`}>
@@ -471,7 +525,7 @@ export function TopicSearchInput({
         )}
       </form>
 
-      {/* Live Topic Autocomplete Dropdown */}
+      {/* Two-Section Live Content Autocomplete Dropdown */}
       {shouldShowDropdown && (
         <div
           id={listboxId}
@@ -480,23 +534,31 @@ export function TopicSearchInput({
           className="absolute start-0 end-0 top-full mt-1.5 z-[60] bg-[var(--color-surface)] border border-[var(--color-border-strong)] rounded-[var(--radius-card)] shadow-[var(--shadow-modal)] overflow-hidden"
         >
           <div className="max-h-[60vh] overflow-y-auto divide-y divide-[var(--color-border)]">
-            {/* Group 1: Direct Topic Matches */}
-            {autocomplete.directMatches.length > 0 && (
+            {/* Section 1: Direct Content Matches ("محتوا") */}
+            {autocomplete.directContents.length > 0 && (
               <div className="py-1.5">
                 <div className="px-3.5 py-1 text-[11px] font-bold text-[var(--color-muted)] flex items-center gap-1.5">
-                  <FolderTree
+                  <FileText
                     className="w-3.5 h-3.5 text-[var(--color-primary)] shrink-0"
                     aria-hidden="true"
                   />
-                  <span>{t('searchAutocomplete.directHeading')}</span>
+                  <span>{t('searchAutocomplete.contentHeading')}</span>
                 </div>
                 <ul className="space-y-0.5">
-                  {autocomplete.directMatches.map((item, idx) => {
+                  {autocomplete.directContents.map((item, idx) => {
                     const isActive = activeIndex === idx;
-                    const optionDomId = `${listboxId}-direct-${item.topic.id}`;
+                    const optionDomId = `${listboxId}-direct-${item.id}`;
+                    const formatLabel = t(`catalog.format.${item.format}` as ResourceKey);
+                    const reasonText = formatDirectMatchReason(item);
+                    const showTopicSubtitle =
+                      Boolean(item.primaryTopicTitle) &&
+                      !(
+                        item.matchReason === 'topic' &&
+                        item.matchLabel === item.primaryTopicTitle
+                      );
                     return (
                       <li
-                        key={item.topic.id}
+                        key={item.id}
                         id={optionDomId}
                         role="option"
                         aria-selected={isActive}
@@ -505,7 +567,7 @@ export function TopicSearchInput({
                           type="button"
                           onMouseDown={(e) => {
                             e.preventDefault();
-                            handleChooseTopic(item);
+                            handleChooseContent(item);
                           }}
                           onMouseEnter={() => setActiveIndex(idx)}
                           className={`w-full text-start px-3.5 py-2 flex items-center justify-between gap-2.5 transition-colors ${
@@ -514,24 +576,27 @@ export function TopicSearchInput({
                               : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
                           }`}
                         >
-                          <span className="inline-flex items-center gap-1.5 min-w-0 flex-wrap">
-                            {item.parentTitle && (
-                              <span className="inline-flex items-center gap-1 text-[11px] text-[var(--color-muted)] shrink-0">
-                                <span>{item.parentTitle}</span>
-                                <BreadcrumbSeparatorIcon
-                                  className="w-3 h-3 shrink-0"
-                                  aria-hidden="true"
-                                />
+                          <span className="flex items-start gap-2.5 min-w-0 flex-1">
+                            <span className="mt-0.5">{renderFormatIcon(item.format)}</span>
+                            <span className="min-w-0 flex-1 flex flex-col gap-0.5">
+                              <span className="text-xs sm:text-sm font-medium truncate">
+                                {item.matchReason === 'title'
+                                  ? renderSafeHighlightedTitle(item.title, trimmedValue)
+                                  : item.title}
                               </span>
-                            )}
-                            <span className="text-xs sm:text-sm font-medium truncate">
-                              {renderSafeHighlightedTitle(item.title, trimmedValue)}
+                              {(showTopicSubtitle || reasonText) && (
+                                <span className="text-[11px] text-[var(--color-muted)] truncate flex items-center gap-1.5">
+                                  {showTopicSubtitle && <span>{item.primaryTopicTitle}</span>}
+                                  {showTopicSubtitle && reasonText && (
+                                    <span aria-hidden="true">·</span>
+                                  )}
+                                  {reasonText && <span>{reasonText}</span>}
+                                </span>
+                              )}
                             </span>
                           </span>
-                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] text-[var(--color-muted)] whitespace-nowrap shrink-0 tabular-nums-strict">
-                            {t('searchAutocomplete.countBadge', {
-                              count: formatNumber(item.publishedCount),
-                            })}
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] text-[var(--color-muted)] whitespace-nowrap shrink-0">
+                            {formatLabel}
                           </span>
                         </button>
                       </li>
@@ -541,24 +606,25 @@ export function TopicSearchInput({
               </div>
             )}
 
-            {/* Group 2: Related & Similar Topics */}
-            {autocomplete.relatedSuggestions.length > 0 && (
+            {/* Section 2: Recommended / Related Content ("محتوای پیشنهادی") */}
+            {autocomplete.recommendedContents.length > 0 && (
               <div className="py-1.5">
                 <div className="px-3.5 py-1 text-[11px] font-bold text-[var(--color-muted)] flex items-center gap-1.5">
-                  <Compass
+                  <Sparkles
                     className="w-3.5 h-3.5 text-[var(--color-primary)] shrink-0"
                     aria-hidden="true"
                   />
-                  <span>{t('searchAutocomplete.relatedHeading')}</span>
+                  <span>{t('searchAutocomplete.recommendedHeading')}</span>
                 </div>
                 <ul className="space-y-0.5">
-                  {autocomplete.relatedSuggestions.map((item, relIdx) => {
-                    const flatIdx = directCount + relIdx;
+                  {autocomplete.recommendedContents.map((item, recIdx) => {
+                    const flatIdx = directCount + recIdx;
                     const isActive = activeIndex === flatIdx;
-                    const optionDomId = `${listboxId}-related-${item.topic.id}`;
+                    const optionDomId = `${listboxId}-rec-${item.id}`;
+                    const formatLabel = t(`catalog.format.${item.format}` as ResourceKey);
                     return (
                       <li
-                        key={item.topic.id}
+                        key={item.id}
                         id={optionDomId}
                         role="option"
                         aria-selected={isActive}
@@ -567,7 +633,7 @@ export function TopicSearchInput({
                           type="button"
                           onMouseDown={(e) => {
                             e.preventDefault();
-                            handleChooseTopic(item);
+                            handleChooseContent(item);
                           }}
                           onMouseEnter={() => setActiveIndex(flatIdx)}
                           className={`w-full text-start px-3.5 py-2 flex items-center justify-between gap-2.5 transition-colors ${
@@ -576,24 +642,21 @@ export function TopicSearchInput({
                               : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
                           }`}
                         >
-                          <span className="inline-flex items-center gap-1.5 min-w-0 flex-wrap">
-                            {item.parentTitle && (
-                              <span className="inline-flex items-center gap-1 text-[11px] text-[var(--color-muted)] shrink-0">
-                                <span>{item.parentTitle}</span>
-                                <BreadcrumbSeparatorIcon
-                                  className="w-3 h-3 shrink-0"
-                                  aria-hidden="true"
-                                />
+                          <span className="flex items-start gap-2.5 min-w-0 flex-1">
+                            <span className="mt-0.5">{renderFormatIcon(item.format)}</span>
+                            <span className="min-w-0 flex-1 flex flex-col gap-0.5">
+                              <span className="text-xs sm:text-sm font-medium truncate">
+                                {item.title}
                               </span>
-                            )}
-                            <span className="text-xs sm:text-sm font-medium truncate">
-                              {item.title}
+                              {item.primaryTopicTitle && (
+                                <span className="text-[11px] text-[var(--color-muted)] truncate">
+                                  {item.primaryTopicTitle}
+                                </span>
+                              )}
                             </span>
                           </span>
-                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] text-[var(--color-muted)] whitespace-nowrap shrink-0 tabular-nums-strict">
-                            {t('searchAutocomplete.countBadge', {
-                              count: formatNumber(item.publishedCount),
-                            })}
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] text-[var(--color-muted)] whitespace-nowrap shrink-0">
+                            {formatLabel}
                           </span>
                         </button>
                       </li>
@@ -602,9 +665,16 @@ export function TopicSearchInput({
                 </ul>
               </div>
             )}
+
+            {/* Concise empty state when >= 2 chars have no direct or recommended items */}
+            {!isLoading && !hasAnySuggestions && (
+              <div className="px-3.5 py-3 text-xs text-[var(--color-muted)] text-center">
+                {t('searchAutocomplete.emptyDirect')}
+              </div>
+            )}
           </div>
 
-          {/* Sticky Footer Row: Free-text search fallback */}
+          {/* Sticky Footer Row: Full-text search across all content */}
           <div
             id={`${listboxId}-text-search`}
             role="option"
@@ -626,7 +696,7 @@ export function TopicSearchInput({
             >
               <Search className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span className="truncate">
-                {t('searchAutocomplete.textSearchFooter', { query: trimmedValue })}
+                {t('searchAutocomplete.fullSearchFooter', { query: trimmedValue })}
               </span>
             </button>
           </div>

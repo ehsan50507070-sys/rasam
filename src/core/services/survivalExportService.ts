@@ -348,7 +348,7 @@ export class SurvivalExportService {
     this.clock = options.clock;
     this.logger = options.logger;
     this.hostMirror = options.hostMirror;
-    this.appName = options.appName ?? 'معراج اندیشه';
+    this.appName = options.appName ?? 'رسام';
     this.stageNumber = options.stageNumber ?? 40;
     this.databaseVersion = options.databaseVersion ?? 27;
   }

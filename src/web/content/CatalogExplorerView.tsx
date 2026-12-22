@@ -599,9 +599,8 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
     });
   };
 
-  const handleAutocompleteSelectTopic = (topicId: number) => {
-    setSearchInputText('');
-    handleSelectRelatedTopic(topicId);
+  const handleAutocompleteSelectContent = (routePath: string) => {
+    navigateToHash(routePath.replace(/^#/, ''));
   };
 
   // Build Breadcrumb items (including ancestor -> child hierarchy when exactly 1 topic is selected)
@@ -788,7 +787,7 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
             value={searchInputText}
             onChange={setSearchInputText}
             onSubmitTextSearch={handleCatalogTextSearch}
-            onSelectTopic={(item) => handleAutocompleteSelectTopic(item.topic.id)}
+            onSelectContent={(item) => handleAutocompleteSelectContent(item.routePath)}
             activeAgeGroup={effectiveAgeFilterCleared ? null : effectiveCanonicalAge}
             selectedAgeGroupIds={effectiveFilterAgeGroupIds}
             placeholder={t('liveSearch.pagePlaceholder')}
