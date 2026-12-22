@@ -290,7 +290,10 @@ export function AdminClubPage({ currentRoute }: AdminClubPageProps) {
   }, [ledger]);
 
   const pendingOrdersCount = useMemo(
-    () => orders.filter((o) => o.status === 'pending_delivery').length,
+    () =>
+      orders.filter(
+        (o) => o.status === 'pending_delivery' || o.status === 'awaiting_address',
+      ).length,
     [orders],
   );
 

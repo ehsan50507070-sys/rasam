@@ -2593,6 +2593,20 @@ export const faAdminResources = {
   "admin.club.sms.error.invalidMessage": "متن پیامک باید حداقل ۵ کاراکتر معتبر داشته باشد.",
   "admin.club.sms.error.invalidScheduledTime": "تاریخ و ساعت ارسال زمان‌بندی‌شده باید در آینده باشد.",
   "admin.club.sms.error.notEditable": "این کمپین پیامکی دیگر قابل ویرایش یا لغو نیست.",
+  "admin.club.delivery.manualWinnerAddressNote": "در حالت تحویل فیزیکی/دستی، پس از برنده شدن کاربر سفارش در وضعیت «نیاز به ثبت آدرس تحویل» ایجاد می‌شود و کاربر باید فرم آدرس، موبایل و کد پستی را تکمیل کند.",
+  "admin.club.store.uniqueCodesCount": "{count} کد یکتا",
+  "admin.club.store.field.digitalFile": "آپلود مستقیم فایل دیجیتال (PDF / صوت / ویدیو / ZIP / تصویر)",
+  "admin.club.store.placeholder.digitalExternalUrl": "https://example.com/prize-file.pdf",
+  "admin.club.wheel.codesExhaustedBadge": "کدها تمام شد",
+  "admin.club.lottery.uniqueCodesMinWarning": "تعداد کدهای یکتا ({codes}) کمتر از تعداد برندگان قرعه‌کشی ({winners}) است؛ برای ذخیره حداقل به تعداد برندگان کد یکتا وارد کنید.",
+  "admin.club.lottery.error.insufficientUniqueCodes": "تعداد کدهای یکتای موجود کمتر از تعداد برندگان است. لطفاً فهرست کدهای یکتا را تکمیل کنید.",
+  "admin.club.orders.recipientInfoTitle": "اطلاعات گیرنده و تماس",
+  "admin.club.orders.profileContactLabel": "اطلاعات تماس حساب کاربری",
+  "admin.club.orders.copyPostalButton": "کپی مشخصات پستی",
+  "admin.club.orders.awaitingAddressHint": "کاربر هنوز فرم آدرس و کد پستی را تکمیل نکرده است؛ پس از ثبت توسط کاربر، مشخصات کامل در این کادر نمایش داده می‌شود.",
+  "admin.club.orders.deliveredAtLabel": "تاریخ و زمان تحویل",
+  "admin.club.orders.trackingCodeLabel": "کد رهگیری پستی / کد تحویل (قابل کپی برای کاربر)",
+  "admin.club.orders.trackingCodePlaceholder": "مثلاً: 24981000451234567890 یا کد اختصاصی تحویل...",
 } as const;
 
 

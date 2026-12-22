@@ -3195,6 +3195,70 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
     'Rassam Club Part 4-C regressions (multi-winner lotteries without replacement & dual immediate/scheduled SMS on Stage 47 adapter)',
   'tests.stage48.uxPack4CLotteriesAndSms.desc':
     'Verifies empty default lotteries ([]), strict SVG ban + valid PNG upload, ticket purchase coin deduction/max cap/idempotent cancel refund, multi-winner weighted draw without duplicates + auto lottery ClubOrder creation, immediate & scheduled SMS audience isolation with masked phones, record isolation, and locked DB_VERSION=35 / FEATURE_FLAG_KEYS=7 / ALL_PERMISSION_KEYS=10.',
+  'club.order.status.awaiting_address': 'Awaiting Delivery Address',
+  'club.order.awaitingAddressBanner':
+    'Please submit your contact details and delivery address so we can ship this prize.',
+  'club.order.shippingSummaryTitle': 'Submitted Delivery & Shipping Details',
+  'club.order.trackingCodeLabel': 'Postal Tracking / Delivery Code',
+  'club.wheel.resultAwaitingAddressHint':
+    'This is a physical/manual prize. Please submit your delivery address and phone number now to receive it.',
+  'club.shipping.formHeading': 'Recipient & Delivery Address Details (Required)',
+  'club.shipping.modalTitle': 'Submit Delivery Address & Contact Details',
+  'club.shipping.editModalTitle': 'Edit Delivery Address & Contact Details',
+  'club.shipping.submitCta': 'Submit Delivery Info',
+  'club.shipping.submitForPrizeCta': 'Submit Address to Claim Prize',
+  'club.shipping.editCta': 'Edit Address',
+  'club.shipping.saveButton': 'Save Delivery Address',
+  'club.shipping.savedSuccess':
+    'Delivery details for "{title}" were saved and your order is now queued for shipping.',
+  'club.shipping.recipientNameLabel': 'Recipient Full Name',
+  'club.shipping.recipientNamePlaceholder': 'e.g. Ali Mohammadi',
+  'club.shipping.mobileLabel': 'Delivery Contact Mobile',
+  'club.shipping.provinceCityLabel': 'Province / City (Optional)',
+  'club.shipping.provinceCityPlaceholder': 'e.g. Tehran / Tehran',
+  'club.shipping.postalCodeLabel': '10-Digit Postal Code',
+  'club.shipping.fullAddressLabel': 'Full Postal Address',
+  'club.shipping.fullAddressPlaceholder':
+    'Street, alley, building number, unit, and delivery details...',
+  'club.shipping.userNoteLabel': 'Additional Note for Admin / Preferred Time (Optional)',
+  'club.shipping.userNotePlaceholder':
+    'e.g. Call in the afternoon, or backup messenger handle...',
+  'club.shipping.error.invalidName':
+    'Please enter the recipient full name (at least 3 characters).',
+  'club.shipping.error.invalidMobile':
+    'The mobile phone number is invalid (expected format: 09123456789).',
+  'club.shipping.error.invalidAddress':
+    'Please enter a complete postal address (at least 10 characters).',
+  'club.shipping.error.invalidPostalCode':
+    'Postal code must be exactly 10 numeric digits.',
+  'club.shipping.error.invalidShipping':
+    'Delivery details are incomplete or invalid. Please check the fields.',
+  'club.shipping.error.orderNotEditable':
+    'This order can no longer be edited (already delivered or cancelled).',
+  'admin.club.delivery.manualWinnerAddressNote':
+    'For physical/manual delivery, winning orders start in "Awaiting Delivery Address" until the winner submits their address, mobile, and postal code.',
+  'admin.club.store.uniqueCodesCount': '{count} unique code(s)',
+  'admin.club.store.field.digitalFile':
+    'Direct Digital File Upload (PDF / Audio / Video / ZIP / Image)',
+  'admin.club.store.placeholder.digitalExternalUrl': 'https://example.com/prize-file.pdf',
+  'admin.club.wheel.codesExhaustedBadge': 'Codes Exhausted',
+  'admin.club.lottery.uniqueCodesMinWarning':
+    'Unique code count ({codes}) is fewer than the lottery winner count ({winners}); provide at least one unique code per winner.',
+  'admin.club.lottery.error.insufficientUniqueCodes':
+    'Available unique codes are fewer than the number of winners. Please add more unique codes.',
+  'admin.club.orders.recipientInfoTitle': 'Recipient & Contact Information',
+  'admin.club.orders.profileContactLabel': 'Account Contact Info',
+  'admin.club.orders.copyPostalButton': 'Copy Postal Label',
+  'admin.club.orders.awaitingAddressHint':
+    'The user has not submitted their shipping address and postal code yet. Full details will appear here once submitted.',
+  'admin.club.orders.deliveredAtLabel': 'Delivered At',
+  'admin.club.orders.trackingCodeLabel': 'Postal Tracking / Delivery Code (Copyable by User)',
+  'admin.club.orders.trackingCodePlaceholder':
+    'e.g. 24981000451234567890 or delivery reference code...',
+  'tests.stage48.uxPack4UnifiedPrizeDelivery.name':
+    'Unified Club Prize Delivery regressions (instant wheel/lottery delivery + mandatory shipping form & admin tracking)',
+  'tests.stage48.uxPack4UnifiedPrizeDelivery.desc':
+    'Verifies physical store orders enforce valid recipient/mobile/address/10-digit postalCode, wheel & lottery instant_code (auto-excluding exhausted wheel pool & enforcing uniqueCodes >= winnerCount in lotteries) and instant_file (strict SVG ban) deliver immediately, manual wheel/lottery wins start in awaiting_address with owner-only (403) edit transitioning to pending_delivery and locking once delivered, admin delivery desk enriches profile contact + persists trackingOrDeliveryCode/deliveredAt, and DB_VERSION=35 / FEATURE_FLAG_KEYS=7 / ALL_PERMISSION_KEYS=10 remain unchanged.',
 };
 
 

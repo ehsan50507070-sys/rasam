@@ -61,6 +61,7 @@ import {
   type ClubWheelConfig,
   type ClubWheelSpinOutcome,
   type ClubWheelUserStatus,
+  type ShippingAddressInput,
 } from './clubBackendAdapter';
 import { validateClubDigitalFileBytes } from './clubStoreImageService';
 import { PermissionPolicyService } from './permissionPolicyService';
@@ -185,6 +186,21 @@ export interface ClubAdminLedgerFilter {
 
 export function isClubMediaFormat(format: ContentFormat): boolean {
   return format === 'Video' || format === 'Film' || format === 'Audio';
+}
+
+function mapShippingErrorToMessageKey(errorCode?: string): string {
+  switch (errorCode) {
+    case 'INVALID_RECIPIENT_NAME':
+      return 'club.shipping.error.invalidName';
+    case 'INVALID_MOBILE_PHONE':
+      return 'club.shipping.error.invalidMobile';
+    case 'INVALID_ADDRESS':
+      return 'club.shipping.error.invalidAddress';
+    case 'INVALID_POSTAL_CODE':
+      return 'club.shipping.error.invalidPostalCode';
+    default:
+      return 'club.shipping.error.invalidShipping';
+  }
 }
 
 export class ClubService {
@@ -1114,7 +1130,11 @@ export class ClubService {
 
   public async purchaseStoreItemAsync(
     actor: AppUser | null,
-    input: { itemId: string; userNote?: string },
+    input: {
+      itemId: string;
+      userNote?: string;
+      shippingInfo?: ShippingAddressInput;
+    },
     now?: Date,
   ): Promise<ClubServiceResult<ClubStorePurchaseOutcome>> {
     const clubEnabled = await this.isClubModuleEnabledAsync();
@@ -1151,6 +1171,7 @@ export class ClubService {
         userDisplayName: actor.displayName,
         itemId: input.itemId,
         userNote: input.userNote,
+        shippingInfo: input.shippingInfo,
       },
       items,
       (nextItems) => this.persistStoreItemsAsync(nextItems),
@@ -1159,15 +1180,20 @@ export class ClubService {
 
     if (!outcome.ok || !outcome.purchased) {
       const msgKey =
-        outcome.reasonCode === 'INSUFFICIENT_BALANCE'
-          ? 'club.store.error.insufficientBalance'
-          : outcome.reasonCode === 'OUT_OF_STOCK'
-            ? 'club.store.error.outOfStock'
-            : 'club.store.error.unavailable';
+        outcome.reasonCode === 'INVALID_SHIPPING_INFO'
+          ? mapShippingErrorToMessageKey(outcome.errorCode)
+          : outcome.reasonCode === 'INSUFFICIENT_BALANCE'
+            ? 'club.store.error.insufficientBalance'
+            : outcome.reasonCode === 'OUT_OF_STOCK'
+              ? 'club.store.error.outOfStock'
+              : 'club.store.error.unavailable';
       return {
         ok: false,
         statusCode: outcome.reasonCode === 'ITEM_NOT_FOUND' ? 404 : 400,
-        errorCode: outcome.reasonCode ?? 'PURCHASE_FAILED',
+        errorCode:
+          outcome.reasonCode === 'INVALID_SHIPPING_INFO'
+            ? (outcome.errorCode ?? 'INVALID_SHIPPING_INFO')
+            : (outcome.reasonCode ?? 'PURCHASE_FAILED'),
         messageKey: msgKey,
         data: outcome,
       };
@@ -1180,6 +1206,80 @@ export class ClubService {
     });
 
     return { ok: true, statusCode: 201, data: outcome };
+  }
+
+  public async submitOrderShippingInfoAsync(
+    actor: AppUser | null,
+    input: { orderId: number; shippingInfo: ShippingAddressInput },
+    now?: Date,
+  ): Promise<ClubServiceResult<ClubOrder>> {
+    const clubEnabled = await this.isClubModuleEnabledAsync();
+    if (!clubEnabled) {
+      return {
+        ok: false,
+        statusCode: 403,
+        errorCode: 'CLUB_DISABLED',
+        messageKey: 'club.disabled.body',
+      };
+    }
+    if (!this.isAuthenticatedActiveUser(actor)) {
+      return {
+        ok: false,
+        statusCode: 401,
+        errorCode: 'AUTH_REQUIRED',
+        messageKey: 'club.guest.title',
+      };
+    }
+
+    const outcome = await this.adapter.submitOrderShippingInfo(
+      {
+        orderId: input.orderId,
+        userId: actor.id,
+        shippingInfo: input.shippingInfo,
+      },
+      now ?? this.clock.now(),
+    );
+
+    if (!outcome.ok || !outcome.order) {
+      if (outcome.reasonCode === 'FORBIDDEN') {
+        return {
+          ok: false,
+          statusCode: 403,
+          errorCode: 'FORBIDDEN',
+          messageKey: 'admin.forbidden.title',
+        };
+      }
+      if (outcome.reasonCode === 'ORDER_NOT_FOUND') {
+        return {
+          ok: false,
+          statusCode: 404,
+          errorCode: 'ORDER_NOT_FOUND',
+          messageKey: 'club.shipping.error.orderNotEditable',
+        };
+      }
+      if (outcome.reasonCode === 'ORDER_NOT_EDITABLE') {
+        return {
+          ok: false,
+          statusCode: 400,
+          errorCode: 'ORDER_NOT_EDITABLE',
+          messageKey: 'club.shipping.error.orderNotEditable',
+        };
+      }
+      return {
+        ok: false,
+        statusCode: 400,
+        errorCode: outcome.errorCode ?? 'INVALID_SHIPPING_INFO',
+        messageKey: mapShippingErrorToMessageKey(outcome.errorCode),
+      };
+    }
+
+    this.logger.info('CLUB_ORDER_SHIPPING_SUBMITTED', {
+      userId: actor.id,
+      orderId: outcome.order.id,
+      status: outcome.order.status,
+    });
+
+    return { ok: true, statusCode: 200, data: outcome.order };
   }
 
   /**
@@ -1381,9 +1481,35 @@ export class ClubService {
       };
     }
 
-    const all = await this.adapter.listAllOrders();
+    const [all, allUsers] = await Promise.all([
+      this.adapter.listAllOrders(),
+      typeof this.adminRepository.getAllUsers === 'function'
+        ? this.adminRepository.getAllUsers()
+        : Promise.resolve([]),
+    ]);
+    const userById = new Map<number, AppUser>();
+    for (const u of allUsers) {
+      userById.set(u.id, u);
+    }
+
+    const enriched: ClubOrder[] = all.map((ord) => {
+      const u = userById.get(ord.userId);
+      if (!u) return ord;
+      const rawPhone = u.mobile ?? u.normalizedPhoneNumber ?? u.phoneNumber ?? undefined;
+      const mobile = rawPhone?.trim() || undefined;
+      const email = u.email?.trim() || undefined;
+      if (!mobile && !email) return ord;
+      return {
+        ...ord,
+        userProfileContact: {
+          ...(email ? { email } : {}),
+          ...(mobile ? { mobile } : {}),
+        },
+      };
+    });
+
     const q = (filter.query ?? '').trim().toLowerCase();
-    const filtered = all.filter((ord) => {
+    const filtered = enriched.filter((ord) => {
       if (filter.source && filter.source !== 'all' && ord.source !== filter.source) {
         return false;
       }
@@ -1397,6 +1523,14 @@ export class ClubService {
           ord.itemTitle,
           ord.userNote ?? '',
           ord.adminNote ?? '',
+          ord.trackingOrDeliveryCode ?? '',
+          ord.shippingInfo?.recipientName ?? '',
+          ord.shippingInfo?.mobilePhone ?? '',
+          ord.shippingInfo?.provinceCity ?? '',
+          ord.shippingInfo?.fullAddress ?? '',
+          ord.shippingInfo?.postalCode ?? '',
+          ord.userProfileContact?.mobile ?? '',
+          ord.userProfileContact?.email ?? '',
         ]
           .join(' ')
           .toLowerCase();
@@ -1496,13 +1630,21 @@ export class ClubService {
       };
     }
 
-    const validation = validateClubWheelConfigInput(input);
+    const existingConfig = await this.getWheelConfigAsync();
+    const validation = validateClubWheelConfigInput(input, existingConfig.segments);
     if (!validation.valid) {
+      const errorKeyMap: Record<string, string> = {
+        INVALID_SHARED_CODE: 'admin.club.store.error.invalidSharedCode',
+        INVALID_UNIQUE_CODES: 'admin.club.store.error.invalidUniqueCodes',
+        INVALID_DIGITAL_URL: 'admin.club.store.error.invalidDigitalUrl',
+        MISSING_DIGITAL_DELIVERY_ASSET: 'admin.club.store.error.missingDigitalAsset',
+      };
       return {
         ok: false,
         statusCode: 400,
         errorCode: validation.errorCode,
-        messageKey: 'admin.club.wheel.error.invalidConfig',
+        messageKey:
+          errorKeyMap[validation.errorCode] ?? 'admin.club.wheel.error.invalidConfig',
       };
     }
 
@@ -1592,6 +1734,14 @@ export class ClubService {
       config,
       now ?? this.clock.now(),
       randomFn,
+      async (nextConfig) => {
+        await this.adminRepository.upsertSiteSettings([
+          {
+            key: EXTENSION_CLUB_WHEEL_CONFIG_KEY,
+            value: JSON.stringify(nextConfig),
+          },
+        ]);
+      },
     );
 
     if (!outcome.ok || !outcome.spun) {
@@ -1698,6 +1848,12 @@ export class ClubService {
       const errorKeyMap: Record<string, string> = {
         INVALID_LOTTERY_IMAGE: 'admin.club.store.imageError.invalidImage',
         LOTTERY_IMMUTABLE: 'admin.club.lottery.error.immutable',
+        INVALID_SHARED_CODE: 'admin.club.store.error.invalidSharedCode',
+        INVALID_UNIQUE_CODES: 'admin.club.store.error.invalidUniqueCodes',
+        INSUFFICIENT_UNIQUE_CODES_FOR_WINNERS:
+          'admin.club.lottery.error.insufficientUniqueCodes',
+        INVALID_DIGITAL_URL: 'admin.club.store.error.invalidDigitalUrl',
+        MISSING_DIGITAL_DELIVERY_ASSET: 'admin.club.store.error.missingDigitalAsset',
       };
       return {
         ok: false,
@@ -1879,6 +2035,8 @@ export class ClubService {
         ALREADY_DRAWN: 'admin.club.lottery.error.alreadyDrawn',
         NO_PARTICIPANTS: 'admin.club.lottery.error.noParticipants',
         LOTTERY_CANCELLED: 'admin.club.lottery.error.cancelled',
+        INSUFFICIENT_UNIQUE_CODES:
+          'admin.club.lottery.error.insufficientUniqueCodes',
       };
       return {
         ok: false,

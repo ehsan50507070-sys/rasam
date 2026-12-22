@@ -95,7 +95,11 @@ import {
   DEFAULT_CLUB_RULES_CONFIG,
   LocalPreviewClubAdapter,
   SUGGESTED_CLUB_WHEEL_SEGMENTS,
+  isWheelSegmentExhausted,
+  normalizeIranianPostalCode,
+  parseClubLotteriesConfigJson,
   parseClubStoreItemsJson,
+  parseClubWheelConfigJson,
 } from '../../core/services/clubBackendAdapter';
 import { ClubService } from '../../core/services/clubService';
 import {
@@ -4516,9 +4520,18 @@ export const stage48Tests: readonly UnitTestCase[] = [
         'memberA starting balance must equal 100 coins',
       );
 
+      const validShippingInfo = {
+        recipientName: 'عضو فعال الف',
+        mobilePhone: '09123456789',
+        provinceCity: 'تهران / تهران',
+        fullAddress: 'تهران، خیابان انقلاب، کوچه فرهنگی، پلاک ۱۲، واحد ۴',
+        postalCode: '1234567890',
+        userNote: 'ارسال به آیدی @member_a',
+      };
       const buy1 = await clubService.purchaseStoreItemAsync(memberA, {
         itemId,
         userNote: 'ارسال به آیدی @member_a',
+        shippingInfo: validShippingInfo,
       });
       assert(
         buy1.ok &&
@@ -4527,11 +4540,15 @@ export const stage48Tests: readonly UnitTestCase[] = [
           buy1.data.order?.source === 'store' &&
           buy1.data.order?.status === 'pending_delivery' &&
           buy1.data.order?.userNote === 'ارسال به آیدی @member_a' &&
+          buy1.data.order?.shippingInfo?.postalCode === '1234567890' &&
           buy1.data.updatedItem?.stock === 1,
-        'First store purchase must deduct 40 coins, decrement stock 2->1, and create pending_delivery order',
+        'First store purchase must deduct 40 coins, decrement stock 2->1, and create pending_delivery order with shippingInfo',
       );
 
-      const buy2 = await clubService.purchaseStoreItemAsync(memberA, { itemId });
+      const buy2 = await clubService.purchaseStoreItemAsync(memberA, {
+        itemId,
+        shippingInfo: validShippingInfo,
+      });
       assert(
         buy2.ok &&
           buy2.data?.newBalance === 20 &&
@@ -5668,9 +5685,9 @@ export const stage48Tests: readonly UnitTestCase[] = [
             (o) =>
               o.source === 'lottery' &&
               o.coinCost === 0 &&
-              o.status === 'pending_delivery',
+              o.status === 'awaiting_address',
           ),
-        'Multi-winner draw must pick strictly 3 unique winners and auto-create 3 lottery ClubOrders',
+        'Multi-winner draw must pick strictly 3 unique winners and auto-create 3 lottery ClubOrders in awaiting_address',
       );
 
       // Re-draw blocked & cancel after draw blocked
@@ -5919,6 +5936,707 @@ export const stage48Tests: readonly UnitTestCase[] = [
       assert(
         adminOrders.ok && adminOrders.data?.length === 5,
         `Expected 5 lottery ClubOrders (3 + 2), got ${adminOrders.data?.length ?? -1}`,
+      );
+    },
+  },
+  {
+    id: 'stage48.uxPack4UnifiedPrizeDelivery',
+    nameKey: 'tests.stage48.uxPack4UnifiedPrizeDelivery.name',
+    descriptionKey: 'tests.stage48.uxPack4UnifiedPrizeDelivery.desc',
+    run: async () => {
+      // 1. Guardrails & Backward compatibility for legacy wheel/lottery records
+      assert(
+        envConfig.databaseVersion === 35 && DATABASE_MIGRATIONS.length === 35,
+        'envConfig.databaseVersion and DATABASE_MIGRATIONS must remain locked at 35',
+      );
+      assert(
+        FEATURE_FLAG_KEYS.length === 7 && ALL_PERMISSION_KEYS.length === 10,
+        'FEATURE_FLAG_KEYS (7) and ALL_PERMISSION_KEYS (10) must remain unchanged',
+      );
+      assert(
+        normalizeIranianPostalCode('۱۲۳۴۵-۶۷۸۹۰') === '1234567890' &&
+          normalizeIranianPostalCode('12345') === null,
+        'normalizeIranianPostalCode must convert Persian digits and enforce exactly 10 digits',
+      );
+
+      const legacyWheel = parseClubWheelConfigJson(
+        JSON.stringify({
+          enabled: true,
+          segments: [
+            {
+              id: 'leg_seg_1',
+              label: 'جایزه قدیم',
+              rewardType: 'custom_prize',
+              prizeTitle: 'کتاب هدیه قدیم',
+              weight: 10,
+              color: '#0f766e',
+              isActive: true,
+            },
+          ],
+        }),
+      );
+      assert(
+        legacyWheel.segments.length === 1 &&
+          legacyWheel.segments[0].deliveryType === 'manual_delivery',
+        'Legacy wheel custom_prize segment without deliveryType must default to manual_delivery',
+      );
+      const legacyLotteriesCfg = parseClubLotteriesConfigJson(
+        JSON.stringify({
+          lotteriesEnabled: true,
+          lotteries: [
+            {
+              id: 'leg_lot_1',
+              title: 'قرعه‌کشی قدیم',
+              prizeTitle: 'هدیه قدیم',
+              ticketCoinCost: 10,
+              winnerCount: 1,
+              drawAt: '2026-09-01T12:00:00.000Z',
+              status: 'open',
+            },
+          ],
+        }),
+      );
+      assert(
+        legacyLotteriesCfg.lotteries.length === 1 &&
+          legacyLotteriesCfg.lotteries[0].deliveryType === 'manual_delivery',
+        'Legacy lottery without deliveryType must default to manual_delivery',
+      );
+
+      // 2. Setup isolated in-memory fixture (repos, fileStorage, clock, users)
+      const currentNow = new Date('2026-08-20T10:00:00.000Z');
+      const fakeClock: IClock = {
+        now: () => new Date(currentNow.getTime()),
+        nowUtcIso: () => currentNow.toISOString(),
+        nowJalali: () => '1405/05/29',
+        toJalali: () => '1405/05/29',
+      };
+      const noopLogger = {
+        info: () => undefined,
+        warn: () => undefined,
+        error: () => undefined,
+      } as unknown as ILogger;
+      const settingsMap = new Map<string, SiteSetting>();
+      const requestRows: ContentRequestItem[] = [];
+      let nextReqId = 1;
+      const mockRequestRepo: IContentRequestRepository = {
+        createContentRequest: async (input) => {
+          const created: ContentRequestItem = { ...input, id: nextReqId++ };
+          requestRows.push(created);
+          return created;
+        },
+        getAllContentRequests: async () => [...requestRows],
+        getContentRequestsByUserId: async (userId) =>
+          requestRows.filter((r) => r.userId === userId),
+        getContentRequestById: async (id) =>
+          requestRows.find((r) => r.id === id) ?? null,
+        updateContentRequest: async (item) => {
+          const idx = requestRows.findIndex((r) => r.id === item.id);
+          if (idx >= 0) requestRows[idx] = { ...item };
+        },
+        deleteContentRequest: async (id) => {
+          const idx = requestRows.findIndex((r) => r.id === id);
+          if (idx >= 0) requestRows.splice(idx, 1);
+        },
+      };
+
+      const storedFiles = new Map<
+        string,
+        { meta: StoredFileMetadata; bytes: Uint8Array }
+      >();
+      let fileSeq = 1;
+      const mockFileStorage: IFileStorage = {
+        saveAsync: async (input) => {
+          const storageKey = `club_unified_${fileSeq++}_${input.originalFileName}`;
+          const copy = new Uint8Array(input.bytes);
+          const ext = input.originalFileName.includes('.')
+            ? `.${input.originalFileName.split('.').pop()?.toLowerCase() ?? 'bin'}`
+            : '.bin';
+          const meta: StoredFileMetadata = {
+            storageKey,
+            originalFileName: input.originalFileName,
+            extension: ext,
+            mimeType: input.contentType,
+            sizeBytes: copy.byteLength,
+            visibility: input.visibility,
+            category: 'document',
+            uploadedById: input.uploadedById ?? null,
+            createdAt: currentNow.toISOString(),
+          };
+          storedFiles.set(storageKey, { meta, bytes: copy });
+          return meta;
+        },
+        openReadAsync: async (storageKey) => {
+          const entry = storedFiles.get(storageKey);
+          if (!entry) return null;
+          return {
+            metadata: entry.meta,
+            bytes: new Uint8Array(entry.bytes),
+          };
+        },
+        openReadRangeAsync: async () => null,
+        deleteAsync: async (storageKey) => {
+          storedFiles.delete(storageKey);
+        },
+        existsAsync: async (storageKey) => storedFiles.has(storageKey),
+        getMetadataAsync: async (storageKey) =>
+          storedFiles.get(storageKey)?.meta ?? null,
+        listAllMetadataAsync: async () =>
+          Array.from(storedFiles.values()).map((entry) => entry.meta),
+      };
+
+      const makeUser = (
+        id: number,
+        displayName: string,
+        role: AppUser['role'],
+        email: string,
+        phoneNumber: string | null,
+      ): AppUser => ({
+        id,
+        email,
+        normalizedEmail: email.toLowerCase(),
+        emailConfirmed: true,
+        phoneNumber,
+        normalizedPhoneNumber: phoneNumber,
+        phoneNumberConfirmed: Boolean(phoneNumber),
+        passwordHash: '',
+        passwordSalt: '',
+        displayName,
+        ageGroupId: null,
+        personalizationEnabled: true,
+        mustChangePassword: false,
+        isActive: true,
+        role,
+        failedLoginCount: 0,
+        lockoutEnd: null,
+        createdAt: currentNow.toISOString(),
+        lastLoginAt: null,
+      });
+
+      const superAdmin = makeUser(
+        1,
+        'مدیر کل',
+        'SuperAdmin',
+        'admin@rassam.local',
+        '09120000001',
+      );
+      const memberA = makeUser(
+        301,
+        'رضا محمدی',
+        'Member',
+        'reza@rassam.local',
+        '09121112233',
+      );
+      const memberB = makeUser(
+        302,
+        'سارا کریمی',
+        'Member',
+        'sara@rassam.local',
+        '09354445566',
+      );
+      const usersList = [superAdmin, memberA, memberB];
+
+      const mockAdminRepo = {
+        getAllSiteSettings: async () => Array.from(settingsMap.values()),
+        getSiteSettingByKey: async (key: string) => settingsMap.get(key) ?? null,
+        upsertSiteSetting: async (setting: SiteSetting) => {
+          settingsMap.set(setting.key, setting);
+          return setting;
+        },
+        upsertSiteSettings: async (entries: SiteSetting[]) => {
+          for (const e of entries) {
+            settingsMap.set(e.key, { key: e.key, value: e.value });
+          }
+        },
+        getAllUsers: async () => [...usersList],
+      } as unknown as IAdminRepository;
+
+      const mockPolicy = {
+        authorizePermission: async (actor: AppUser | null) => ({
+          allowed: actor?.role === 'SuperAdmin',
+          statusCode: actor?.role === 'SuperAdmin' ? 200 : 403,
+        }),
+        authorizeAnyPermission: async (actor: AppUser | null) => ({
+          allowed: actor?.role === 'SuperAdmin',
+          statusCode: actor?.role === 'SuperAdmin' ? 200 : 403,
+        }),
+      } as unknown as PermissionPolicyService;
+
+      const extService = new ExtensionSettingsService(
+        mockAdminRepo,
+        mockPolicy,
+        noopLogger,
+      );
+      const adapter = new LocalPreviewClubAdapter(mockRequestRepo, fakeClock);
+      const clubService = new ClubService({
+        adapter,
+        adminRepository: mockAdminRepo,
+        extensionSettingsService: extService,
+        permissionPolicyService: mockPolicy,
+        fileStorage: mockFileStorage,
+        clock: fakeClock,
+        logger: noopLogger,
+      });
+
+      await extService.setExtensionFlagAsync(
+        superAdmin,
+        EXTENSION_CLUB_MODULE_ENABLED_KEY,
+        true,
+      );
+      await clubService.setStoreEnabledAsync(superAdmin, true);
+      await clubService.setLotteriesEnabledAsync(superAdmin, true);
+
+      // Grant coins to memberA & memberB (150 each)
+      for (let i = 1; i <= 6; i += 1) {
+        await clubService.grantApprovedContentSubmissionRewardAsync(superAdmin, {
+          submissionId: 2000 + i,
+          targetUserId: memberA.id,
+          targetUserDisplayName: memberA.displayName,
+          submissionTitle: `محتوای الف ${i}`,
+        });
+        await clubService.grantApprovedContentSubmissionRewardAsync(superAdmin, {
+          submissionId: 2100 + i,
+          targetUserId: memberB.id,
+          targetUserDisplayName: memberB.displayName,
+          submissionTitle: `محتوای ب ${i}`,
+        });
+      }
+
+      // 3. Store manual_delivery enforces structured ShippingAddressInfo
+      const physicalItemRes = await clubService.saveStoreItemAsync(superAdmin, {
+        title: 'کتاب نفیس چاپی',
+        coinPrice: 30,
+        stock: 5,
+        deliveryType: 'manual_delivery',
+        isActive: true,
+      });
+      assert(physicalItemRes.ok && Boolean(physicalItemRes.data?.id), 'Physical store item must save');
+      const physicalItemId = physicalItemRes.data!.id;
+
+      const missingShippingBuy = await clubService.purchaseStoreItemAsync(memberA, {
+        itemId: physicalItemId,
+      });
+      assert(
+        !missingShippingBuy.ok &&
+          missingShippingBuy.data?.reasonCode === 'INVALID_SHIPPING_INFO',
+        'Physical store purchase without shippingInfo must fail with INVALID_SHIPPING_INFO reasonCode',
+      );
+
+      const badPostalBuy = await clubService.purchaseStoreItemAsync(memberA, {
+        itemId: physicalItemId,
+        shippingInfo: {
+          recipientName: 'رضا محمدی',
+          mobilePhone: '09121112233',
+          fullAddress: 'تهران، خیابان آزادی، پلاک ۱۴، واحد ۲',
+          postalCode: '12345',
+        },
+      });
+      assert(
+        !badPostalBuy.ok &&
+          badPostalBuy.data?.reasonCode === 'INVALID_SHIPPING_INFO' &&
+          badPostalBuy.messageKey === 'club.shipping.error.invalidPostalCode',
+        'Physical store purchase with non-10-digit postal code must fail with invalidPostalCode message',
+      );
+
+      const badMobileBuy = await clubService.purchaseStoreItemAsync(memberA, {
+        itemId: physicalItemId,
+        shippingInfo: {
+          recipientName: 'رضا محمدی',
+          mobilePhone: '02188776655',
+          fullAddress: 'تهران، خیابان آزادی، پلاک ۱۴، واحد ۲',
+          postalCode: '1456789012',
+        },
+      });
+      assert(
+        !badMobileBuy.ok &&
+          badMobileBuy.data?.reasonCode === 'INVALID_SHIPPING_INFO' &&
+          badMobileBuy.messageKey === 'club.shipping.error.invalidMobile',
+        'Physical store purchase with invalid mobile must fail with invalidMobile message',
+      );
+
+      const okPhysicalBuy = await clubService.purchaseStoreItemAsync(memberA, {
+        itemId: physicalItemId,
+        shippingInfo: {
+          recipientName: 'رضا محمدی',
+          mobilePhone: '۰۹۱۲۱۱۱۲۲۳۳',
+          provinceCity: 'تهران / تهران',
+          fullAddress: 'تهران، خیابان آزادی، پلاک ۱۴، واحد ۲',
+          postalCode: '۱۴۵۶۷-۸۹۰۱۲',
+          userNote: 'ارسال در ساعات اداری',
+        },
+      });
+      assert(
+        okPhysicalBuy.ok &&
+          okPhysicalBuy.data?.order?.status === 'pending_delivery' &&
+          okPhysicalBuy.data.order.shippingInfo?.mobilePhone === '09121112233' &&
+          okPhysicalBuy.data.order.shippingInfo?.postalCode === '1456789012' &&
+          okPhysicalBuy.data.order.userNote === 'ارسال در ساعات اداری',
+        'Valid physical store purchase must normalize phone/postalCode and start in pending_delivery',
+      );
+
+      // 4. Wheel instant_code (unique_pool exhaustion), instant_file (Magic Bytes + SVG ban), and manual_delivery (awaiting_address)
+      const fakeSvgBytes = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+      const svgUploadRes = await clubService.uploadStoreDigitalFileAsync(superAdmin, {
+        originalFileName: 'bad.svg',
+        bytes: fakeSvgBytes,
+      });
+      assert(
+        !svgUploadRes.ok && svgUploadRes.errorCode === 'SVG_FORBIDDEN',
+        'Uploading .svg for digital prize delivery must be blocked with SVG_FORBIDDEN',
+      );
+
+      const validPdfBytes = new TextEncoder().encode(
+        '%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n',
+      );
+      const pdfUploadRes = await clubService.uploadStoreDigitalFileAsync(superAdmin, {
+        originalFileName: 'wheel-ebook.pdf',
+        bytes: validPdfBytes,
+      });
+      assert(
+        pdfUploadRes.ok && Boolean(pdfUploadRes.data?.fileId),
+        'Valid PDF upload for instant_file prize must succeed',
+      );
+      const pdfFileId = pdfUploadRes.data!.fileId;
+
+      const saveWheelRes = await clubService.saveWheelConfigAsync(superAdmin, {
+        enabled: true,
+        freeSpinsPerDay: 5,
+        paidSpinEnabled: false,
+        paidSpinCoinCost: 10,
+        maxPaidSpinsPerDay: 0,
+        segments: [
+          {
+            id: 'seg_unique_code',
+            label: 'کد اختصاصی',
+            rewardType: 'custom_prize',
+            prizeTitle: 'اشتراک ویژه یک‌ماهه',
+            deliveryType: 'instant_code',
+            codeMode: 'unique_pool',
+            uniqueCodes: ['WHEEL-ONE-01'],
+            weight: 10,
+            colorHex: '#0f766e',
+            isActive: true,
+          },
+          {
+            id: 'seg_instant_file',
+            label: 'کتاب PDF',
+            rewardType: 'custom_prize',
+            prizeTitle: 'کتابچه الکترونیک رسام',
+            deliveryType: 'instant_file',
+            digitalFileId: pdfFileId,
+            digitalFileName: 'wheel-ebook.pdf',
+            weight: 10,
+            colorHex: '#1d4ed8',
+            isActive: true,
+          },
+          {
+            id: 'seg_manual_prize',
+            label: 'جایزه فیزیکی',
+            rewardType: 'custom_prize',
+            prizeTitle: 'ماگ سرامیکی رسام',
+            deliveryType: 'manual_delivery',
+            weight: 10,
+            colorHex: '#b45309',
+            isActive: true,
+          },
+        ],
+      });
+      assert(saveWheelRes.ok, 'Wheel config with instant_code, instant_file, and manual_delivery must save');
+
+      // Spin 1 (roll=0.05 -> lands on seg_unique_code, total weight 30 -> 1.5 <= 10)
+      const spinCodeRes = await clubService.spinWheelAsync(memberA, currentNow, () => 0.05);
+      assert(
+        spinCodeRes.ok &&
+          spinCodeRes.data?.segment?.id === 'seg_unique_code' &&
+          spinCodeRes.data.order?.status === 'delivered' &&
+          spinCodeRes.data.order.deliveredCode === 'WHEEL-ONE-01' &&
+          Boolean(spinCodeRes.data.order.deliveredAt),
+        'Winning instant_code wheel segment must deliver code immediately and mark order delivered',
+      );
+
+      // Verify pool is now exhausted and excluded automatically from next spin
+      const wheelAfterPop = await clubService.getWheelConfigAsync();
+      const poppedSeg = wheelAfterPop.segments.find((s) => s.id === 'seg_unique_code');
+      assert(
+        Boolean(poppedSeg) &&
+          (poppedSeg!.uniqueCodes?.length ?? -1) === 0 &&
+          isWheelSegmentExhausted(poppedSeg!),
+        'Consumed single-code wheel segment must have 0 remaining codes and isWheelSegmentExhausted=true',
+      );
+
+      // Spin 2 (roll=0.05 -> seg_unique_code is excluded! Remaining active: seg_instant_file (10) & seg_manual_prize (10); 0.05*20=1.0 -> seg_instant_file)
+      const spinFileRes = await clubService.spinWheelAsync(memberA, currentNow, () => 0.05);
+      assert(
+        spinFileRes.ok &&
+          spinFileRes.data?.segment?.id === 'seg_instant_file' &&
+          spinFileRes.data.order?.status === 'delivered' &&
+          spinFileRes.data.order.deliveredFileId === pdfFileId &&
+          Boolean(spinFileRes.data.order.deliveredAt),
+        'Exhausted wheel segment must be skipped and instant_file wheel win must deliver file immediately',
+      );
+
+      // Owner can download wheel instant_file; non-owner blocked with 403
+      const dlOwner = await clubService.downloadOrderDigitalFileAsync(
+        memberA,
+        spinFileRes.data!.order!.id,
+      );
+      assert(
+        dlOwner.ok && dlOwner.data?.fileName === 'wheel-ebook.pdf',
+        'Wheel prize owner must be able to download delivered PDF',
+      );
+      const dlStranger = await clubService.downloadOrderDigitalFileAsync(
+        memberB,
+        spinFileRes.data!.order!.id,
+      );
+      assert(
+        !dlStranger.ok && dlStranger.statusCode === 403,
+        'Non-owner must be blocked from downloading another user’s wheel digital prize',
+      );
+
+      // Spin 3 (roll=0.80 -> lands on seg_manual_prize -> awaiting_address)
+      const spinManualRes = await clubService.spinWheelAsync(memberA, currentNow, () => 0.8);
+      assert(
+        spinManualRes.ok &&
+          spinManualRes.data?.segment?.id === 'seg_manual_prize' &&
+          spinManualRes.data.order?.status === 'awaiting_address' &&
+          spinManualRes.data.order.deliveryType === 'manual_delivery',
+        'Manual wheel prize win must create order in awaiting_address status',
+      );
+      const wheelManualOrderId = spinManualRes.data!.order!.id;
+
+      // Non-owner cannot submit shipping info for memberA's wheel order
+      const strangerSubmit = await clubService.submitOrderShippingInfoAsync(memberB, {
+        orderId: wheelManualOrderId,
+        shippingInfo: {
+          recipientName: 'سارا کریمی',
+          mobilePhone: '09354445566',
+          fullAddress: 'اصفهان، خیابان چهارباغ، پلاک ۱۰، واحد ۱',
+          postalCode: '8123456789',
+        },
+      });
+      assert(
+        !strangerSubmit.ok && strangerSubmit.statusCode === 403,
+        'Submitting shipping info for another user’s order must fail with 403 FORBIDDEN',
+      );
+
+      // Owner submits valid shipping info -> transitions awaiting_address -> pending_delivery
+      const ownerSubmit = await clubService.submitOrderShippingInfoAsync(memberA, {
+        orderId: wheelManualOrderId,
+        shippingInfo: {
+          recipientName: 'رضا محمدی',
+          mobilePhone: '09121112233',
+          provinceCity: 'تهران / کرج',
+          fullAddress: 'کرج، بلوار مطهری، کوچه یاس، پلاک ۲۲',
+          postalCode: '3145678901',
+          userNote: 'لطفاً قبل از ارسال تماس بگیرید',
+        },
+      });
+      assert(
+        ownerSubmit.ok &&
+          ownerSubmit.data?.status === 'pending_delivery' &&
+          ownerSubmit.data.shippingInfo?.postalCode === '3145678901',
+        'Owner submitting valid shipping info must transition awaiting_address to pending_delivery',
+      );
+
+      // Owner can still edit address while pending_delivery
+      const ownerEdit = await clubService.submitOrderShippingInfoAsync(memberA, {
+        orderId: wheelManualOrderId,
+        shippingInfo: {
+          recipientName: 'رضا محمدی',
+          mobilePhone: '09121112233',
+          provinceCity: 'تهران / کرج',
+          fullAddress: 'کرج، بلوار مطهری، کوچه یاس، پلاک ۲۴، واحد ۳',
+          postalCode: '3145678902',
+        },
+      });
+      assert(
+        ownerEdit.ok &&
+          ownerEdit.data?.status === 'pending_delivery' &&
+          ownerEdit.data.shippingInfo?.postalCode === '3145678902',
+        'Owner must be able to update shippingInfo while order is still pending_delivery',
+      );
+
+      // Admin marks delivered with trackingOrDeliveryCode -> sets deliveredAt & locks further user edits
+      const adminDeliverRes = await clubService.updateOrderStatusAsync(superAdmin, {
+        orderId: wheelManualOrderId,
+        status: 'delivered',
+        trackingOrDeliveryCode: 'POST-987654321012',
+        adminNote: 'با پست پیشتاز ارسال شد',
+      });
+      assert(
+        adminDeliverRes.ok &&
+          adminDeliverRes.data?.order?.status === 'delivered' &&
+          adminDeliverRes.data.order.trackingOrDeliveryCode === 'POST-987654321012' &&
+          Boolean(adminDeliverRes.data.order.deliveredAt),
+        'Admin updateOrderStatusAsync must persist trackingOrDeliveryCode and deliveredAt',
+      );
+
+      const editAfterDelivered = await clubService.submitOrderShippingInfoAsync(memberA, {
+        orderId: wheelManualOrderId,
+        shippingInfo: {
+          recipientName: 'رضا محمدی',
+          mobilePhone: '09121112233',
+          fullAddress: 'تهران، خیابان جدید، پلاک ۱۰۰، واحد ۱',
+          postalCode: '1111122222',
+        },
+      });
+      assert(
+        !editAfterDelivered.ok && editAfterDelivered.errorCode === 'ORDER_NOT_EDITABLE',
+        'Editing shipping info after order is delivered must be rejected with ORDER_NOT_EDITABLE',
+      );
+
+      // User sees trackingOrDeliveryCode in listUserOrdersAsync
+      const userOrders = await clubService.listUserOrdersAsync(memberA);
+      const deliveredWheelOrder = userOrders.data?.find((o) => o.id === wheelManualOrderId);
+      assert(
+        Boolean(deliveredWheelOrder) &&
+          deliveredWheelOrder!.trackingOrDeliveryCode === 'POST-987654321012',
+        'User order history must expose trackingOrDeliveryCode saved by admin',
+      );
+
+      // 5. Multi-winner Lottery instant_code (min uniqueCodes >= winnerCount) & instant_file
+      const badLotRes = await clubService.saveLotteryAsync(superAdmin, {
+        title: 'قرعه‌کشی با کد ناکافی',
+        prizeTitle: 'کد هدیه',
+        ticketCoinCost: 10,
+        maxTicketsPerUser: 2,
+        winnerCount: 2,
+        drawAt: '2026-09-05T15:00:00.000Z',
+        status: 'open',
+        deliveryType: 'instant_code',
+        codeMode: 'unique_pool',
+        uniqueCodes: ['ONLY-ONE-CODE'],
+      });
+      assert(
+        !badLotRes.ok &&
+          badLotRes.errorCode === 'INSUFFICIENT_UNIQUE_CODES_FOR_WINNERS',
+        'Saving unique_pool lottery with fewer codes than winnerCount must fail',
+      );
+
+      const codeLotRes = await clubService.saveLotteryAsync(superAdmin, {
+        title: 'قرعه‌کشی کدهای یکتا',
+        prizeTitle: 'کد اشتراک طاقچه',
+        ticketCoinCost: 10,
+        maxTicketsPerUser: 2,
+        winnerCount: 2,
+        drawAt: '2026-09-05T15:00:00.000Z',
+        status: 'open',
+        deliveryType: 'instant_code',
+        codeMode: 'unique_pool',
+        uniqueCodes: ['LOT-CODE-A', 'LOT-CODE-B'],
+      });
+      assert(codeLotRes.ok && Boolean(codeLotRes.data?.id), 'Valid unique_pool lottery must save');
+      const codeLotId = codeLotRes.data!.id;
+
+      await clubService.enterLotteryAsync(
+        memberA,
+        { lotteryId: codeLotId, ticketCount: 1 },
+        currentNow,
+      );
+      await clubService.enterLotteryAsync(
+        memberB,
+        { lotteryId: codeLotId, ticketCount: 1 },
+        currentNow,
+      );
+
+      const codeLotDraw = await clubService.executeLotteryDrawAsync(
+        superAdmin,
+        codeLotId,
+        currentNow,
+        () => 0.1,
+      );
+      assert(
+        codeLotDraw.ok &&
+          codeLotDraw.data?.winners.length === 2 &&
+          codeLotDraw.data.createdOrders.length === 2 &&
+          codeLotDraw.data.createdOrders.every(
+            (o) => o.status === 'delivered' && Boolean(o.deliveredAt) && Boolean(o.deliveredCode),
+          ) &&
+          new Set(codeLotDraw.data.createdOrders.map((o) => o.deliveredCode)).size === 2 &&
+          (codeLotDraw.data.lottery?.uniqueCodes?.length ?? -1) === 0,
+        'Multi-winner unique_pool lottery draw must assign 2 distinct codes immediately and empty the pool',
+      );
+
+      const fileLotRes = await clubService.saveLotteryAsync(superAdmin, {
+        title: 'قرعه‌کشی بسته دیجیتال',
+        prizeTitle: 'مجموعه صوتی فاخر',
+        ticketCoinCost: 10,
+        maxTicketsPerUser: 2,
+        winnerCount: 1,
+        drawAt: '2026-09-06T15:00:00.000Z',
+        status: 'open',
+        deliveryType: 'instant_file',
+        digitalExternalUrl: 'https://cdn.rassam.ir/prizes/audio-pack.zip',
+      });
+      assert(fileLotRes.ok && Boolean(fileLotRes.data?.id), 'instant_file lottery with https link must save');
+      await clubService.enterLotteryAsync(
+        memberB,
+        { lotteryId: fileLotRes.data!.id, ticketCount: 1 },
+        currentNow,
+      );
+      const fileLotDraw = await clubService.executeLotteryDrawAsync(
+        superAdmin,
+        fileLotRes.data!.id,
+        currentNow,
+        () => 0.2,
+      );
+      assert(
+        fileLotDraw.ok &&
+          fileLotDraw.data?.createdOrders.length === 1 &&
+          fileLotDraw.data.createdOrders[0].status === 'delivered' &&
+          fileLotDraw.data.createdOrders[0].deliveredExternalUrl ===
+            'https://cdn.rassam.ir/prizes/audio-pack.zip',
+        'instant_file lottery draw must immediately deliver external https link',
+      );
+
+      // Also verify manual_delivery lottery win lands in awaiting_address and shows in admin filter + enriched profile contact
+      const manualLotRes = await clubService.saveLotteryAsync(superAdmin, {
+        title: 'قرعه‌کشی جایزه فیزیکی',
+        prizeTitle: 'بسته هدیه فیزیکی',
+        ticketCoinCost: 10,
+        maxTicketsPerUser: 2,
+        winnerCount: 1,
+        drawAt: '2026-09-07T15:00:00.000Z',
+        status: 'open',
+        deliveryType: 'manual_delivery',
+      });
+      await clubService.enterLotteryAsync(
+        memberB,
+        { lotteryId: manualLotRes.data!.id, ticketCount: 1 },
+        currentNow,
+      );
+      const manualLotDraw = await clubService.executeLotteryDrawAsync(
+        superAdmin,
+        manualLotRes.data!.id,
+        currentNow,
+        () => 0.2,
+      );
+      assert(
+        manualLotDraw.ok &&
+          manualLotDraw.data?.createdOrders[0]?.status === 'awaiting_address',
+        'Manual lottery draw must create order in awaiting_address status',
+      );
+
+      // 6. Admin delivery desk enrichment (userProfileContact) + awaiting_address filter + tracking search
+      const awaitingAdminList = await clubService.listAdminOrdersAsync(superAdmin, {
+        status: 'awaiting_address',
+      });
+      assert(
+        awaitingAdminList.ok &&
+          awaitingAdminList.data?.length === 1 &&
+          awaitingAdminList.data[0].userId === memberB.id &&
+          awaitingAdminList.data[0].userProfileContact?.email === 'sara@rassam.local' &&
+          awaitingAdminList.data[0].userProfileContact?.mobile === '09354445566',
+        'Admin orders filter for awaiting_address must return exact order enriched with userProfileContact',
+      );
+
+      const searchByTracking = await clubService.listAdminOrdersAsync(superAdmin, {
+        query: 'POST-987654321012',
+      });
+      assert(
+        searchByTracking.ok &&
+          searchByTracking.data?.length === 1 &&
+          searchByTracking.data[0].id === wheelManualOrderId,
+        'Admin order search must match trackingOrDeliveryCode',
       );
     },
   },

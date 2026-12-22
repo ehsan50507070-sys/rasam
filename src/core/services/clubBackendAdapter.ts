@@ -8,6 +8,7 @@ import {
   validateClubExternalHttpsUrl,
   validateClubStoreImageDataUrl,
 } from './clubStoreImageService';
+import { normalizeIranianMobile, toLatinDigits } from './phoneNormalizer';
 
 export type ClubAdapterMode = 'local_preview' | 'backend_http';
 
@@ -177,16 +178,12 @@ export type ClubStoreDeliveryType =
 
 export type ClubStoreCodeMode = 'single_shared' | 'unique_pool';
 
-export interface ClubStoreItem {
-  id: string;
-  title: string;
-  description: string;
-  imageDataUrl?: string;
-  coinPrice: number;
-  /** null means unlimited stock (for unique_pool, always synced with uniqueCodes.length) */
-  stock: number | null;
-  isActive: boolean;
-  /** Defaults to 'manual_delivery' for backward compatibility with legacy records */
+/**
+ * Shared delivery configuration used across Club Store items,
+ * Wheel of Fortune `custom_prize` segments, and Multi-Winner Lotteries.
+ */
+export interface PrizeDeliveryConfig {
+  /** Defaults to 'manual_delivery' for full backward compatibility */
   deliveryType: ClubStoreDeliveryType;
   /** Used when deliveryType === 'instant_code' */
   codeMode?: ClubStoreCodeMode;
@@ -196,6 +193,41 @@ export interface ClubStoreItem {
   digitalFileId?: string;
   digitalFileName?: string;
   digitalExternalUrl?: string;
+}
+
+export interface ShippingAddressInfo {
+  recipientName: string;
+  mobilePhone: string;
+  provinceCity?: string;
+  fullAddress: string;
+  postalCode: string;
+  userNote?: string;
+  submittedAt: string;
+}
+
+export interface ShippingAddressInput {
+  recipientName: string;
+  mobilePhone: string;
+  provinceCity?: string;
+  fullAddress: string;
+  postalCode: string;
+  userNote?: string;
+}
+
+export interface ClubOrderUserProfileContact {
+  email?: string | null;
+  mobile?: string | null;
+}
+
+export interface ClubStoreItem extends PrizeDeliveryConfig {
+  id: string;
+  title: string;
+  description: string;
+  imageDataUrl?: string;
+  coinPrice: number;
+  /** null means unlimited stock (for unique_pool, always synced with uniqueCodes.length) */
+  stock: number | null;
+  isActive: boolean;
   /** Used when deliveryType === 'manual_delivery' */
   deliveryHint?: string;
   order: number;
@@ -224,7 +256,11 @@ export interface ClubStoreItemInput {
 
 export type ClubOrderSource = 'store' | 'wheel' | 'lottery';
 
-export type ClubOrderStatus = 'pending_delivery' | 'delivered' | 'cancelled';
+export type ClubOrderStatus =
+  | 'awaiting_address'
+  | 'pending_delivery'
+  | 'delivered'
+  | 'cancelled';
 
 export interface ClubOrder {
   id: number;
@@ -239,11 +275,16 @@ export interface ClubOrder {
   deliveredFileId?: string;
   deliveredFileName?: string;
   deliveredExternalUrl?: string;
+  shippingInfo?: ShippingAddressInfo;
+  trackingOrDeliveryCode?: string;
+  deliveredAt?: string;
   userNote?: string;
   status: ClubOrderStatus;
   adminNote?: string;
   refunded?: boolean;
   stockRestored?: boolean;
+  /** Optional read-time enrichment for admin delivery desk (never persisted in order record) */
+  userProfileContact?: ClubOrderUserProfileContact;
   createdAt: string;
   updatedAt: string;
 }
@@ -259,13 +300,27 @@ export interface ClubStorePurchaseOutcome {
     | 'ITEM_INACTIVE'
     | 'OUT_OF_STOCK'
     | 'INSUFFICIENT_BALANCE'
+    | 'INVALID_SHIPPING_INFO'
     | 'INVALID_INPUT';
+  errorCode?: string;
+}
+
+export interface ClubSubmitShippingInfoOutcome {
+  ok: boolean;
+  order?: ClubOrder;
+  reasonCode?:
+    | 'ORDER_NOT_FOUND'
+    | 'FORBIDDEN'
+    | 'ORDER_NOT_EDITABLE'
+    | 'INVALID_SHIPPING_INFO';
+  errorCode?: string;
 }
 
 export interface ClubUpdateOrderStatusPayload {
   orderId: number;
   status: ClubOrderStatus;
   adminNote?: string;
+  trackingOrDeliveryCode?: string;
   refundCoinsOnCancel?: boolean;
   restoreStockOnCancel?: boolean;
   actorAdminId?: number;
@@ -294,6 +349,14 @@ export interface ClubWheelSegment {
   rewardType: ClubWheelRewardType;
   coinAmount?: number;
   prizeTitle?: string;
+  /** Optional PrizeDeliveryConfig fields used when rewardType === 'custom_prize' (default 'manual_delivery') */
+  deliveryType?: ClubStoreDeliveryType;
+  codeMode?: ClubStoreCodeMode;
+  sharedCode?: string;
+  uniqueCodes?: string[];
+  digitalFileId?: string;
+  digitalFileName?: string;
+  digitalExternalUrl?: string;
   weight: number;
   colorHex: string;
   isActive: boolean;
@@ -443,6 +506,14 @@ export interface ClubLottery {
   description: string;
   prizeTitle: string;
   imageDataUrl?: string;
+  /** Defaults to 'manual_delivery' for full backward compatibility */
+  deliveryType?: ClubStoreDeliveryType;
+  codeMode?: ClubStoreCodeMode;
+  sharedCode?: string;
+  uniqueCodes?: string[];
+  digitalFileId?: string;
+  digitalFileName?: string;
+  digitalExternalUrl?: string;
   ticketCoinCost: number;
   /** null = unlimited tickets per user */
   maxTicketsPerUser: number | null;
@@ -465,6 +536,13 @@ export interface ClubLotteryInput {
   description?: string;
   prizeTitle: string;
   imageDataUrl?: string | null;
+  deliveryType?: ClubStoreDeliveryType;
+  codeMode?: ClubStoreCodeMode;
+  sharedCode?: string | null;
+  uniqueCodes?: readonly string[] | string | null;
+  digitalFileId?: string | null;
+  digitalFileName?: string | null;
+  digitalExternalUrl?: string | null;
   ticketCoinCost: number;
   maxTicketsPerUser: number | null;
   winnerCount: number;
@@ -526,7 +604,8 @@ export interface ClubLotteryDrawOutcome {
     | 'ALREADY_DRAWN'
     | 'LOTTERY_CANCELLED'
     | 'LOTTERY_NOT_DRAWABLE'
-    | 'NO_PARTICIPANTS';
+    | 'NO_PARTICIPANTS'
+    | 'INSUFFICIENT_UNIQUE_CODES';
 }
 
 export interface ClubLotteryCancelOutcome {
@@ -624,6 +703,7 @@ export interface ClubBackendAdapter {
       userDisplayName: string;
       itemId: string;
       userNote?: string;
+      shippingInfo?: ShippingAddressInput;
     },
     storeItems: readonly ClubStoreItem[],
     persistStoreItems: (nextItems: ClubStoreItem[]) => Promise<void>,
@@ -631,6 +711,14 @@ export interface ClubBackendAdapter {
   ): Promise<ClubStorePurchaseOutcome>;
   listUserOrders(userId: number): Promise<ClubOrder[]>;
   listAllOrders(): Promise<ClubOrder[]>;
+  submitOrderShippingInfo(
+    payload: {
+      orderId: number;
+      userId: number;
+      shippingInfo: ShippingAddressInput;
+    },
+    now?: Date,
+  ): Promise<ClubSubmitShippingInfoOutcome>;
   updateOrderStatus(
     payload: ClubUpdateOrderStatusPayload,
     storeItems: readonly ClubStoreItem[],
@@ -648,6 +736,7 @@ export interface ClubBackendAdapter {
     config: ClubWheelConfig,
     now?: Date,
     randomFn?: () => number,
+    persistWheelConfig?: (nextConfig: ClubWheelConfig) => Promise<void>,
   ): Promise<ClubWheelSpinOutcome>;
   listLotteryTickets(lotteryId?: string): Promise<ClubLotteryTicket[]>;
   listUserLotteryTickets(userId: number): Promise<ClubLotteryTicket[]>;
@@ -945,11 +1034,277 @@ export function getEffectiveStoreItemStock(
   return item.stock;
 }
 
-function normalizeStoreDeliveryType(raw: unknown): ClubStoreDeliveryType {
+export function normalizeStoreDeliveryType(raw: unknown): ClubStoreDeliveryType {
   if (raw === 'instant_code' || raw === 'instant_file' || raw === 'manual_delivery') {
     return raw;
   }
   return 'manual_delivery';
+}
+
+export function normalizeIranianPostalCode(
+  raw: string | null | undefined,
+): string | null {
+  if (typeof raw !== 'string') {
+    return null;
+  }
+  const normalized = toLatinDigits(raw)
+    .replace(/[\s\-_\u200c\u200e\u200f]/g, '')
+    .trim();
+  if (!/^\d{10}$/.test(normalized)) {
+    return null;
+  }
+  return normalized;
+}
+
+export function validateShippingAddressInput(
+  input: ShippingAddressInput | null | undefined,
+  nowIso: string,
+):
+  | { valid: true; normalized: ShippingAddressInfo }
+  | { valid: false; errorCode: string } {
+  if (!input || typeof input !== 'object') {
+    return { valid: false, errorCode: 'MISSING_SHIPPING_INFO' };
+  }
+  const recipientName = sanitizeClubText(input.recipientName, 100);
+  if (recipientName.length < 2) {
+    return { valid: false, errorCode: 'INVALID_RECIPIENT_NAME' };
+  }
+  const normalizedMobile = normalizeIranianMobile(input.mobilePhone);
+  if (!normalizedMobile) {
+    return { valid: false, errorCode: 'INVALID_MOBILE_PHONE' };
+  }
+  const fullAddress = sanitizeClubText(input.fullAddress, 500);
+  if (fullAddress.length < 5) {
+    return { valid: false, errorCode: 'INVALID_FULL_ADDRESS' };
+  }
+  const normalizedPostalCode = normalizeIranianPostalCode(input.postalCode);
+  if (!normalizedPostalCode) {
+    return { valid: false, errorCode: 'INVALID_POSTAL_CODE' };
+  }
+  const provinceCity = sanitizeClubText(input.provinceCity ?? '', 100);
+  const userNote = sanitizeClubText(input.userNote ?? '', 400);
+
+  return {
+    valid: true,
+    normalized: {
+      recipientName,
+      mobilePhone: normalizedMobile,
+      ...(provinceCity ? { provinceCity } : {}),
+      fullAddress,
+      postalCode: normalizedPostalCode,
+      ...(userNote ? { userNote } : {}),
+      submittedAt: nowIso,
+    },
+  };
+}
+
+export function parseShippingAddressInfo(raw: unknown): ShippingAddressInfo | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return undefined;
+  }
+  const rec = raw as Record<string, unknown>;
+  const recipientName = sanitizeClubText(
+    typeof rec.recipientName === 'string' ? rec.recipientName : '',
+    100,
+  );
+  const mobilePhone =
+    normalizeIranianMobile(
+      typeof rec.mobilePhone === 'string' ? rec.mobilePhone : '',
+    ) ??
+    sanitizeClubText(typeof rec.mobilePhone === 'string' ? rec.mobilePhone : '', 24);
+  const fullAddress = sanitizeClubText(
+    typeof rec.fullAddress === 'string' ? rec.fullAddress : '',
+    500,
+  );
+  const postalCode =
+    normalizeIranianPostalCode(
+      typeof rec.postalCode === 'string' ? rec.postalCode : '',
+    ) ??
+    sanitizeClubText(typeof rec.postalCode === 'string' ? rec.postalCode : '', 20);
+  if (!recipientName || !fullAddress) {
+    return undefined;
+  }
+  const provinceCity = sanitizeClubText(
+    typeof rec.provinceCity === 'string' ? rec.provinceCity : '',
+    100,
+  );
+  const userNote = sanitizeClubText(
+    typeof rec.userNote === 'string' ? rec.userNote : '',
+    400,
+  );
+  const submittedAt =
+    typeof rec.submittedAt === 'string' && rec.submittedAt.trim().length > 0
+      ? rec.submittedAt.trim()
+      : new Date(0).toISOString();
+
+  return {
+    recipientName,
+    mobilePhone,
+    ...(provinceCity ? { provinceCity } : {}),
+    fullAddress,
+    postalCode,
+    ...(userNote ? { userNote } : {}),
+    submittedAt,
+  };
+}
+
+export function isWheelSegmentExhausted(seg: ClubWheelSegment): boolean {
+  if (seg.rewardType !== 'custom_prize') {
+    return false;
+  }
+  const deliveryType = normalizeStoreDeliveryType(seg.deliveryType);
+  if (deliveryType === 'instant_code') {
+    if (seg.codeMode === 'unique_pool') {
+      return parseClubUniqueCodesList(seg.uniqueCodes).length === 0;
+    }
+    return !seg.sharedCode || !seg.sharedCode.trim();
+  }
+  if (deliveryType === 'instant_file') {
+    return !seg.digitalFileId?.trim() && !seg.digitalExternalUrl?.trim();
+  }
+  return false;
+}
+
+function parsePrizeDeliveryFieldsFromRecord(
+  rec: Record<string, unknown>,
+): PrizeDeliveryConfig {
+  const deliveryType = normalizeStoreDeliveryType(rec.deliveryType);
+  const codeMode: ClubStoreCodeMode | undefined =
+    deliveryType === 'instant_code'
+      ? rec.codeMode === 'unique_pool'
+        ? 'unique_pool'
+        : 'single_shared'
+      : undefined;
+  const sharedCode =
+    deliveryType === 'instant_code' && codeMode === 'single_shared'
+      ? sanitizeClubText(typeof rec.sharedCode === 'string' ? rec.sharedCode : '', 160) ||
+        undefined
+      : undefined;
+  const uniqueCodes =
+    deliveryType === 'instant_code' && codeMode === 'unique_pool'
+      ? parseClubUniqueCodesList(
+          Array.isArray(rec.uniqueCodes)
+            ? (rec.uniqueCodes as string[])
+            : typeof rec.uniqueCodes === 'string'
+              ? rec.uniqueCodes
+              : [],
+        )
+      : undefined;
+
+  const digitalFileId =
+    deliveryType === 'instant_file' &&
+    typeof rec.digitalFileId === 'string' &&
+    rec.digitalFileId.trim().length > 0
+      ? rec.digitalFileId.trim().slice(0, 200)
+      : undefined;
+  const digitalFileName =
+    deliveryType === 'instant_file' &&
+    typeof rec.digitalFileName === 'string' &&
+    rec.digitalFileName.trim().length > 0
+      ? sanitizeClubText(rec.digitalFileName, 180)
+      : undefined;
+  const urlCheck =
+    deliveryType === 'instant_file'
+      ? validateClubExternalHttpsUrl(rec.digitalExternalUrl)
+      : { valid: true, normalized: undefined };
+  const digitalExternalUrl = urlCheck.valid ? urlCheck.normalized : undefined;
+
+  return {
+    deliveryType,
+    ...(codeMode ? { codeMode } : {}),
+    ...(sharedCode ? { sharedCode } : {}),
+    ...(uniqueCodes ? { uniqueCodes } : {}),
+    ...(digitalFileId ? { digitalFileId } : {}),
+    ...(digitalFileName ? { digitalFileName } : {}),
+    ...(digitalExternalUrl ? { digitalExternalUrl } : {}),
+  };
+}
+
+function validatePrizeDeliveryConfigInput(
+  input: {
+    deliveryType?: ClubStoreDeliveryType;
+    codeMode?: ClubStoreCodeMode;
+    sharedCode?: string | null;
+    uniqueCodes?: readonly string[] | string | null;
+    digitalFileId?: string | null;
+    digitalFileName?: string | null;
+    digitalExternalUrl?: string | null;
+  },
+  options: {
+    allowEmptyUniquePool?: boolean;
+    minUniqueCodes?: number;
+  } = {},
+):
+  | { valid: true; normalized: PrizeDeliveryConfig }
+  | { valid: false; errorCode: string } {
+  const deliveryType = normalizeStoreDeliveryType(input.deliveryType);
+  if (deliveryType === 'manual_delivery') {
+    return { valid: true, normalized: { deliveryType: 'manual_delivery' } };
+  }
+  if (deliveryType === 'instant_code') {
+    const codeMode: ClubStoreCodeMode =
+      input.codeMode === 'unique_pool' ? 'unique_pool' : 'single_shared';
+    if (codeMode === 'single_shared') {
+      const cleanedShared = sanitizeClubText(input.sharedCode ?? '', 160);
+      if (cleanedShared.length < 2) {
+        return { valid: false, errorCode: 'INVALID_SHARED_CODE' };
+      }
+      return {
+        valid: true,
+        normalized: {
+          deliveryType: 'instant_code',
+          codeMode: 'single_shared',
+          sharedCode: cleanedShared,
+        },
+      };
+    }
+    const parsedCodes = parseClubUniqueCodesList(input.uniqueCodes);
+    const minRequired = options.minUniqueCodes ?? (options.allowEmptyUniquePool ? 0 : 1);
+    if (parsedCodes.length < minRequired) {
+      return {
+        valid: false,
+        errorCode:
+          minRequired > 1
+            ? 'INSUFFICIENT_UNIQUE_CODES_FOR_WINNERS'
+            : 'INVALID_UNIQUE_CODES',
+      };
+    }
+    return {
+      valid: true,
+      normalized: {
+        deliveryType: 'instant_code',
+        codeMode: 'unique_pool',
+        uniqueCodes: parsedCodes,
+      },
+    };
+  }
+
+  // instant_file
+  const rawFileId =
+    typeof input.digitalFileId === 'string' ? input.digitalFileId.trim() : '';
+  const rawFileName =
+    typeof input.digitalFileName === 'string'
+      ? sanitizeClubText(input.digitalFileName, 180)
+      : '';
+  const urlCheck = validateClubExternalHttpsUrl(input.digitalExternalUrl);
+  if (!urlCheck.valid) {
+    return { valid: false, errorCode: 'INVALID_DIGITAL_URL' };
+  }
+  const digitalFileId = rawFileId.length > 0 ? rawFileId.slice(0, 200) : undefined;
+  const digitalFileName = digitalFileId ? rawFileName || 'digital-reward' : undefined;
+  const digitalExternalUrl = urlCheck.normalized;
+  if (!digitalFileId && !digitalExternalUrl) {
+    return { valid: false, errorCode: 'MISSING_DIGITAL_DELIVERY_ASSET' };
+  }
+  return {
+    valid: true,
+    normalized: {
+      deliveryType: 'instant_file',
+      ...(digitalFileId ? { digitalFileId } : {}),
+      ...(digitalFileName ? { digitalFileName } : {}),
+      ...(digitalExternalUrl ? { digitalExternalUrl } : {}),
+    },
+  };
 }
 
 export function parseClubStoreItemsJson(
@@ -1287,11 +1642,13 @@ export function parseClubWheelConfigJson(
             typeof s.prizeTitle === 'string' ? s.prizeTitle : label,
             120,
           ) || label;
+        const delivery = parsePrizeDeliveryFieldsFromRecord(s);
         segments.push({
           id,
           label,
           rewardType: 'custom_prize',
           prizeTitle,
+          ...delivery,
           weight,
           colorHex,
           isActive: s.isActive !== false,
@@ -1347,6 +1704,7 @@ export function parseClubWheelConfigJson(
 
 export function validateClubWheelConfigInput(
   input: ClubWheelConfig,
+  existingSegments?: readonly ClubWheelSegment[],
 ): { valid: true; normalized: ClubWheelConfig } | { valid: false; errorCode: string } {
   const checkInt = (val: number, min: number, max: number) =>
     Number.isInteger(val) && val >= min && val <= max;
@@ -1362,6 +1720,13 @@ export function validateClubWheelConfigInput(
   }
   if (!Array.isArray(input.segments) || input.segments.length > 24) {
     return { valid: false, errorCode: 'INVALID_SEGMENTS_LIST' };
+  }
+
+  const existingById = new Map<string, ClubWheelSegment>();
+  if (existingSegments) {
+    for (const seg of existingSegments) {
+      existingById.set(seg.id, seg);
+    }
   }
 
   const normalizedSegments: ClubWheelSegment[] = [];
@@ -1401,11 +1766,18 @@ export function validateClubWheelConfigInput(
       if (prizeTitle.length < 2) {
         return { valid: false, errorCode: 'INVALID_SEGMENT_PRIZE_TITLE' };
       }
+      const deliveryCheck = validatePrizeDeliveryConfigInput(seg, {
+        allowEmptyUniquePool: existingById.has(id),
+      });
+      if (!deliveryCheck.valid) {
+        return { valid: false, errorCode: deliveryCheck.errorCode };
+      }
       normalizedSegments.push({
         id,
         label,
         rewardType: 'custom_prize',
         prizeTitle,
+        ...deliveryCheck.normalized,
         weight: seg.weight,
         colorHex,
         isActive: Boolean(seg.isActive),
@@ -1533,6 +1905,8 @@ function parseLotteryArray(rawArr: unknown[]): ClubLottery[] {
         ? obj.updatedAt.trim()
         : createdAt;
 
+    const delivery = parsePrizeDeliveryFieldsFromRecord(obj);
+
     result.push({
       id,
       title,
@@ -1541,6 +1915,7 @@ function parseLotteryArray(rawArr: unknown[]): ClubLottery[] {
         600,
       ),
       prizeTitle,
+      ...delivery,
       ...(imageDataUrl ? { imageDataUrl } : {}),
       ticketCoinCost,
       maxTicketsPerUser,
@@ -1662,6 +2037,13 @@ export function validateClubLotteryInput(
     return { valid: false, errorCode: 'LOTTERY_IMMUTABLE' };
   }
 
+  const deliveryCheck = validatePrizeDeliveryConfigInput(input, {
+    minUniqueCodes: input.winnerCount,
+  });
+  if (!deliveryCheck.valid) {
+    return { valid: false, errorCode: deliveryCheck.errorCode };
+  }
+
   const nextStatus: ClubLotteryStatus =
     input.status === 'open' || input.status === 'closed' || input.status === 'draft'
       ? input.status
@@ -1680,6 +2062,7 @@ export function validateClubLotteryInput(
       title,
       description: sanitizeClubText(input.description ?? '', 600),
       prizeTitle,
+      ...deliveryCheck.normalized,
       ...(imgCheck.normalized ? { imageDataUrl: imgCheck.normalized } : {}),
       ticketCoinCost: input.ticketCoinCost,
       maxTicketsPerUser: input.maxTicketsPerUser,
@@ -1758,6 +2141,9 @@ interface ClubOrderStoredPayload {
   deliveredFileId?: string;
   deliveredFileName?: string;
   deliveredExternalUrl?: string;
+  shippingInfo?: ShippingAddressInfo;
+  trackingOrDeliveryCode?: string;
+  deliveredAt?: string;
   userNote?: string;
   orderStatus: ClubOrderStatus;
   adminNote?: string;
@@ -1878,7 +2264,9 @@ function toClubOrder(item: ContentRequestItem): ClubOrder | null {
         ? 'lottery'
         : 'store';
   const status: ClubOrderStatus =
-    payload.orderStatus === 'delivered' || payload.orderStatus === 'cancelled'
+    payload.orderStatus === 'awaiting_address' ||
+    payload.orderStatus === 'delivered' ||
+    payload.orderStatus === 'cancelled'
       ? payload.orderStatus
       : 'pending_delivery';
   const deliveryType = normalizeStoreDeliveryType(payload.deliveryType);
@@ -1915,10 +2303,20 @@ function toClubOrder(item: ContentRequestItem): ClubOrder | null {
       : undefined;
   const urlCheck = validateClubExternalHttpsUrl(payload.deliveredExternalUrl);
   const deliveredExternalUrl = urlCheck.valid ? urlCheck.normalized : undefined;
+  const shippingInfo = parseShippingAddressInfo(payload.shippingInfo);
+  const trackingOrDeliveryCode =
+    typeof payload.trackingOrDeliveryCode === 'string' &&
+    payload.trackingOrDeliveryCode.trim().length > 0
+      ? sanitizeClubText(payload.trackingOrDeliveryCode, 160)
+      : undefined;
+  const deliveredAt =
+    typeof payload.deliveredAt === 'string' && payload.deliveredAt.trim().length > 0
+      ? payload.deliveredAt.trim()
+      : undefined;
   const userNote =
     typeof payload.userNote === 'string' && payload.userNote.trim().length > 0
       ? payload.userNote.trim()
-      : undefined;
+      : shippingInfo?.userNote || undefined;
   const adminNote =
     typeof payload.adminNote === 'string' && payload.adminNote.trim().length > 0
       ? payload.adminNote.trim()
@@ -1937,6 +2335,9 @@ function toClubOrder(item: ContentRequestItem): ClubOrder | null {
     ...(deliveredFileId ? { deliveredFileId } : {}),
     ...(deliveredFileName ? { deliveredFileName } : {}),
     ...(deliveredExternalUrl ? { deliveredExternalUrl } : {}),
+    ...(shippingInfo ? { shippingInfo } : {}),
+    ...(trackingOrDeliveryCode ? { trackingOrDeliveryCode } : {}),
+    ...(deliveredAt ? { deliveredAt } : {}),
     ...(userNote ? { userNote } : {}),
     status,
     ...(adminNote ? { adminNote } : {}),
@@ -2660,6 +3061,7 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       userDisplayName: string;
       itemId: string;
       userNote?: string;
+      shippingInfo?: ShippingAddressInput;
     },
     storeItems: readonly ClubStoreItem[],
     persistStoreItems: (nextItems: ClubStoreItem[]) => Promise<void>,
@@ -2765,6 +3167,25 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       };
     }
 
+    const nowIso = effectiveNow.toISOString();
+    let normalizedShippingInfo: ShippingAddressInfo | undefined;
+    if (deliveryType === 'manual_delivery') {
+      const shippingCheck = validateShippingAddressInput(
+        payload.shippingInfo,
+        nowIso,
+      );
+      if (!shippingCheck.valid) {
+        return {
+          ok: false,
+          purchased: false,
+          newBalance: currentBalance,
+          reasonCode: 'INVALID_SHIPPING_INFO',
+          errorCode: shippingCheck.errorCode,
+        };
+      }
+      normalizedShippingInfo = shippingCheck.normalized;
+    }
+
     const purchaseToken = generateClubRecordId('ord');
     const debit = await this.appendSignedLedgerEntryAsync({
       userId,
@@ -2790,7 +3211,6 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       };
     }
 
-    const nowIso = effectiveNow.toISOString();
     let updatedItem: ClubStoreItem = target;
     let deliveredCode: string | undefined;
     let deliveredFileId: string | undefined;
@@ -2834,7 +3254,10 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       : 'pending_delivery';
     const safeUserNote =
       deliveryType === 'manual_delivery'
-        ? sanitizeClubText(payload.userNote ?? '', 400)
+        ? sanitizeClubText(
+            normalizedShippingInfo?.userNote || payload.userNote || '',
+            400,
+          )
         : '';
     const safeDisplayName =
       sanitizeClubText(payload.userDisplayName, 100) || `#${userId}`;
@@ -2850,6 +3273,8 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       ...(deliveredFileId ? { deliveredFileId } : {}),
       ...(deliveredFileName ? { deliveredFileName } : {}),
       ...(deliveredExternalUrl ? { deliveredExternalUrl } : {}),
+      ...(normalizedShippingInfo ? { shippingInfo: normalizedShippingInfo } : {}),
+      ...(isInstantDelivery ? { deliveredAt: nowIso } : {}),
       ...(safeUserNote ? { userNote: safeUserNote } : {}),
       orderStatus,
       refunded: false,
@@ -2878,6 +3303,90 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       order: toClubOrder(createdOrderRaw)!,
       newBalance: debit.balance,
       updatedItem,
+    };
+  }
+
+  public async submitOrderShippingInfo(
+    payload: {
+      orderId: number;
+      userId: number;
+      shippingInfo: ShippingAddressInput;
+    },
+    now?: Date,
+  ): Promise<ClubSubmitShippingInfoOutcome> {
+    const effectiveNow = now ?? this.clock.now();
+    const raw = await this.requestRepo.getContentRequestById(payload.orderId);
+    if (!raw || raw.recordType !== 'club_order') {
+      return { ok: false, reasonCode: 'ORDER_NOT_FOUND' };
+    }
+    const existing = toClubOrder(raw);
+    if (!existing) {
+      return { ok: false, reasonCode: 'ORDER_NOT_FOUND' };
+    }
+    if (existing.userId !== Math.floor(payload.userId)) {
+      return { ok: false, reasonCode: 'FORBIDDEN' };
+    }
+    if (
+      existing.status !== 'awaiting_address' &&
+      existing.status !== 'pending_delivery'
+    ) {
+      return { ok: false, reasonCode: 'ORDER_NOT_EDITABLE' };
+    }
+
+    const nowIso = effectiveNow.toISOString();
+    const check = validateShippingAddressInput(payload.shippingInfo, nowIso);
+    if (!check.valid) {
+      return {
+        ok: false,
+        reasonCode: 'INVALID_SHIPPING_INFO',
+        errorCode: check.errorCode,
+      };
+    }
+
+    const nextStatus: ClubOrderStatus =
+      existing.status === 'awaiting_address' ? 'pending_delivery' : existing.status;
+    const nextUserNote = check.normalized.userNote || existing.userNote;
+
+    const nextPayload: ClubOrderStoredPayload = {
+      userDisplayName: existing.userDisplayName,
+      source: existing.source,
+      ...(existing.itemId ? { itemId: existing.itemId } : {}),
+      itemTitle: existing.itemTitle,
+      coinCost: existing.coinCost,
+      deliveryType: existing.deliveryType,
+      ...(existing.deliveredCode ? { deliveredCode: existing.deliveredCode } : {}),
+      ...(existing.deliveredFileId
+        ? { deliveredFileId: existing.deliveredFileId }
+        : {}),
+      ...(existing.deliveredFileName
+        ? { deliveredFileName: existing.deliveredFileName }
+        : {}),
+      ...(existing.deliveredExternalUrl
+        ? { deliveredExternalUrl: existing.deliveredExternalUrl }
+        : {}),
+      shippingInfo: check.normalized,
+      ...(existing.trackingOrDeliveryCode
+        ? { trackingOrDeliveryCode: existing.trackingOrDeliveryCode }
+        : {}),
+      ...(existing.deliveredAt ? { deliveredAt: existing.deliveredAt } : {}),
+      ...(nextUserNote ? { userNote: nextUserNote } : {}),
+      orderStatus: nextStatus,
+      ...(existing.adminNote ? { adminNote: existing.adminNote } : {}),
+      refunded: Boolean(existing.refunded),
+      stockRestored: Boolean(existing.stockRestored),
+    };
+
+    const updatedRaw: ContentRequestItem = {
+      ...raw,
+      status: ContentRequestStatus.Submitted,
+      updatedAt: nowIso,
+      payloadJson: JSON.stringify(nextPayload),
+    };
+    await this.requestRepo.updateContentRequest(updatedRaw);
+
+    return {
+      ok: true,
+      order: toClubOrder(updatedRaw)!,
     };
   }
 
@@ -2939,6 +3448,7 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
     }
 
     if (
+      payload.status !== 'awaiting_address' &&
       payload.status !== 'pending_delivery' &&
       payload.status !== 'delivered' &&
       payload.status !== 'cancelled'
@@ -3020,10 +3530,19 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       }
     }
 
+    const nowIso = effectiveNow.toISOString();
     const safeAdminNote =
       payload.adminNote !== undefined
         ? sanitizeClubText(payload.adminNote, 500)
         : (existing.adminNote ?? '');
+    const safeTrackingCode =
+      payload.trackingOrDeliveryCode !== undefined
+        ? sanitizeClubText(payload.trackingOrDeliveryCode, 160)
+        : (existing.trackingOrDeliveryCode ?? '');
+    const deliveredAt =
+      payload.status === 'delivered'
+        ? (existing.deliveredAt ?? nowIso)
+        : existing.deliveredAt;
 
     const nextPayload: ClubOrderStoredPayload = {
       userDisplayName: existing.userDisplayName,
@@ -3042,6 +3561,9 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       ...(existing.deliveredExternalUrl
         ? { deliveredExternalUrl: existing.deliveredExternalUrl }
         : {}),
+      ...(existing.shippingInfo ? { shippingInfo: existing.shippingInfo } : {}),
+      ...(safeTrackingCode ? { trackingOrDeliveryCode: safeTrackingCode } : {}),
+      ...(deliveredAt ? { deliveredAt } : {}),
       ...(existing.userNote ? { userNote: existing.userNote } : {}),
       orderStatus: payload.status,
       ...(safeAdminNote ? { adminNote: safeAdminNote } : {}),
@@ -3060,7 +3582,7 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       ...raw,
       status: mappedReqStatus,
       adminNote: safeAdminNote || null,
-      updatedAt: effectiveNow.toISOString(),
+      updatedAt: nowIso,
       payloadJson: JSON.stringify(nextPayload),
     };
     await this.requestRepo.updateContentRequest(updatedRaw);
@@ -3081,6 +3603,7 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
     const effectiveNow = now ?? this.clock.now();
     const todayDateKey = getLocalCalendarDateKey(effectiveNow);
     const activeSegments = config.segments.filter((s) => s.isActive && s.weight > 0);
+    const eligibleSegments = activeSegments.filter((s) => !isWheelSegmentExhausted(s));
     const userBalance = await this.getUserBalance(userId);
 
     const byUser = await this.requestRepo.getContentRequestsByUserId(userId);
@@ -3135,7 +3658,7 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       };
     }
 
-    if (activeSegments.length < 2) {
+    if (activeSegments.length < 2 || eligibleSegments.length < 1) {
       return {
         enabled: true,
         canSpin: false,
@@ -3227,6 +3750,7 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
     config: ClubWheelConfig,
     now?: Date,
     randomFn?: () => number,
+    persistWheelConfig?: (nextConfig: ClubWheelConfig) => Promise<void>,
   ): Promise<ClubWheelSpinOutcome> {
     const effectiveNow = now ?? this.clock.now();
     const statusBefore = await this.getWheelUserStatus(userId, config, effectiveNow);
@@ -3246,7 +3770,8 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
     }
 
     const activeSegments = config.segments.filter((s) => s.isActive && s.weight > 0);
-    if (activeSegments.length < 2) {
+    const eligibleSegments = activeSegments.filter((s) => !isWheelSegmentExhausted(s));
+    if (activeSegments.length < 2 || eligibleSegments.length < 1) {
       return {
         ok: false,
         spun: false,
@@ -3295,20 +3820,24 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       currentBalance = debit.balance;
     }
 
-    // 2. Server-authoritative weighted random segment pick
-    const totalWeight = activeSegments.reduce((sum, seg) => sum + seg.weight, 0);
+    // 2. Server-authoritative weighted random segment pick (excluding exhausted unique_pool segments)
+    const totalWeight = eligibleSegments.reduce((sum, seg) => sum + seg.weight, 0);
     const rawUnit = randomFn ? randomFn() : getSecureUnitRandom();
     const clampedUnit = Math.min(0.999999999, Math.max(0, Number.isFinite(rawUnit) ? rawUnit : 0));
     let cursor = clampedUnit * totalWeight;
-    let pickedIndex = activeSegments.length - 1;
-    for (let i = 0; i < activeSegments.length; i += 1) {
-      cursor -= activeSegments[i].weight;
+    let pickedEligibleIdx = eligibleSegments.length - 1;
+    for (let i = 0; i < eligibleSegments.length; i += 1) {
+      cursor -= eligibleSegments[i].weight;
       if (cursor < 0) {
-        pickedIndex = i;
+        pickedEligibleIdx = i;
         break;
       }
     }
-    const winningSegment = activeSegments[pickedIndex];
+    const winningSegment = eligibleSegments[pickedEligibleIdx];
+    const visualIndex = Math.max(
+      0,
+      activeSegments.findIndex((s) => s.id === winningSegment.id),
+    );
 
     // 3. Apply prize immediately inside adapter
     const nowIso = effectiveNow.toISOString();
@@ -3316,6 +3845,7 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
     const safeDisplayName =
       sanitizeClubText(userDisplayName, 100) || `#${userId}`;
 
+    let effectiveConfig: ClubWheelConfig = config;
     let coinsWon = 0;
     let grantedExtraSpin = false;
     let extraSpinCapReached = false;
@@ -3344,14 +3874,56 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       const prizeTitle =
         sanitizeClubText(winningSegment.prizeTitle || winningSegment.label, 120) ||
         winningSegment.label;
+      const deliveryType = normalizeStoreDeliveryType(winningSegment.deliveryType);
+      let deliveredCode: string | undefined;
+      let deliveredFileId: string | undefined;
+      let deliveredFileName: string | undefined;
+      let deliveredExternalUrl: string | undefined;
+
+      if (deliveryType === 'instant_code') {
+        if (winningSegment.codeMode === 'unique_pool') {
+          const currentPool = parseClubUniqueCodesList(winningSegment.uniqueCodes);
+          const [poppedCode, ...remainingCodes] = currentPool;
+          deliveredCode = poppedCode;
+          effectiveConfig = {
+            ...config,
+            segments: config.segments.map((seg) =>
+              seg.id === winningSegment.id
+                ? { ...seg, uniqueCodes: remainingCodes }
+                : seg,
+            ),
+          };
+          if (persistWheelConfig) {
+            await persistWheelConfig(effectiveConfig);
+          }
+        } else {
+          deliveredCode = winningSegment.sharedCode?.trim() || undefined;
+        }
+      } else if (deliveryType === 'instant_file') {
+        deliveredFileId = winningSegment.digitalFileId?.trim() || undefined;
+        deliveredFileName = winningSegment.digitalFileName?.trim() || undefined;
+        deliveredExternalUrl = winningSegment.digitalExternalUrl?.trim() || undefined;
+      }
+
+      const isInstantDelivery =
+        deliveryType === 'instant_code' || deliveryType === 'instant_file';
+      const orderStatus: ClubOrderStatus = isInstantDelivery
+        ? 'delivered'
+        : 'awaiting_address';
+
       const orderPayload: ClubOrderStoredPayload = {
         userDisplayName: safeDisplayName,
         source: 'wheel',
         itemId: winningSegment.id,
         itemTitle: prizeTitle,
         coinCost: 0,
-        deliveryType: 'manual_delivery',
-        orderStatus: 'pending_delivery',
+        deliveryType,
+        ...(deliveredCode ? { deliveredCode } : {}),
+        ...(deliveredFileId ? { deliveredFileId } : {}),
+        ...(deliveredFileName ? { deliveredFileName } : {}),
+        ...(deliveredExternalUrl ? { deliveredExternalUrl } : {}),
+        ...(isInstantDelivery ? { deliveredAt: nowIso } : {}),
+        orderStatus,
         refunded: false,
         stockRestored: false,
       };
@@ -3360,7 +3932,9 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
         title: prizeTitle,
         description: `wheel_prize:${winningSegment.id}:${spinToken}`,
         link: null,
-        status: ContentRequestStatus.Submitted,
+        status: isInstantDelivery
+          ? ContentRequestStatus.Done
+          : ContentRequestStatus.Submitted,
         adminNote: null,
         linkedContentId: null,
         createdAt: nowIso,
@@ -3406,14 +3980,14 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
 
     const updatedStatus = await this.getWheelUserStatus(
       userId,
-      config,
+      effectiveConfig,
       effectiveNow,
     );
 
     return {
       ok: true,
       spun: true,
-      segmentIndex: pickedIndex,
+      segmentIndex: visualIndex,
       segment: winningSegment,
       spinMode,
       coinsSpent,
@@ -3661,10 +4235,28 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
     const totalParticipantsAtDraw = participants.length;
     const nowIso = effectiveNow.toISOString();
 
+    const deliveryType = normalizeStoreDeliveryType(target.deliveryType);
+    const isUniqueCodePool =
+      deliveryType === 'instant_code' && target.codeMode === 'unique_pool';
+    const currentPool = isUniqueCodePool
+      ? parseClubUniqueCodesList(target.uniqueCodes)
+      : [];
+
     // Weighted Sampling Without Replacement: higher ticket count -> higher win probability,
     // and each unique user can win AT MOST ONCE in a lottery.
     const pool = participants.map((p) => ({ ...p }));
     const targetWinnerCount = Math.min(Math.max(1, target.winnerCount), pool.length);
+
+    if (isUniqueCodePool && currentPool.length < targetWinnerCount) {
+      return {
+        ok: false,
+        lottery: target,
+        winners: [],
+        createdOrders: [],
+        reasonCode: 'INSUFFICIENT_UNIQUE_CODES',
+      };
+    }
+
     const winners: ClubLotteryWinner[] = [];
 
     for (let rank = 1; rank <= targetWinnerCount; rank += 1) {
@@ -3694,8 +4286,14 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       pool.splice(pickedIdx, 1);
     }
 
+    const allocatedCodes = isUniqueCodePool ? currentPool.slice(0, winners.length) : [];
+    const remainingUniqueCodes = isUniqueCodePool
+      ? currentPool.slice(winners.length)
+      : target.uniqueCodes;
+
     const updatedLottery: ClubLottery = {
       ...target,
+      ...(isUniqueCodePool ? { uniqueCodes: remainingUniqueCodes } : {}),
       status: 'drawn',
       winners,
       drawnAt: nowIso,
@@ -3713,8 +4311,11 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
     const existingAllReqs = await this.requestRepo.getAllContentRequests();
     const createdOrders: ClubOrder[] = [];
     const orderTitle = `${target.title} — ${target.prizeTitle}`;
+    const isInstantDelivery =
+      deliveryType === 'instant_code' || deliveryType === 'instant_file';
 
-    for (const winner of winners) {
+    for (let i = 0; i < winners.length; i += 1) {
+      const winner = winners[i];
       const winDedup = `lottery_win_order:${target.id}:${winner.userId}`;
       const alreadyExists = existingAllReqs.some(
         (r) => r.recordType === 'club_order' && r.description === winDedup,
@@ -3723,14 +4324,42 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
         continue;
       }
 
+      const deliveredCode =
+        deliveryType === 'instant_code'
+          ? isUniqueCodePool
+            ? allocatedCodes[i]
+            : target.sharedCode?.trim() || undefined
+          : undefined;
+      const deliveredFileId =
+        deliveryType === 'instant_file'
+          ? target.digitalFileId?.trim() || undefined
+          : undefined;
+      const deliveredFileName =
+        deliveryType === 'instant_file'
+          ? target.digitalFileName?.trim() || undefined
+          : undefined;
+      const deliveredExternalUrl =
+        deliveryType === 'instant_file'
+          ? target.digitalExternalUrl?.trim() || undefined
+          : undefined;
+
+      const orderStatus: ClubOrderStatus = isInstantDelivery
+        ? 'delivered'
+        : 'awaiting_address';
+
       const orderPayload: ClubOrderStoredPayload = {
         userDisplayName: winner.userDisplayName,
         source: 'lottery',
         itemId: target.id,
         itemTitle: orderTitle,
         coinCost: 0,
-        deliveryType: 'manual_delivery',
-        orderStatus: 'pending_delivery',
+        deliveryType,
+        ...(deliveredCode ? { deliveredCode } : {}),
+        ...(deliveredFileId ? { deliveredFileId } : {}),
+        ...(deliveredFileName ? { deliveredFileName } : {}),
+        ...(deliveredExternalUrl ? { deliveredExternalUrl } : {}),
+        ...(isInstantDelivery ? { deliveredAt: nowIso } : {}),
+        orderStatus,
         refunded: false,
         stockRestored: false,
       };
@@ -3739,7 +4368,9 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
         title: orderTitle,
         description: winDedup,
         link: null,
-        status: ContentRequestStatus.Submitted,
+        status: isInstantDelivery
+          ? ContentRequestStatus.Done
+          : ContentRequestStatus.Submitted,
         adminNote: null,
         linkedContentId: null,
         createdAt: nowIso,

@@ -11,7 +11,11 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { AppUser } from '../../../core/domain/auth';
-import type { ClubLottery } from '../../../core/services/clubBackendAdapter';
+import {
+  normalizeStoreDeliveryType,
+  type ClubLottery,
+  type ClubStoreDeliveryType,
+} from '../../../core/services/clubBackendAdapter';
 import type { ResourceKey } from '../../resources/fa';
 import {
   formatJalaliDateTimePersian,
@@ -31,6 +35,22 @@ export interface ClubLotteriesTabPanelProps {
   userTicketsByLotteryId: Record<string, number>;
   onRefreshClubState: () => Promise<void>;
   onGoToHistoryTab: () => void;
+}
+
+function getLotteryDeliveryBadgeKey(deliveryType?: ClubStoreDeliveryType): ResourceKey {
+  const normalized = normalizeStoreDeliveryType(deliveryType);
+  if (normalized === 'instant_code') return 'club.store.deliveryBadge.instantCode';
+  if (normalized === 'instant_file') return 'club.store.deliveryBadge.instantFile';
+  return 'club.store.deliveryBadge.manualDelivery';
+}
+
+function getLotteryDeliveryBadgeVariant(
+  deliveryType?: ClubStoreDeliveryType,
+): 'success' | 'accent' | 'neutral' {
+  const normalized = normalizeStoreDeliveryType(deliveryType);
+  if (normalized === 'instant_code') return 'success';
+  if (normalized === 'instant_file') return 'accent';
+  return 'neutral';
 }
 
 export function ClubLotteriesTabPanel({
@@ -213,14 +233,20 @@ export function ClubLotteriesTabPanel({
 
                           <div className="p-4 sm:p-5 space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <Tag
-                                label={
-                                  isClosed
-                                    ? t('club.lottery.status.closed')
-                                    : t('club.lottery.status.open')
-                                }
-                                variant={isClosed ? 'warning' : 'success'}
-                              />
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <Tag
+                                  label={
+                                    isClosed
+                                      ? t('club.lottery.status.closed')
+                                      : t('club.lottery.status.open')
+                                  }
+                                  variant={isClosed ? 'warning' : 'success'}
+                                />
+                                <Tag
+                                  label={t(getLotteryDeliveryBadgeKey(lot.deliveryType))}
+                                  variant={getLotteryDeliveryBadgeVariant(lot.deliveryType)}
+                                />
+                              </div>
                               <span className="text-[11px] font-semibold text-[var(--color-primary)] tabular-nums-strict">
                                 {t('club.lottery.winnerCountBadge', {
                                   count: toPersianDigits(lot.winnerCount),
@@ -361,6 +387,10 @@ export function ClubLotteriesTabPanel({
                               <Tag
                                 label={t('club.lottery.status.drawn')}
                                 variant="neutral"
+                              />
+                              <Tag
+                                label={t(getLotteryDeliveryBadgeKey(lot.deliveryType))}
+                                variant={getLotteryDeliveryBadgeVariant(lot.deliveryType)}
                               />
                             </div>
                             <p className="text-xs text-[var(--color-muted)]">

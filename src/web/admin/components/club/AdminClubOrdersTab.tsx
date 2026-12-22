@@ -1,4 +1,15 @@
-import { CheckCircle2, Save, Search, XCircle } from 'lucide-react';
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  Mail,
+  MapPin,
+  Phone,
+  Save,
+  Search,
+  Truck,
+  XCircle,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { AppUser } from '../../../../core/domain/auth';
 import type {
@@ -27,7 +38,7 @@ function getOrderStatusVariant(
   status: ClubOrderStatus,
 ): 'warning' | 'success' | 'neutral' {
   if (status === 'delivered') return 'success';
-  if (status === 'pending_delivery') return 'warning';
+  if (status === 'awaiting_address' || status === 'pending_delivery') return 'warning';
   return 'neutral';
 }
 
@@ -54,6 +65,8 @@ export function AdminClubOrdersTab({
   const [statusFilter, setStatusFilter] = useState<ClubOrderStatus | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [noteDrafts, setNoteDrafts] = useState<Record<number, string>>({});
+  const [trackingDrafts, setTrackingDrafts] = useState<Record<number, string>>({});
+  const [copiedOrderId, setCopiedOrderId] = useState<number | null>(null);
   const [cancellingOrderId, setCancellingOrderId] = useState<number | null>(null);
   const [refundCoinsCheck, setRefundCoinsCheck] = useState<boolean>(true);
   const [restoreStockCheck, setRestoreStockCheck] = useState<boolean>(true);
@@ -75,6 +88,14 @@ export function AdminClubOrdersTab({
           ord.itemTitle,
           ord.deliveredCode ?? '',
           ord.deliveredFileName ?? '',
+          ord.trackingOrDeliveryCode ?? '',
+          ord.shippingInfo?.recipientName ?? '',
+          ord.shippingInfo?.mobilePhone ?? '',
+          ord.shippingInfo?.provinceCity ?? '',
+          ord.shippingInfo?.fullAddress ?? '',
+          ord.shippingInfo?.postalCode ?? '',
+          ord.userProfileContact?.mobile ?? '',
+          ord.userProfileContact?.email ?? '',
           ord.userNote ?? '',
           ord.adminNote ?? '',
         ]
@@ -89,6 +110,46 @@ export function AdminClubOrdersTab({
   const getNoteValue = (order: ClubOrder) =>
     noteDrafts[order.id] !== undefined ? noteDrafts[order.id] : (order.adminNote ?? '');
 
+  const getTrackingValue = (order: ClubOrder) =>
+    trackingDrafts[order.id] !== undefined
+      ? trackingDrafts[order.id]
+      : (order.trackingOrDeliveryCode ?? '');
+
+  const handleCopyPostalDetails = async (order: ClubOrder) => {
+    if (!order.shippingInfo) return;
+    const s = order.shippingInfo;
+    const lines = [
+      `گیرنده: ${s.recipientName}`,
+      `موبایل: ${s.mobilePhone}`,
+      ...(s.provinceCity ? [`استان/شهر: ${s.provinceCity}`] : []),
+      `آدرس: ${s.fullAddress}`,
+      `کد پستی: ${s.postalCode}`,
+      ...(s.userNote ? [`توضیحات: ${s.userNote}`] : []),
+    ];
+    const text = lines.join('\n');
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const el = document.createElement('textarea');
+        el.value = text;
+        el.setAttribute('readonly', '');
+        el.style.position = 'fixed';
+        el.style.opacity = '0';
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand('copy');
+        document.body.removeChild(el);
+      }
+      setCopiedOrderId(order.id);
+      window.setTimeout(() => {
+        setCopiedOrderId((prev) => (prev === order.id ? null : prev));
+      }, 2200);
+    } catch {
+      // Ignore clipboard failure silently
+    }
+  };
+
   const handleUpdateOrder = async (
     order: ClubOrder,
     nextStatus: ClubOrderStatus,
@@ -101,6 +162,7 @@ export function AdminClubOrdersTab({
         orderId: order.id,
         status: nextStatus,
         adminNote: getNoteValue(order),
+        trackingOrDeliveryCode: getTrackingValue(order),
         refundCoinsOnCancel: options?.refundCoinsOnCancel,
         restoreStockOnCancel: options?.restoreStockOnCancel,
       });
@@ -167,6 +229,9 @@ export function AdminClubOrdersTab({
             className="min-h-[40px] px-3 py-1.5 rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] border border-[var(--color-border-strong)] text-xs sm:text-sm"
           >
             <option value="all">{t('admin.club.orders.statusAll')}</option>
+            <option value="awaiting_address">
+              {t('club.order.status.awaiting_address')}
+            </option>
             <option value="pending_delivery">
               {t('club.order.status.pending_delivery')}
             </option>
@@ -266,12 +331,126 @@ export function AdminClubOrdersTab({
                     </p>
                   )}
 
+                {/* Recipient Profile Contact & Structured Shipping Info Card */}
+                {(order.userProfileContact ||
+                  order.shippingInfo ||
+                  order.status === 'awaiting_address') && (
+                  <div className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 space-y-2.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--color-border)]">
+                      <span className="inline-flex items-center gap-1.5 font-bold text-[var(--color-text)]">
+                        <MapPin
+                          className="w-3.5 h-3.5 text-[var(--color-primary)]"
+                          aria-hidden="true"
+                        />
+                        {t('admin.club.orders.recipientInfoTitle')}
+                      </span>
+                      {order.shippingInfo && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          startIcon={
+                            copiedOrderId === order.id ? (
+                              <Check className="w-3.5 h-3.5" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )
+                          }
+                          onClick={() => void handleCopyPostalDetails(order)}
+                        >
+                          {copiedOrderId === order.id
+                            ? t('club.store.copiedButton')
+                            : t('admin.club.orders.copyPostalButton')}
+                        </Button>
+                      )}
+                    </div>
+
+                    {order.userProfileContact && (
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[var(--color-muted)]">
+                        <span className="font-semibold text-[var(--color-text)]">
+                          {t('admin.club.orders.profileContactLabel')}:
+                        </span>
+                        {order.userProfileContact.mobile && (
+                          <span className="inline-flex items-center gap-1">
+                            <Phone className="w-3 h-3" aria-hidden="true" />
+                            <span dir="ltr" className="font-mono">
+                              {order.userProfileContact.mobile}
+                            </span>
+                          </span>
+                        )}
+                        {order.userProfileContact.email && (
+                          <span className="inline-flex items-center gap-1">
+                            <Mail className="w-3 h-3" aria-hidden="true" />
+                            <span dir="ltr" className="font-mono">
+                              {order.userProfileContact.email}
+                            </span>
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {order.shippingInfo ? (
+                      <div className="space-y-1.5 text-[var(--color-muted)]">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                          <p>
+                            <span className="font-semibold text-[var(--color-text)]">
+                              {t('club.shipping.recipientNameLabel')}:{' '}
+                            </span>
+                            {order.shippingInfo.recipientName}
+                          </p>
+                          <p>
+                            <span className="font-semibold text-[var(--color-text)]">
+                              {t('club.shipping.mobileLabel')}:{' '}
+                            </span>
+                            <span dir="ltr" className="font-mono">
+                              {order.shippingInfo.mobilePhone}
+                            </span>
+                          </p>
+                          {order.shippingInfo.provinceCity && (
+                            <p>
+                              <span className="font-semibold text-[var(--color-text)]">
+                                {t('club.shipping.provinceCityLabel')}:{' '}
+                              </span>
+                              {order.shippingInfo.provinceCity}
+                            </p>
+                          )}
+                          <p>
+                            <span className="font-semibold text-[var(--color-text)]">
+                              {t('club.shipping.postalCodeLabel')}:{' '}
+                            </span>
+                            <span dir="ltr" className="font-mono font-bold text-[var(--color-text)]">
+                              {order.shippingInfo.postalCode}
+                            </span>
+                          </p>
+                        </div>
+                        <p className="leading-relaxed">
+                          <span className="font-semibold text-[var(--color-text)]">
+                            {t('club.shipping.fullAddressLabel')}:{' '}
+                          </span>
+                          {order.shippingInfo.fullAddress}
+                        </p>
+                      </div>
+                    ) : order.status === 'awaiting_address' ? (
+                      <p className="text-[var(--color-warning-text)] font-medium">
+                        {t('admin.club.orders.awaitingAddressHint')}
+                      </p>
+                    ) : null}
+                  </div>
+                )}
+
                 {order.userNote && (
                   <p className="text-xs text-[var(--color-text)] bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-control)] px-3 py-2">
                     <span className="font-semibold text-[var(--color-muted)]">
                       {t('club.order.userNoteLabel')}:{' '}
                     </span>
                     {order.userNote}
+                  </p>
+                )}
+
+                {order.deliveredAt && (
+                  <p className="text-[11px] text-[var(--color-success-text)] tabular-nums-strict">
+                    {t('admin.club.orders.deliveredAtLabel')}:{' '}
+                    {formatJalaliDateTimePersian(order.deliveredAt)}
                   </p>
                 )}
 
@@ -284,28 +463,55 @@ export function AdminClubOrdersTab({
                   </div>
                 )}
 
-                {/* Admin Delivery Note Input */}
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor={`admin-order-note-${order.id}`}
-                    className="block text-xs font-medium text-[var(--color-text)]"
-                  >
-                    {t('admin.club.orders.adminNoteLabel')}
-                  </label>
-                  <input
-                    id={`admin-order-note-${order.id}`}
-                    type="text"
-                    maxLength={500}
-                    value={getNoteValue(order)}
-                    onChange={(e) =>
-                      setNoteDrafts((prev) => ({
-                        ...prev,
-                        [order.id]: e.target.value,
-                      }))
-                    }
-                    placeholder={t('admin.club.orders.adminNotePlaceholder')}
-                    className="w-full min-h-[40px] px-3 py-1.5 rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] placeholder:text-[var(--color-muted)] border border-[var(--color-border-strong)] text-xs sm:text-sm"
-                  />
+                {/* Dedicated Tracking / Delivery Code + Admin Note Inputs */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor={`admin-order-tracking-${order.id}`}
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--color-text)]"
+                    >
+                      <Truck className="w-3.5 h-3.5 text-[var(--color-primary)]" aria-hidden="true" />
+                      <span>{t('admin.club.orders.trackingCodeLabel')}</span>
+                    </label>
+                    <input
+                      id={`admin-order-tracking-${order.id}`}
+                      type="text"
+                      dir="ltr"
+                      maxLength={160}
+                      value={getTrackingValue(order)}
+                      onChange={(e) =>
+                        setTrackingDrafts((prev) => ({
+                          ...prev,
+                          [order.id]: e.target.value,
+                        }))
+                      }
+                      placeholder={t('admin.club.orders.trackingCodePlaceholder')}
+                      className="w-full min-h-[40px] px-3 py-1.5 rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] placeholder:text-[var(--color-muted)] border border-[var(--color-border-strong)] text-xs sm:text-sm font-mono text-left"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor={`admin-order-note-${order.id}`}
+                      className="block text-xs font-medium text-[var(--color-text)]"
+                    >
+                      {t('admin.club.orders.adminNoteLabel')}
+                    </label>
+                    <input
+                      id={`admin-order-note-${order.id}`}
+                      type="text"
+                      maxLength={500}
+                      value={getNoteValue(order)}
+                      onChange={(e) =>
+                        setNoteDrafts((prev) => ({
+                          ...prev,
+                          [order.id]: e.target.value,
+                        }))
+                      }
+                      placeholder={t('admin.club.orders.adminNotePlaceholder')}
+                      className="w-full min-h-[40px] px-3 py-1.5 rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] placeholder:text-[var(--color-muted)] border border-[var(--color-border-strong)] text-xs sm:text-sm"
+                    />
+                  </div>
                 </div>
 
                 {/* Inline Cancel Options */}

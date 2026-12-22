@@ -3,6 +3,10 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { AppUser } from '../../../../core/domain/auth';
 import {
   SUGGESTED_CLUB_WHEEL_SEGMENTS,
+  isWheelSegmentExhausted,
+  normalizeStoreDeliveryType,
+  parseClubUniqueCodesList,
+  type ClubStoreDeliveryType,
   type ClubWheelConfig,
   type ClubWheelRewardType,
   type ClubWheelSegment,
@@ -14,6 +18,13 @@ import type { ResourceKey } from '../../../resources/fa';
 import { toPersianDigits } from '../../../resources/formatters';
 import { t } from '../../../resources/i18n';
 import { appContainer } from '../../../services/appContainer';
+import {
+  AdminPrizeDeliveryFields,
+  createEmptyAdminPrizeDeliveryDraft,
+  draftToPrizeDeliveryPayload,
+  prizeDeliveryConfigToDraft,
+  type AdminPrizeDeliveryDraft,
+} from './AdminPrizeDeliveryFields';
 
 export interface AdminClubWheelTabProps {
   currentUser: AppUser | null;
@@ -38,6 +49,7 @@ interface SegmentDraftForm {
   rewardType: ClubWheelRewardType;
   coinAmount: string;
   prizeTitle: string;
+  delivery: AdminPrizeDeliveryDraft;
   weight: string;
   colorHex: string;
   isActive: boolean;
@@ -48,15 +60,35 @@ const EMPTY_SEGMENT_FORM: SegmentDraftForm = {
   rewardType: 'coins',
   coinAmount: '10',
   prizeTitle: '',
+  delivery: createEmptyAdminPrizeDeliveryDraft(),
   weight: '15',
   colorHex: PRESET_SEGMENT_COLORS[0],
   isActive: true,
 };
 
+function getDeliveryBadgeKey(deliveryType?: ClubStoreDeliveryType): ResourceKey {
+  const normalized = normalizeStoreDeliveryType(deliveryType);
+  if (normalized === 'instant_code') return 'club.store.deliveryBadge.instantCode';
+  if (normalized === 'instant_file') return 'club.store.deliveryBadge.instantFile';
+  return 'club.store.deliveryBadge.manualDelivery';
+}
+
+function getDeliveryBadgeVariant(
+  deliveryType?: ClubStoreDeliveryType,
+): 'success' | 'accent' | 'neutral' {
+  const normalized = normalizeStoreDeliveryType(deliveryType);
+  if (normalized === 'instant_code') return 'success';
+  if (normalized === 'instant_file') return 'accent';
+  return 'neutral';
+}
+
 function cloneWheelConfig(src: ClubWheelConfig): ClubWheelConfig {
   return {
     ...src,
-    segments: src.segments.map((s) => ({ ...s })),
+    segments: src.segments.map((s) => ({
+      ...s,
+      ...(s.uniqueCodes ? { uniqueCodes: [...s.uniqueCodes] } : {}),
+    })),
   };
 }
 
@@ -142,6 +174,40 @@ export function AdminClubWheelTab({
         ? segForm.prizeTitle.trim() || label
         : undefined;
 
+    let deliveryPayload = {};
+    if (segForm.rewardType === 'custom_prize') {
+      const d = segForm.delivery;
+      if (d.deliveryType === 'instant_code') {
+        if (d.codeMode === 'single_shared' && d.sharedCode.trim().length < 2) {
+          setFeedback({
+            variant: 'error',
+            message: t('admin.club.store.error.invalidSharedCode'),
+          });
+          return;
+        }
+        if (
+          d.codeMode === 'unique_pool' &&
+          !segForm.editingId &&
+          parseClubUniqueCodesList(d.uniqueCodesText).length < 1
+        ) {
+          setFeedback({
+            variant: 'error',
+            message: t('admin.club.store.error.invalidUniqueCodes'),
+          });
+          return;
+        }
+      } else if (d.deliveryType === 'instant_file') {
+        if (!d.digitalFileId.trim() && !d.digitalExternalUrl.trim()) {
+          setFeedback({
+            variant: 'error',
+            message: t('admin.club.store.error.missingDigitalAsset'),
+          });
+          return;
+        }
+      }
+      deliveryPayload = draftToPrizeDeliveryPayload(d);
+    }
+
     const nextSeg: ClubWheelSegment = {
       id:
         segForm.editingId ??
@@ -150,6 +216,7 @@ export function AdminClubWheelTab({
       rewardType: segForm.rewardType,
       coinAmount,
       prizeTitle,
+      ...deliveryPayload,
       weight,
       colorHex: segForm.colorHex,
       isActive: segForm.isActive,
@@ -166,7 +233,11 @@ export function AdminClubWheelTab({
       PRESET_SEGMENT_COLORS[
         (draft.segments.length + 1) % PRESET_SEGMENT_COLORS.length
       ];
-    setSegForm({ ...EMPTY_SEGMENT_FORM, colorHex: nextColor });
+    setSegForm({
+      ...EMPTY_SEGMENT_FORM,
+      delivery: createEmptyAdminPrizeDeliveryDraft(),
+      colorHex: nextColor,
+    });
   };
 
   const handleEditSegment = (seg: ClubWheelSegment) => {
@@ -176,6 +247,7 @@ export function AdminClubWheelTab({
       rewardType: seg.rewardType,
       coinAmount: String(seg.coinAmount ?? 10),
       prizeTitle: seg.prizeTitle ?? '',
+      delivery: prizeDeliveryConfigToDraft(seg),
       weight: String(seg.weight),
       colorHex: seg.colorHex,
       isActive: seg.isActive,
@@ -477,25 +549,38 @@ export function AdminClubWheelTab({
               )}
 
               {segForm.rewardType === 'custom_prize' && (
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="club-seg-prize"
-                    className="block text-xs font-medium text-[var(--color-text)]"
-                  >
-                    {t('admin.club.wheel.seg.prizeTitle')}
-                  </label>
-                  <input
-                    id="club-seg-prize"
-                    type="text"
-                    maxLength={120}
-                    value={segForm.prizeTitle}
-                    onChange={(e) =>
-                      setSegForm((prev) => ({ ...prev, prizeTitle: e.target.value }))
-                    }
-                    placeholder={t('admin.club.wheel.seg.prizePlaceholder')}
-                    className="w-full min-h-[40px] px-3 py-1.5 rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] border border-[var(--color-border-strong)] text-sm"
-                  />
-                </div>
+                <>
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="club-seg-prize"
+                      className="block text-xs font-medium text-[var(--color-text)]"
+                    >
+                      {t('admin.club.wheel.seg.prizeTitle')}
+                    </label>
+                    <input
+                      id="club-seg-prize"
+                      type="text"
+                      maxLength={120}
+                      value={segForm.prizeTitle}
+                      onChange={(e) =>
+                        setSegForm((prev) => ({ ...prev, prizeTitle: e.target.value }))
+                      }
+                      placeholder={t('admin.club.wheel.seg.prizePlaceholder')}
+                      className="w-full min-h-[40px] px-3 py-1.5 rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] border border-[var(--color-border-strong)] text-sm"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <AdminPrizeDeliveryFields
+                      currentUser={currentUser}
+                      idPrefix="admin-wheel-seg"
+                      value={segForm.delivery}
+                      onChange={(nextDelivery) =>
+                        setSegForm((prev) => ({ ...prev, delivery: nextDelivery }))
+                      }
+                    />
+                  </div>
+                </>
               )}
 
               <div className="space-y-1.5">
@@ -605,6 +690,13 @@ export function AdminClubWheelTab({
                     seg.isActive && activeWeightSum > 0
                       ? ((seg.weight / activeWeightSum) * 100).toFixed(1)
                       : '0.0';
+                  const exhausted = isWheelSegmentExhausted(seg);
+                  const remainingUnique =
+                    seg.rewardType === 'custom_prize' &&
+                    seg.deliveryType === 'instant_code' &&
+                    seg.codeMode === 'unique_pool'
+                      ? parseClubUniqueCodesList(seg.uniqueCodes).length
+                      : null;
                   return (
                     <article
                       key={seg.id}
@@ -617,7 +709,7 @@ export function AdminClubWheelTab({
                           aria-hidden="true"
                         />
                         <div className="min-w-0 space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="text-sm font-bold text-[var(--color-text)]">
                               {seg.label}
                             </span>
@@ -625,6 +717,18 @@ export function AdminClubWheelTab({
                               label={t(`admin.club.wheel.type.${seg.rewardType}` as ResourceKey)}
                               variant={seg.isActive ? 'neutral' : 'warning'}
                             />
+                            {seg.rewardType === 'custom_prize' && (
+                              <Tag
+                                label={t(getDeliveryBadgeKey(seg.deliveryType))}
+                                variant={getDeliveryBadgeVariant(seg.deliveryType)}
+                              />
+                            )}
+                            {exhausted && (
+                              <Tag
+                                label={t('admin.club.wheel.codesExhaustedBadge')}
+                                variant="warning"
+                              />
+                            )}
                           </div>
                           <p className="text-[11px] text-[var(--color-muted)] tabular-nums-strict">
                             {seg.rewardType === 'coins'
@@ -634,6 +738,9 @@ export function AdminClubWheelTab({
                                 : seg.rewardType === 'extra_spin'
                                   ? t('admin.club.wheel.type.extra_spin')
                                   : t('admin.club.wheel.type.empty')}{' '}
+                            {remainingUnique !== null
+                              ? `• ${t('admin.club.store.uniqueCodesCount', { count: toPersianDigits(remainingUnique) })} `
+                              : ''}
                             • {t('admin.club.wheel.weightLabel', { weight: toPersianDigits(seg.weight) })}{' '}
                             • {t('admin.club.wheel.chanceLabel', { percent: toPersianDigits(pct) })}
                           </p>

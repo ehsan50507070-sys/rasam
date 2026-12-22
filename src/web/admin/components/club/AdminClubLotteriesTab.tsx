@@ -17,10 +17,13 @@ import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'rea
 import type { AppUser } from '../../../../core/domain/auth';
 import {
   aggregateLotteryParticipants,
+  normalizeStoreDeliveryType,
+  parseClubUniqueCodesList,
   type ClubLottery,
   type ClubLotteryStatus,
   type ClubLotteryTicket,
   type ClubSmsCampaignType,
+  type ClubStoreDeliveryType,
 } from '../../../../core/services/clubBackendAdapter';
 import { processClubStoreImageFileAsync } from '../../../../core/services/clubStoreImageService';
 import { CLUB_STATE_CHANGED_EVENT } from '../../../components/club/ClubRewardToast';
@@ -32,6 +35,13 @@ import {
 } from '../../../resources/formatters';
 import { t } from '../../../resources/i18n';
 import { appContainer } from '../../../services/appContainer';
+import {
+  AdminPrizeDeliveryFields,
+  createEmptyAdminPrizeDeliveryDraft,
+  draftToPrizeDeliveryPayload,
+  prizeDeliveryConfigToDraft,
+  type AdminPrizeDeliveryDraft,
+} from './AdminPrizeDeliveryFields';
 
 export interface AdminClubLotteriesTabProps {
   currentUser: AppUser | null;
@@ -68,6 +78,22 @@ function getLotteryStatusVariant(
   return 'neutral';
 }
 
+function getLotteryDeliveryBadgeKey(deliveryType?: ClubStoreDeliveryType): ResourceKey {
+  const normalized = normalizeStoreDeliveryType(deliveryType);
+  if (normalized === 'instant_code') return 'club.store.deliveryBadge.instantCode';
+  if (normalized === 'instant_file') return 'club.store.deliveryBadge.instantFile';
+  return 'club.store.deliveryBadge.manualDelivery';
+}
+
+function getLotteryDeliveryBadgeVariant(
+  deliveryType?: ClubStoreDeliveryType,
+): 'success' | 'accent' | 'neutral' {
+  const normalized = normalizeStoreDeliveryType(deliveryType);
+  if (normalized === 'instant_code') return 'success';
+  if (normalized === 'instant_file') return 'accent';
+  return 'neutral';
+}
+
 export function AdminClubLotteriesTab({
   currentUser,
   lotteriesEnabled,
@@ -89,6 +115,9 @@ export function AdminClubLotteriesTab({
     defaultDrawAtLocalValue(),
   );
   const [status, setStatus] = useState<'draft' | 'open' | 'closed'>('open');
+  const [deliveryDraft, setDeliveryDraft] = useState<AdminPrizeDeliveryDraft>(() =>
+    createEmptyAdminPrizeDeliveryDraft(),
+  );
 
   const [expandedParticipantsId, setExpandedParticipantsId] = useState<string | null>(
     null,
@@ -138,6 +167,7 @@ export function AdminClubLotteriesTab({
     setWinnerCount(1);
     setDrawAtLocal(defaultDrawAtLocalValue());
     setStatus('open');
+    setDeliveryDraft(createEmptyAdminPrizeDeliveryDraft());
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -156,6 +186,7 @@ export function AdminClubLotteriesTab({
     setWinnerCount(lot.winnerCount);
     setDrawAtLocal(toLocalDateTimeInputValue(lot.drawAt));
     setStatus(lot.status);
+    setDeliveryDraft(prizeDeliveryConfigToDraft(lot));
     setFeedback(null);
   };
 
@@ -220,11 +251,13 @@ export function AdminClubLotteriesTab({
     }
     setIsBusy(true);
     try {
+      const deliveryPayload = draftToPrizeDeliveryPayload(deliveryDraft);
       const res = await appContainer.clubService.saveLotteryAsync(currentUser, {
         id: editingId ?? undefined,
         title,
         description,
         prizeTitle,
+        ...deliveryPayload,
         imageDataUrl: imageDataUrl || null,
         ticketCoinCost: Number(ticketCoinCost),
         maxTicketsPerUser: unlimitedCap ? null : Number(maxTicketsPerUser),
@@ -605,6 +638,18 @@ export function AdminClubLotteriesTab({
               {t('admin.club.store.imageHint')}
             </p>
           </div>
+
+          {/* Unified Prize Delivery Configuration */}
+          <div className="md:col-span-2">
+            <AdminPrizeDeliveryFields
+              currentUser={currentUser}
+              idPrefix="admin-lottery-delivery"
+              value={deliveryDraft}
+              onChange={setDeliveryDraft}
+              minUniqueCodes={Number(winnerCount) || 1}
+              disabled={isBusy}
+            />
+          </div>
         </div>
 
         <div className="pt-3 border-t border-[var(--color-border)] flex justify-end">
@@ -681,12 +726,26 @@ export function AdminClubLotteriesTab({
                             )}
                             variant={getLotteryStatusVariant(lot.status)}
                           />
+                          <Tag
+                            label={t(getLotteryDeliveryBadgeKey(lot.deliveryType))}
+                            variant={getLotteryDeliveryBadgeVariant(lot.deliveryType)}
+                          />
                         </div>
                         <p className="text-xs text-[var(--color-muted)]">
                           {t('club.lottery.prizeLabel')}:{' '}
                           <span className="font-semibold text-[var(--color-text)]">
                             {lot.prizeTitle}
                           </span>
+                          {lot.deliveryType === 'instant_code' &&
+                            lot.codeMode === 'unique_pool' && (
+                              <span className="ms-2 text-[11px] text-[var(--color-primary)] font-semibold tabular-nums-strict">
+                                ({t('admin.club.store.uniqueCodesCount', {
+                                  count: toPersianDigits(
+                                    parseClubUniqueCodesList(lot.uniqueCodes).length,
+                                  ),
+                                })})
+                              </span>
+                            )}
                         </p>
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--color-muted)] tabular-nums-strict">
                           <span className="inline-flex items-center gap-1">
