@@ -157,6 +157,7 @@ export function AdminClubOrdersTab({
             <option value="all">{t('admin.club.orders.sourceAll')}</option>
             <option value="store">{t('club.order.source.store')}</option>
             <option value="wheel">{t('club.order.source.wheel')}</option>
+            <option value="lottery">{t('club.order.source.lottery')}</option>
           </select>
 
           <select
@@ -221,13 +222,17 @@ export function AdminClubOrdersTab({
                       <span>
                         {order.source === 'store'
                           ? t('club.order.source.store')
-                          : t('club.order.source.wheel')}
+                          : order.source === 'lottery'
+                            ? t('club.order.source.lottery')
+                            : t('club.order.source.wheel')}
                       </span>
                       <span>•</span>
                       <span>
                         {order.coinCost > 0
                           ? `${toPersianDigits(order.coinCost)} ${t('club.unit.coin')}`
-                          : t('club.order.freeWheelPrize')}
+                          : order.source === 'lottery'
+                            ? t('club.order.freeLotteryPrize')
+                            : t('club.order.freeWheelPrize')}
                       </span>
                       <span>•</span>
                       <span>{formatJalaliDateTimePersian(order.createdAt)}</span>

@@ -20,7 +20,9 @@ export type ClubActivityType =
   | 'store_purchase'
   | 'order_refund'
   | 'wheel_spin_cost'
-  | 'wheel_coin_reward';
+  | 'wheel_coin_reward'
+  | 'lottery_ticket_purchase'
+  | 'lottery_ticket_refund';
 
 export const ALL_CLUB_ACTIVITY_TYPES: readonly ClubActivityType[] = [
   'daily_login',
@@ -32,6 +34,8 @@ export const ALL_CLUB_ACTIVITY_TYPES: readonly ClubActivityType[] = [
   'order_refund',
   'wheel_spin_cost',
   'wheel_coin_reward',
+  'lottery_ticket_purchase',
+  'lottery_ticket_refund',
 ] as const;
 
 export interface ClubRulesConfig {
@@ -218,7 +222,7 @@ export interface ClubStoreItemInput {
   order?: number;
 }
 
-export type ClubOrderSource = 'store' | 'wheel';
+export type ClubOrderSource = 'store' | 'wheel' | 'lottery';
 
 export type ClubOrderStatus = 'pending_delivery' | 'delivered' | 'cancelled';
 
@@ -419,6 +423,179 @@ export interface ClubWheelSpinOutcome {
     | 'INVALID_INPUT';
 }
 
+// ============================================================================
+// Part 4-C: Multi-Winner Lotteries & Dual SMS Campaigns (All Age Groups)
+// ============================================================================
+
+export type ClubLotteryStatus = 'draft' | 'open' | 'closed' | 'drawn' | 'cancelled';
+
+export interface ClubLotteryWinner {
+  rank: number;
+  userId: number;
+  userDisplayName: string;
+  ticketsHeld: number;
+  drawnAt: string;
+}
+
+export interface ClubLottery {
+  id: string;
+  title: string;
+  description: string;
+  prizeTitle: string;
+  imageDataUrl?: string;
+  ticketCoinCost: number;
+  /** null = unlimited tickets per user */
+  maxTicketsPerUser: number | null;
+  /** Default 1, min 1; unique winners selected without replacement */
+  winnerCount: number;
+  /** Scheduled draw ISO timestamp */
+  drawAt: string;
+  status: ClubLotteryStatus;
+  winners: ClubLotteryWinner[];
+  drawnAt?: string;
+  totalTicketsAtDraw?: number;
+  totalParticipantsAtDraw?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ClubLotteryInput {
+  id?: string;
+  title: string;
+  description?: string;
+  prizeTitle: string;
+  imageDataUrl?: string | null;
+  ticketCoinCost: number;
+  maxTicketsPerUser: number | null;
+  winnerCount: number;
+  drawAt: string;
+  status?: 'draft' | 'open' | 'closed';
+}
+
+export interface ClubLotteriesConfig {
+  lotteriesEnabled: boolean;
+  /** Always defaults to [] — 100% admin-controlled */
+  lotteries: ClubLottery[];
+}
+
+export const DEFAULT_CLUB_LOTTERIES_CONFIG: Readonly<ClubLotteriesConfig> =
+  Object.freeze({
+    lotteriesEnabled: true,
+    lotteries: [] as ClubLottery[],
+  });
+
+export interface ClubLotteryTicket {
+  id: number;
+  lotteryId: string;
+  userId: number;
+  userDisplayName: string;
+  ticketCount: number;
+  totalCoinCost: number;
+  refunded?: boolean;
+  createdAt: string;
+}
+
+export interface ClubLotteryParticipantSummary {
+  userId: number;
+  userDisplayName: string;
+  totalTickets: number;
+  totalCoinCost: number;
+}
+
+export interface ClubLotteryEntryOutcome {
+  ok: boolean;
+  entered: boolean;
+  ticket?: ClubLotteryTicket;
+  totalUserTicketsInLottery: number;
+  newBalance: number;
+  reasonCode?:
+    | 'LOTTERY_NOT_FOUND'
+    | 'LOTTERY_NOT_OPEN'
+    | 'MAX_TICKETS_EXCEEDED'
+    | 'INSUFFICIENT_BALANCE'
+    | 'INVALID_INPUT';
+}
+
+export interface ClubLotteryDrawOutcome {
+  ok: boolean;
+  lottery?: ClubLottery;
+  winners: ClubLotteryWinner[];
+  createdOrders: ClubOrder[];
+  reasonCode?:
+    | 'LOTTERY_NOT_FOUND'
+    | 'ALREADY_DRAWN'
+    | 'LOTTERY_CANCELLED'
+    | 'LOTTERY_NOT_DRAWABLE'
+    | 'NO_PARTICIPANTS';
+}
+
+export interface ClubLotteryCancelOutcome {
+  ok: boolean;
+  lottery?: ClubLottery;
+  refundedTicketsCount: number;
+  refundedCoinsTotal: number;
+  reasonCode?: 'LOTTERY_NOT_FOUND' | 'CANNOT_CANCEL_DRAWN' | 'ALREADY_CANCELLED';
+}
+
+export type ClubSmsCampaignType = 'lottery_announcement' | 'lottery_result';
+
+export type ClubSmsDispatchMode = 'immediate' | 'scheduled';
+
+export type ClubSmsCampaignStatus =
+  | 'sent_preview'
+  | 'scheduled_for_server'
+  | 'cancelled';
+
+export interface ClubSmsCampaign {
+  id: number;
+  lotteryId: string;
+  lotteryTitle: string;
+  campaignType: ClubSmsCampaignType;
+  audienceLabel: string;
+  messageText: string;
+  dispatchMode: ClubSmsDispatchMode;
+  scheduledAt?: string;
+  status: ClubSmsCampaignStatus;
+  totalAudienceCount: number;
+  validPhoneCount: number;
+  missingPhoneCount: number;
+  /** Masked Iranian mobile previews only (e.g. 0912***4567) */
+  sampleMaskedRecipients: string[];
+  adapterMode: string;
+  createdByAdmin: string;
+  createdAt: string;
+  executedAt?: string;
+}
+
+export interface ClubSmsAudiencePreview {
+  lotteryId: string;
+  lotteryTitle: string;
+  campaignType: ClubSmsCampaignType;
+  totalAudienceCount: number;
+  validPhoneCount: number;
+  missingPhoneCount: number;
+  sampleMaskedRecipients: string[];
+}
+
+export interface CreateClubSmsCampaignRecordInput {
+  actorAdminId: number;
+  createdByAdmin: string;
+  lotteryId: string;
+  lotteryTitle: string;
+  campaignType: ClubSmsCampaignType;
+  audienceLabel: string;
+  messageText: string;
+  dispatchMode: ClubSmsDispatchMode;
+  scheduledAt?: string;
+  status: ClubSmsCampaignStatus;
+  totalAudienceCount: number;
+  validPhoneCount: number;
+  missingPhoneCount: number;
+  sampleMaskedRecipients: string[];
+  adapterMode: string;
+  executedAt?: string;
+}
+
 export interface ClubBackendAdapter {
   readonly mode: ClubAdapterMode;
   getUserBalance(userId: number): Promise<number>;
@@ -472,6 +649,46 @@ export interface ClubBackendAdapter {
     now?: Date,
     randomFn?: () => number,
   ): Promise<ClubWheelSpinOutcome>;
+  listLotteryTickets(lotteryId?: string): Promise<ClubLotteryTicket[]>;
+  listUserLotteryTickets(userId: number): Promise<ClubLotteryTicket[]>;
+  enterLottery(
+    payload: {
+      userId: number;
+      userDisplayName: string;
+      lotteryId: string;
+      ticketCount: number;
+    },
+    lotteries: readonly ClubLottery[],
+    now?: Date,
+  ): Promise<ClubLotteryEntryOutcome>;
+  executeLotteryDraw(
+    lotteryId: string,
+    lotteries: readonly ClubLottery[],
+    persistLotteries: (nextLotteries: ClubLottery[]) => Promise<void>,
+    now?: Date,
+    randomFn?: () => number,
+  ): Promise<ClubLotteryDrawOutcome>;
+  cancelLottery(
+    lotteryId: string,
+    refundTickets: boolean,
+    lotteries: readonly ClubLottery[],
+    persistLotteries: (nextLotteries: ClubLottery[]) => Promise<void>,
+    now?: Date,
+  ): Promise<ClubLotteryCancelOutcome>;
+  listSmsCampaigns(): Promise<ClubSmsCampaign[]>;
+  createSmsCampaignRecord(
+    input: CreateClubSmsCampaignRecordInput,
+    now?: Date,
+  ): Promise<ClubSmsCampaign>;
+  updateSmsCampaignRecord(
+    campaignId: number,
+    patch: { messageText: string; scheduledAt: string },
+    now?: Date,
+  ): Promise<ClubSmsCampaign | null>;
+  cancelSmsCampaignRecord(
+    campaignId: number,
+    now?: Date,
+  ): Promise<ClubSmsCampaign | null>;
 }
 
 // ============================================================================
@@ -1229,6 +1446,288 @@ export function validateClubWheelConfigInput(
   };
 }
 
+function isValidLotteryStatus(value: unknown): value is ClubLotteryStatus {
+  return (
+    value === 'draft' ||
+    value === 'open' ||
+    value === 'closed' ||
+    value === 'drawn' ||
+    value === 'cancelled'
+  );
+}
+
+function normalizeLotteryWinner(raw: unknown): ClubLotteryWinner | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const rank =
+    typeof obj.rank === 'number' && Number.isInteger(obj.rank) && obj.rank >= 1
+      ? obj.rank
+      : null;
+  const userId =
+    typeof obj.userId === 'number' && Number.isInteger(obj.userId) && obj.userId > 0
+      ? obj.userId
+      : typeof obj.userId === 'string' && /^\d+$/.test(obj.userId.trim())
+        ? Number.parseInt(obj.userId.trim(), 10)
+        : null;
+  if (!rank || !userId) return null;
+  const userDisplayName =
+    sanitizeClubText(
+      typeof obj.userDisplayName === 'string' ? obj.userDisplayName : '',
+      100,
+    ) || `#${userId}`;
+  const ticketsHeld =
+    typeof obj.ticketsHeld === 'number' && Number.isFinite(obj.ticketsHeld)
+      ? Math.max(1, Math.floor(obj.ticketsHeld))
+      : 1;
+  const drawnAt =
+    typeof obj.drawnAt === 'string' && obj.drawnAt.trim()
+      ? obj.drawnAt.trim()
+      : new Date(0).toISOString();
+  return { rank, userId, userDisplayName, ticketsHeld, drawnAt };
+}
+
+function parseLotteryArray(rawArr: unknown[]): ClubLottery[] {
+  const result: ClubLottery[] = [];
+  const seenIds = new Set<string>();
+  for (const entry of rawArr) {
+    if (!entry || typeof entry !== 'object') continue;
+    const obj = entry as Record<string, unknown>;
+    const id = typeof obj.id === 'string' ? obj.id.trim().slice(0, 64) : '';
+    const title = sanitizeClubText(typeof obj.title === 'string' ? obj.title : '', 140);
+    const prizeTitle = sanitizeClubText(
+      typeof obj.prizeTitle === 'string' ? obj.prizeTitle : '',
+      140,
+    );
+    if (!id || seenIds.has(id) || title.length < 2 || prizeTitle.length < 2) {
+      continue;
+    }
+    seenIds.add(id);
+
+    const imgCheck = validateClubStoreImageDataUrl(obj.imageDataUrl);
+    const imageDataUrl = imgCheck.valid ? imgCheck.normalized : undefined;
+    const ticketCoinCost = clampInt(obj.ticketCoinCost, 1, 100_000, 10);
+    const maxTicketsPerUser =
+      obj.maxTicketsPerUser === null || obj.maxTicketsPerUser === undefined
+        ? null
+        : clampInt(obj.maxTicketsPerUser, 1, 10_000, 1);
+    const winnerCount = clampInt(obj.winnerCount, 1, 500, 1);
+    const drawAt =
+      typeof obj.drawAt === 'string' && !Number.isNaN(Date.parse(obj.drawAt))
+        ? new Date(obj.drawAt).toISOString()
+        : new Date().toISOString();
+    const status: ClubLotteryStatus = isValidLotteryStatus(obj.status)
+      ? obj.status
+      : 'draft';
+    const winners = Array.isArray(obj.winners)
+      ? obj.winners
+          .map(normalizeLotteryWinner)
+          .filter((w): w is ClubLotteryWinner => w !== null)
+          .sort((a, b) => a.rank - b.rank)
+      : [];
+    const createdAt =
+      typeof obj.createdAt === 'string' && obj.createdAt.trim()
+        ? obj.createdAt.trim()
+        : new Date(0).toISOString();
+    const updatedAt =
+      typeof obj.updatedAt === 'string' && obj.updatedAt.trim()
+        ? obj.updatedAt.trim()
+        : createdAt;
+
+    result.push({
+      id,
+      title,
+      description: sanitizeClubText(
+        typeof obj.description === 'string' ? obj.description : '',
+        600,
+      ),
+      prizeTitle,
+      ...(imageDataUrl ? { imageDataUrl } : {}),
+      ticketCoinCost,
+      maxTicketsPerUser,
+      winnerCount,
+      drawAt,
+      status,
+      winners,
+      ...(typeof obj.drawnAt === 'string' && obj.drawnAt.trim()
+        ? { drawnAt: obj.drawnAt.trim() }
+        : {}),
+      ...(typeof obj.totalTicketsAtDraw === 'number' &&
+      Number.isFinite(obj.totalTicketsAtDraw)
+        ? { totalTicketsAtDraw: Math.max(0, Math.floor(obj.totalTicketsAtDraw)) }
+        : {}),
+      ...(typeof obj.totalParticipantsAtDraw === 'number' &&
+      Number.isFinite(obj.totalParticipantsAtDraw)
+        ? {
+            totalParticipantsAtDraw: Math.max(
+              0,
+              Math.floor(obj.totalParticipantsAtDraw),
+            ),
+          }
+        : {}),
+      createdAt,
+      updatedAt,
+    });
+  }
+
+  return result.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export function parseClubLotteriesConfigJson(
+  raw: string | null | undefined,
+): ClubLotteriesConfig {
+  if (!raw || typeof raw !== 'string' || !raw.trim()) {
+    return {
+      lotteriesEnabled: DEFAULT_CLUB_LOTTERIES_CONFIG.lotteriesEnabled,
+      lotteries: [],
+    };
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return {
+        lotteriesEnabled: true,
+        lotteries: parseLotteryArray(parsed),
+      };
+    }
+    if (parsed && typeof parsed === 'object') {
+      const obj = parsed as Record<string, unknown>;
+      const lotteriesEnabled =
+        typeof obj.lotteriesEnabled === 'boolean' ? obj.lotteriesEnabled : true;
+      const listRaw = Array.isArray(obj.lotteries) ? obj.lotteries : [];
+      return {
+        lotteriesEnabled,
+        lotteries: parseLotteryArray(listRaw),
+      };
+    }
+    return { lotteriesEnabled: true, lotteries: [] };
+  } catch {
+    return { lotteriesEnabled: true, lotteries: [] };
+  }
+}
+
+export function serializeClubLotteriesConfig(config: ClubLotteriesConfig): string {
+  return JSON.stringify({
+    lotteriesEnabled: Boolean(config.lotteriesEnabled),
+    lotteries: config.lotteries,
+  });
+}
+
+export function validateClubLotteryInput(
+  input: ClubLotteryInput,
+  nowIso: string,
+  existing?: ClubLottery,
+): { valid: true; normalized: ClubLottery } | { valid: false; errorCode: string } {
+  const title = sanitizeClubText(input.title, 140);
+  if (title.length < 2) {
+    return { valid: false, errorCode: 'INVALID_LOTTERY_TITLE' };
+  }
+  const prizeTitle = sanitizeClubText(input.prizeTitle, 140);
+  if (prizeTitle.length < 2) {
+    return { valid: false, errorCode: 'INVALID_LOTTERY_PRIZE' };
+  }
+  if (
+    typeof input.ticketCoinCost !== 'number' ||
+    !Number.isInteger(input.ticketCoinCost) ||
+    input.ticketCoinCost < 1 ||
+    input.ticketCoinCost > 100_000
+  ) {
+    return { valid: false, errorCode: 'INVALID_TICKET_COST' };
+  }
+  if (
+    input.maxTicketsPerUser !== null &&
+    (typeof input.maxTicketsPerUser !== 'number' ||
+      !Number.isInteger(input.maxTicketsPerUser) ||
+      input.maxTicketsPerUser < 1 ||
+      input.maxTicketsPerUser > 10_000)
+  ) {
+    return { valid: false, errorCode: 'INVALID_MAX_TICKETS' };
+  }
+  if (
+    typeof input.winnerCount !== 'number' ||
+    !Number.isInteger(input.winnerCount) ||
+    input.winnerCount < 1 ||
+    input.winnerCount > 500
+  ) {
+    return { valid: false, errorCode: 'INVALID_WINNER_COUNT' };
+  }
+  const drawMs = Date.parse((input.drawAt ?? '').trim());
+  if (!Number.isFinite(drawMs)) {
+    return { valid: false, errorCode: 'INVALID_DRAW_DATE' };
+  }
+  const imgCheck = validateClubStoreImageDataUrl(input.imageDataUrl);
+  if (!imgCheck.valid) {
+    return { valid: false, errorCode: 'INVALID_LOTTERY_IMAGE' };
+  }
+  if (existing && (existing.status === 'drawn' || existing.status === 'cancelled')) {
+    return { valid: false, errorCode: 'LOTTERY_IMMUTABLE' };
+  }
+
+  const nextStatus: ClubLotteryStatus =
+    input.status === 'open' || input.status === 'closed' || input.status === 'draft'
+      ? input.status
+      : existing?.status ?? 'draft';
+
+  const id =
+    existing?.id ||
+    (input.id && input.id.trim().length > 0
+      ? input.id.trim().slice(0, 64)
+      : generateClubRecordId('lottery'));
+
+  return {
+    valid: true,
+    normalized: {
+      id,
+      title,
+      description: sanitizeClubText(input.description ?? '', 600),
+      prizeTitle,
+      ...(imgCheck.normalized ? { imageDataUrl: imgCheck.normalized } : {}),
+      ticketCoinCost: input.ticketCoinCost,
+      maxTicketsPerUser: input.maxTicketsPerUser,
+      winnerCount: input.winnerCount,
+      drawAt: new Date(drawMs).toISOString(),
+      status: nextStatus,
+      winners: existing?.winners ?? [],
+      ...(existing?.drawnAt ? { drawnAt: existing.drawnAt } : {}),
+      ...(existing?.totalTicketsAtDraw !== undefined
+        ? { totalTicketsAtDraw: existing.totalTicketsAtDraw }
+        : {}),
+      ...(existing?.totalParticipantsAtDraw !== undefined
+        ? { totalParticipantsAtDraw: existing.totalParticipantsAtDraw }
+        : {}),
+      createdAt: existing?.createdAt ?? nowIso,
+      updatedAt: nowIso,
+    },
+  };
+}
+
+export function aggregateLotteryParticipants(
+  tickets: readonly ClubLotteryTicket[],
+): ClubLotteryParticipantSummary[] {
+  const byUser = new Map<number, ClubLotteryParticipantSummary>();
+  for (const ticket of tickets) {
+    if (ticket.refunded) continue;
+    const prev = byUser.get(ticket.userId);
+    if (prev) {
+      prev.totalTickets += ticket.ticketCount;
+      prev.totalCoinCost += ticket.totalCoinCost;
+      if (ticket.userDisplayName) {
+        prev.userDisplayName = ticket.userDisplayName;
+      }
+    } else {
+      byUser.set(ticket.userId, {
+        userId: ticket.userId,
+        userDisplayName: ticket.userDisplayName,
+        totalTickets: ticket.ticketCount,
+        totalCoinCost: ticket.totalCoinCost,
+      });
+    }
+  }
+  return Array.from(byUser.values()).sort((a, b) => {
+    if (b.totalTickets !== a.totalTickets) return b.totalTickets - a.totalTickets;
+    return a.userId - b.userId;
+  });
+}
+
 // ============================================================================
 // Internal Payload Parsers for Isolated IndexedDB v35 Storage
 // ============================================================================
@@ -1277,6 +1776,32 @@ interface ClubWheelSpinStoredPayload {
   coinsWon: number;
   grantedExtraSpin?: boolean;
   orderId?: number;
+}
+
+interface ClubLotteryTicketStoredPayload {
+  lotteryId: string;
+  userDisplayName: string;
+  ticketCount: number;
+  totalCoinCost: number;
+  refunded?: boolean;
+}
+
+interface ClubSmsCampaignStoredPayload {
+  lotteryId: string;
+  lotteryTitle: string;
+  campaignType: ClubSmsCampaignType;
+  audienceLabel: string;
+  messageText: string;
+  dispatchMode: ClubSmsDispatchMode;
+  scheduledAt?: string;
+  campaignStatus: ClubSmsCampaignStatus;
+  totalAudienceCount: number;
+  validPhoneCount: number;
+  missingPhoneCount: number;
+  sampleMaskedRecipients: string[];
+  adapterMode: string;
+  createdByAdmin: string;
+  executedAt?: string;
 }
 
 function safeParseJsonObject(raw: string | null | undefined): Record<string, unknown> | null {
@@ -1346,7 +1871,12 @@ function toClubOrder(item: ContentRequestItem): ClubOrder | null {
   if (!payload) {
     return null;
   }
-  const source: ClubOrderSource = payload.source === 'wheel' ? 'wheel' : 'store';
+  const source: ClubOrderSource =
+    payload.source === 'wheel'
+      ? 'wheel'
+      : payload.source === 'lottery'
+        ? 'lottery'
+        : 'store';
   const status: ClubOrderStatus =
     payload.orderStatus === 'delivered' || payload.orderStatus === 'cancelled'
       ? payload.orderStatus
@@ -1458,6 +1988,110 @@ function toClubWheelSpinRecord(
     grantedExtraSpin: Boolean(payload.grantedExtraSpin),
     ...(typeof payload.orderId === 'number' ? { orderId: payload.orderId } : {}),
     createdAt: item.createdAt,
+  };
+}
+
+function toClubLotteryTicket(item: ContentRequestItem): ClubLotteryTicket | null {
+  if (item.recordType !== 'club_lottery_ticket') {
+    return null;
+  }
+  const payload = safeParseJsonObject(item.payloadJson);
+  if (!payload || typeof payload.lotteryId !== 'string' || !payload.lotteryId.trim()) {
+    return null;
+  }
+  const ticketCount =
+    typeof payload.ticketCount === 'number' && Number.isFinite(payload.ticketCount)
+      ? Math.max(1, Math.floor(payload.ticketCount))
+      : 1;
+  const totalCoinCost =
+    typeof payload.totalCoinCost === 'number' && Number.isFinite(payload.totalCoinCost)
+      ? Math.max(0, Math.floor(payload.totalCoinCost))
+      : 0;
+  return {
+    id: item.id,
+    lotteryId: payload.lotteryId.trim(),
+    userId: item.userId,
+    userDisplayName:
+      typeof payload.userDisplayName === 'string' && payload.userDisplayName.trim()
+        ? payload.userDisplayName.trim()
+        : `#${item.userId}`,
+    ticketCount,
+    totalCoinCost,
+    refunded: Boolean(payload.refunded),
+    createdAt: item.createdAt,
+  };
+}
+
+function toClubSmsCampaign(item: ContentRequestItem): ClubSmsCampaign | null {
+  if (item.recordType !== 'club_sms_campaign') {
+    return null;
+  }
+  const payload = safeParseJsonObject(item.payloadJson);
+  if (!payload || typeof payload.lotteryId !== 'string' || !payload.lotteryId.trim()) {
+    return null;
+  }
+  const campaignType: ClubSmsCampaignType =
+    payload.campaignType === 'lottery_result'
+      ? 'lottery_result'
+      : 'lottery_announcement';
+  const dispatchMode: ClubSmsDispatchMode =
+    payload.dispatchMode === 'scheduled' ? 'scheduled' : 'immediate';
+  const status: ClubSmsCampaignStatus =
+    payload.campaignStatus === 'scheduled_for_server' ||
+    payload.campaignStatus === 'cancelled'
+      ? payload.campaignStatus
+      : 'sent_preview';
+  const sampleMaskedRecipients = Array.isArray(payload.sampleMaskedRecipients)
+    ? payload.sampleMaskedRecipients
+        .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+        .slice(0, 12)
+    : [];
+
+  return {
+    id: item.id,
+    lotteryId: payload.lotteryId.trim(),
+    lotteryTitle:
+      typeof payload.lotteryTitle === 'string' && payload.lotteryTitle.trim()
+        ? payload.lotteryTitle.trim()
+        : item.title,
+    campaignType,
+    audienceLabel:
+      typeof payload.audienceLabel === 'string' ? payload.audienceLabel : '',
+    messageText:
+      typeof payload.messageText === 'string' ? payload.messageText : item.description,
+    dispatchMode,
+    ...(typeof payload.scheduledAt === 'string' && payload.scheduledAt.trim()
+      ? { scheduledAt: payload.scheduledAt.trim() }
+      : {}),
+    status,
+    totalAudienceCount:
+      typeof payload.totalAudienceCount === 'number' &&
+      Number.isFinite(payload.totalAudienceCount)
+        ? Math.max(0, Math.floor(payload.totalAudienceCount))
+        : 0,
+    validPhoneCount:
+      typeof payload.validPhoneCount === 'number' &&
+      Number.isFinite(payload.validPhoneCount)
+        ? Math.max(0, Math.floor(payload.validPhoneCount))
+        : 0,
+    missingPhoneCount:
+      typeof payload.missingPhoneCount === 'number' &&
+      Number.isFinite(payload.missingPhoneCount)
+        ? Math.max(0, Math.floor(payload.missingPhoneCount))
+        : 0,
+    sampleMaskedRecipients,
+    adapterMode:
+      typeof payload.adapterMode === 'string' && payload.adapterMode.trim()
+        ? payload.adapterMode.trim()
+        : 'mock_local',
+    createdByAdmin:
+      typeof payload.createdByAdmin === 'string' && payload.createdByAdmin.trim()
+        ? payload.createdByAdmin.trim()
+        : `#${item.userId}`,
+    createdAt: item.createdAt,
+    ...(typeof payload.executedAt === 'string' && payload.executedAt.trim()
+      ? { executedAt: payload.executedAt.trim() }
+      : {}),
   };
 }
 
@@ -2790,5 +3424,581 @@ export class LocalPreviewClubAdapter implements ClubBackendAdapter {
       ...(createdOrder ? { orderId: createdOrder.id, order: createdOrder } : {}),
       status: updatedStatus,
     };
+  }
+
+  // =========================================================================
+  // Part 4-C: Multi-Winner Lotteries & Dual SMS Campaigns
+  // =========================================================================
+
+  public async listLotteryTickets(lotteryId?: string): Promise<ClubLotteryTicket[]> {
+    const all = await this.requestRepo.getAllContentRequests();
+    const tickets: ClubLotteryTicket[] = [];
+    for (const raw of all) {
+      const parsed = toClubLotteryTicket(raw);
+      if (!parsed) continue;
+      if (lotteryId && parsed.lotteryId !== lotteryId) continue;
+      tickets.push(parsed);
+    }
+    return tickets.sort((a, b) => {
+      const cmp = b.createdAt.localeCompare(a.createdAt);
+      return cmp !== 0 ? cmp : b.id - a.id;
+    });
+  }
+
+  public async listUserLotteryTickets(userId: number): Promise<ClubLotteryTicket[]> {
+    const byUser = await this.requestRepo.getContentRequestsByUserId(userId);
+    const tickets: ClubLotteryTicket[] = [];
+    for (const raw of byUser) {
+      const parsed = toClubLotteryTicket(raw);
+      if (parsed) {
+        tickets.push(parsed);
+      }
+    }
+    return tickets.sort((a, b) => {
+      const cmp = b.createdAt.localeCompare(a.createdAt);
+      return cmp !== 0 ? cmp : b.id - a.id;
+    });
+  }
+
+  public async enterLottery(
+    payload: {
+      userId: number;
+      userDisplayName: string;
+      lotteryId: string;
+      ticketCount: number;
+    },
+    lotteries: readonly ClubLottery[],
+    now?: Date,
+  ): Promise<ClubLotteryEntryOutcome> {
+    const effectiveNow = now ?? this.clock.now();
+    const balanceBefore = await this.getUserBalance(payload.userId);
+    const lotteryId = (payload.lotteryId ?? '').trim();
+    const ticketCount =
+      typeof payload.ticketCount === 'number' && Number.isInteger(payload.ticketCount)
+        ? payload.ticketCount
+        : 0;
+
+    if (!lotteryId || ticketCount < 1 || ticketCount > 10_000) {
+      return {
+        ok: false,
+        entered: false,
+        totalUserTicketsInLottery: 0,
+        newBalance: balanceBefore,
+        reasonCode: 'INVALID_INPUT',
+      };
+    }
+
+    const lottery = lotteries.find((l) => l.id === lotteryId);
+    if (!lottery) {
+      return {
+        ok: false,
+        entered: false,
+        totalUserTicketsInLottery: 0,
+        newBalance: balanceBefore,
+        reasonCode: 'LOTTERY_NOT_FOUND',
+      };
+    }
+
+    const existingUserTickets = (await this.listUserLotteryTickets(payload.userId))
+      .filter((t) => t.lotteryId === lottery.id && !t.refunded)
+      .reduce((sum, t) => sum + t.ticketCount, 0);
+
+    if (lottery.status !== 'open') {
+      return {
+        ok: false,
+        entered: false,
+        totalUserTicketsInLottery: existingUserTickets,
+        newBalance: balanceBefore,
+        reasonCode: 'LOTTERY_NOT_OPEN',
+      };
+    }
+
+    if (
+      lottery.maxTicketsPerUser !== null &&
+      existingUserTickets + ticketCount > lottery.maxTicketsPerUser
+    ) {
+      return {
+        ok: false,
+        entered: false,
+        totalUserTicketsInLottery: existingUserTickets,
+        newBalance: balanceBefore,
+        reasonCode: 'MAX_TICKETS_EXCEEDED',
+      };
+    }
+
+    const totalCoinCost = lottery.ticketCoinCost * ticketCount;
+    if (balanceBefore < totalCoinCost) {
+      return {
+        ok: false,
+        entered: false,
+        totalUserTicketsInLottery: existingUserTickets,
+        newBalance: balanceBefore,
+        reasonCode: 'INSUFFICIENT_BALANCE',
+      };
+    }
+
+    const ticketToken = generateClubRecordId('ltkt');
+    const safeDisplayName =
+      sanitizeClubText(payload.userDisplayName, 100) || `#${payload.userId}`;
+
+    const debit = await this.appendSignedLedgerEntryAsync({
+      userId: payload.userId,
+      userDisplayName: safeDisplayName,
+      activityType: 'lottery_ticket_purchase',
+      delta: -totalCoinCost,
+      title: `ثبت ${ticketCount} شانس در قرعه‌کشی «${lottery.title}»`,
+      dedupKey: `lottery_ticket:${lottery.id}:${payload.userId}:${ticketToken}`,
+      now: effectiveNow,
+      metadata: {
+        lotteryId: lottery.id,
+        ticketCount,
+      },
+    });
+
+    if (!debit.created) {
+      return {
+        ok: false,
+        entered: false,
+        totalUserTicketsInLottery: existingUserTickets,
+        newBalance: debit.balance,
+        reasonCode: 'INSUFFICIENT_BALANCE',
+      };
+    }
+
+    const nowIso = effectiveNow.toISOString();
+    const storedPayload: ClubLotteryTicketStoredPayload = {
+      lotteryId: lottery.id,
+      userDisplayName: safeDisplayName,
+      ticketCount,
+      totalCoinCost,
+      refunded: false,
+    };
+
+    const createdRaw = await this.requestRepo.createContentRequest({
+      userId: payload.userId,
+      title: lottery.title,
+      description: `lottery_ticket:${lottery.id}:${ticketToken}`,
+      link: null,
+      status: ContentRequestStatus.Done,
+      adminNote: null,
+      linkedContentId: null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      recordType: 'club_lottery_ticket',
+      payloadJson: JSON.stringify(storedPayload),
+    });
+
+    const ticket = toClubLotteryTicket(createdRaw) ?? undefined;
+    return {
+      ok: true,
+      entered: true,
+      ticket,
+      totalUserTicketsInLottery: existingUserTickets + ticketCount,
+      newBalance: debit.balance,
+    };
+  }
+
+  public async executeLotteryDraw(
+    lotteryId: string,
+    lotteries: readonly ClubLottery[],
+    persistLotteries: (nextLotteries: ClubLottery[]) => Promise<void>,
+    now?: Date,
+    randomFn?: () => number,
+  ): Promise<ClubLotteryDrawOutcome> {
+    const effectiveNow = now ?? this.clock.now();
+    const target = lotteries.find((l) => l.id === lotteryId);
+    if (!target) {
+      return {
+        ok: false,
+        winners: [],
+        createdOrders: [],
+        reasonCode: 'LOTTERY_NOT_FOUND',
+      };
+    }
+    if (target.status === 'drawn') {
+      return {
+        ok: false,
+        lottery: target,
+        winners: target.winners,
+        createdOrders: [],
+        reasonCode: 'ALREADY_DRAWN',
+      };
+    }
+    if (target.status === 'cancelled') {
+      return {
+        ok: false,
+        lottery: target,
+        winners: [],
+        createdOrders: [],
+        reasonCode: 'LOTTERY_CANCELLED',
+      };
+    }
+    if (target.status !== 'open' && target.status !== 'closed') {
+      return {
+        ok: false,
+        lottery: target,
+        winners: [],
+        createdOrders: [],
+        reasonCode: 'LOTTERY_NOT_DRAWABLE',
+      };
+    }
+
+    const lotteryTickets = (await this.listLotteryTickets(target.id)).filter(
+      (t) => !t.refunded,
+    );
+    const participants = aggregateLotteryParticipants(lotteryTickets);
+    if (participants.length === 0) {
+      return {
+        ok: false,
+        lottery: target,
+        winners: [],
+        createdOrders: [],
+        reasonCode: 'NO_PARTICIPANTS',
+      };
+    }
+
+    const totalTicketsAtDraw = participants.reduce((sum, p) => sum + p.totalTickets, 0);
+    const totalParticipantsAtDraw = participants.length;
+    const nowIso = effectiveNow.toISOString();
+
+    // Weighted Sampling Without Replacement: higher ticket count -> higher win probability,
+    // and each unique user can win AT MOST ONCE in a lottery.
+    const pool = participants.map((p) => ({ ...p }));
+    const targetWinnerCount = Math.min(Math.max(1, target.winnerCount), pool.length);
+    const winners: ClubLotteryWinner[] = [];
+
+    for (let rank = 1; rank <= targetWinnerCount; rank += 1) {
+      const remainingWeight = pool.reduce((sum, p) => sum + p.totalTickets, 0);
+      const rawUnit = randomFn ? randomFn() : getSecureUnitRandom();
+      const clampedUnit = Math.min(
+        0.999999999,
+        Math.max(0, Number.isFinite(rawUnit) ? rawUnit : 0),
+      );
+      let cursor = clampedUnit * remainingWeight;
+      let pickedIdx = pool.length - 1;
+      for (let idx = 0; idx < pool.length; idx += 1) {
+        cursor -= pool[idx].totalTickets;
+        if (cursor < 0) {
+          pickedIdx = idx;
+          break;
+        }
+      }
+      const picked = pool[pickedIdx];
+      winners.push({
+        rank,
+        userId: picked.userId,
+        userDisplayName: picked.userDisplayName,
+        ticketsHeld: picked.totalTickets,
+        drawnAt: nowIso,
+      });
+      pool.splice(pickedIdx, 1);
+    }
+
+    const updatedLottery: ClubLottery = {
+      ...target,
+      status: 'drawn',
+      winners,
+      drawnAt: nowIso,
+      totalTicketsAtDraw,
+      totalParticipantsAtDraw,
+      updatedAt: nowIso,
+    };
+
+    const nextLotteries = lotteries.map((l) =>
+      l.id === target.id ? updatedLottery : l,
+    );
+    await persistLotteries(nextLotteries);
+
+    // Automatically register each winner's prize in ClubOrder (idempotent dedupKey)
+    const existingAllReqs = await this.requestRepo.getAllContentRequests();
+    const createdOrders: ClubOrder[] = [];
+    const orderTitle = `${target.title} — ${target.prizeTitle}`;
+
+    for (const winner of winners) {
+      const winDedup = `lottery_win_order:${target.id}:${winner.userId}`;
+      const alreadyExists = existingAllReqs.some(
+        (r) => r.recordType === 'club_order' && r.description === winDedup,
+      );
+      if (alreadyExists) {
+        continue;
+      }
+
+      const orderPayload: ClubOrderStoredPayload = {
+        userDisplayName: winner.userDisplayName,
+        source: 'lottery',
+        itemId: target.id,
+        itemTitle: orderTitle,
+        coinCost: 0,
+        deliveryType: 'manual_delivery',
+        orderStatus: 'pending_delivery',
+        refunded: false,
+        stockRestored: false,
+      };
+      const createdRaw = await this.requestRepo.createContentRequest({
+        userId: winner.userId,
+        title: orderTitle,
+        description: winDedup,
+        link: null,
+        status: ContentRequestStatus.Submitted,
+        adminNote: null,
+        linkedContentId: null,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        recordType: 'club_order',
+        payloadJson: JSON.stringify(orderPayload),
+      });
+      const parsedOrder = toClubOrder(createdRaw);
+      if (parsedOrder) {
+        createdOrders.push(parsedOrder);
+      }
+    }
+
+    return {
+      ok: true,
+      lottery: updatedLottery,
+      winners,
+      createdOrders,
+    };
+  }
+
+  public async cancelLottery(
+    lotteryId: string,
+    refundTickets: boolean,
+    lotteries: readonly ClubLottery[],
+    persistLotteries: (nextLotteries: ClubLottery[]) => Promise<void>,
+    now?: Date,
+  ): Promise<ClubLotteryCancelOutcome> {
+    const effectiveNow = now ?? this.clock.now();
+    const target = lotteries.find((l) => l.id === lotteryId);
+    if (!target) {
+      return {
+        ok: false,
+        refundedTicketsCount: 0,
+        refundedCoinsTotal: 0,
+        reasonCode: 'LOTTERY_NOT_FOUND',
+      };
+    }
+    if (target.status === 'drawn') {
+      return {
+        ok: false,
+        lottery: target,
+        refundedTicketsCount: 0,
+        refundedCoinsTotal: 0,
+        reasonCode: 'CANNOT_CANCEL_DRAWN',
+      };
+    }
+    if (target.status === 'cancelled') {
+      return {
+        ok: false,
+        lottery: target,
+        refundedTicketsCount: 0,
+        refundedCoinsTotal: 0,
+        reasonCode: 'ALREADY_CANCELLED',
+      };
+    }
+
+    const nowIso = effectiveNow.toISOString();
+    let refundedTicketsCount = 0;
+    let refundedCoinsTotal = 0;
+
+    if (refundTickets) {
+      const allReqs = await this.requestRepo.getAllContentRequests();
+      for (const raw of allReqs) {
+        const ticket = toClubLotteryTicket(raw);
+        if (!ticket || ticket.lotteryId !== target.id || ticket.refunded) {
+          continue;
+        }
+        if (ticket.totalCoinCost > 0) {
+          const credit = await this.appendSignedLedgerEntryAsync({
+            userId: ticket.userId,
+            userDisplayName: ticket.userDisplayName,
+            activityType: 'lottery_ticket_refund',
+            delta: ticket.totalCoinCost,
+            title: `بازگشت سکه لغو قرعه‌کشی «${target.title}»`,
+            dedupKey: `lottery_refund:${ticket.id}`,
+            now: effectiveNow,
+            metadata: {
+              lotteryId: target.id,
+              ticketId: ticket.id,
+            },
+          });
+          if (credit.created) {
+            refundedCoinsTotal += ticket.totalCoinCost;
+          }
+        }
+        refundedTicketsCount += ticket.ticketCount;
+        const nextPayload: ClubLotteryTicketStoredPayload = {
+          lotteryId: ticket.lotteryId,
+          userDisplayName: ticket.userDisplayName,
+          ticketCount: ticket.ticketCount,
+          totalCoinCost: ticket.totalCoinCost,
+          refunded: true,
+        };
+        await this.requestRepo.updateContentRequest({
+          ...raw,
+          status: ContentRequestStatus.Rejected,
+          updatedAt: nowIso,
+          payloadJson: JSON.stringify(nextPayload),
+        });
+      }
+    }
+
+    const updatedLottery: ClubLottery = {
+      ...target,
+      status: 'cancelled',
+      updatedAt: nowIso,
+    };
+    const nextLotteries = lotteries.map((l) =>
+      l.id === target.id ? updatedLottery : l,
+    );
+    await persistLotteries(nextLotteries);
+
+    return {
+      ok: true,
+      lottery: updatedLottery,
+      refundedTicketsCount,
+      refundedCoinsTotal,
+    };
+  }
+
+  public async listSmsCampaigns(): Promise<ClubSmsCampaign[]> {
+    const all = await this.requestRepo.getAllContentRequests();
+    const list: ClubSmsCampaign[] = [];
+    for (const raw of all) {
+      const parsed = toClubSmsCampaign(raw);
+      if (parsed) {
+        list.push(parsed);
+      }
+    }
+    return list.sort((a, b) => {
+      const cmp = b.createdAt.localeCompare(a.createdAt);
+      return cmp !== 0 ? cmp : b.id - a.id;
+    });
+  }
+
+  public async createSmsCampaignRecord(
+    input: CreateClubSmsCampaignRecordInput,
+    now?: Date,
+  ): Promise<ClubSmsCampaign> {
+    const effectiveNow = now ?? this.clock.now();
+    const nowIso = effectiveNow.toISOString();
+    const storedPayload: ClubSmsCampaignStoredPayload = {
+      lotteryId: input.lotteryId,
+      lotteryTitle: input.lotteryTitle,
+      campaignType: input.campaignType,
+      audienceLabel: input.audienceLabel,
+      messageText: input.messageText,
+      dispatchMode: input.dispatchMode,
+      ...(input.scheduledAt ? { scheduledAt: input.scheduledAt } : {}),
+      campaignStatus: input.status,
+      totalAudienceCount: input.totalAudienceCount,
+      validPhoneCount: input.validPhoneCount,
+      missingPhoneCount: input.missingPhoneCount,
+      sampleMaskedRecipients: input.sampleMaskedRecipients.slice(0, 12),
+      adapterMode: input.adapterMode,
+      createdByAdmin: input.createdByAdmin,
+      ...(input.executedAt ? { executedAt: input.executedAt } : {}),
+    };
+
+    const createdRaw = await this.requestRepo.createContentRequest({
+      userId: input.actorAdminId,
+      title: input.lotteryTitle,
+      description: `sms_campaign:${input.campaignType}:${input.lotteryId}`,
+      link: null,
+      status:
+        input.status === 'sent_preview'
+          ? ContentRequestStatus.Done
+          : input.status === 'cancelled'
+            ? ContentRequestStatus.Rejected
+            : ContentRequestStatus.Submitted,
+      adminNote: null,
+      linkedContentId: null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      recordType: 'club_sms_campaign',
+      payloadJson: JSON.stringify(storedPayload),
+    });
+
+    return toClubSmsCampaign(createdRaw)!;
+  }
+
+  public async updateSmsCampaignRecord(
+    campaignId: number,
+    patch: { messageText: string; scheduledAt: string },
+    now?: Date,
+  ): Promise<ClubSmsCampaign | null> {
+    const effectiveNow = now ?? this.clock.now();
+    const raw = await this.requestRepo.getContentRequestById(campaignId);
+    if (!raw || raw.recordType !== 'club_sms_campaign') {
+      return null;
+    }
+    const existing = toClubSmsCampaign(raw);
+    if (!existing || existing.status !== 'scheduled_for_server') {
+      return null;
+    }
+    const nextPayload: ClubSmsCampaignStoredPayload = {
+      lotteryId: existing.lotteryId,
+      lotteryTitle: existing.lotteryTitle,
+      campaignType: existing.campaignType,
+      audienceLabel: existing.audienceLabel,
+      messageText: patch.messageText,
+      dispatchMode: existing.dispatchMode,
+      scheduledAt: patch.scheduledAt,
+      campaignStatus: existing.status,
+      totalAudienceCount: existing.totalAudienceCount,
+      validPhoneCount: existing.validPhoneCount,
+      missingPhoneCount: existing.missingPhoneCount,
+      sampleMaskedRecipients: existing.sampleMaskedRecipients,
+      adapterMode: existing.adapterMode,
+      createdByAdmin: existing.createdByAdmin,
+      ...(existing.executedAt ? { executedAt: existing.executedAt } : {}),
+    };
+    const updatedRaw: ContentRequestItem = {
+      ...raw,
+      updatedAt: effectiveNow.toISOString(),
+      payloadJson: JSON.stringify(nextPayload),
+    };
+    await this.requestRepo.updateContentRequest(updatedRaw);
+    return toClubSmsCampaign(updatedRaw);
+  }
+
+  public async cancelSmsCampaignRecord(
+    campaignId: number,
+    now?: Date,
+  ): Promise<ClubSmsCampaign | null> {
+    const effectiveNow = now ?? this.clock.now();
+    const raw = await this.requestRepo.getContentRequestById(campaignId);
+    if (!raw || raw.recordType !== 'club_sms_campaign') {
+      return null;
+    }
+    const existing = toClubSmsCampaign(raw);
+    if (!existing || existing.status !== 'scheduled_for_server') {
+      return null;
+    }
+    const nextPayload: ClubSmsCampaignStoredPayload = {
+      lotteryId: existing.lotteryId,
+      lotteryTitle: existing.lotteryTitle,
+      campaignType: existing.campaignType,
+      audienceLabel: existing.audienceLabel,
+      messageText: existing.messageText,
+      dispatchMode: existing.dispatchMode,
+      ...(existing.scheduledAt ? { scheduledAt: existing.scheduledAt } : {}),
+      campaignStatus: 'cancelled',
+      totalAudienceCount: existing.totalAudienceCount,
+      validPhoneCount: existing.validPhoneCount,
+      missingPhoneCount: existing.missingPhoneCount,
+      sampleMaskedRecipients: existing.sampleMaskedRecipients,
+      adapterMode: existing.adapterMode,
+      createdByAdmin: existing.createdByAdmin,
+      ...(existing.executedAt ? { executedAt: existing.executedAt } : {}),
+    };
+    const updatedRaw: ContentRequestItem = {
+      ...raw,
+      status: ContentRequestStatus.Rejected,
+      updatedAt: effectiveNow.toISOString(),
+      payloadJson: JSON.stringify(nextPayload),
+    };
+    await this.requestRepo.updateContentRequest(updatedRaw);
+    return toClubSmsCampaign(updatedRaw);
   }
 }

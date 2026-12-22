@@ -5,6 +5,7 @@ import type { ILogger } from '../abstractions/ILogger';
 import type { AppUser } from '../domain/auth';
 import type { ContentFormat } from '../domain/content';
 import {
+  EXTENSION_CLUB_LOTTERIES_KEY,
   EXTENSION_CLUB_RULES_CONFIG_KEY,
   EXTENSION_CLUB_STORE_ENABLED_KEY,
   EXTENSION_CLUB_STORE_ITEMS_KEY,
@@ -13,10 +14,21 @@ import {
   parseExtensionBooleanSetting,
 } from './extensionSettingsService';
 import {
+  SMS_OTP_SETTING_KEYS,
+  type SmsNotificationBatchInput,
+  type SmsNotificationBatchResult,
+  type SmsOtpAdapterMode,
+} from '../ports/smsOtpAdapter';
+import { maskIranianMobile, normalizeIranianMobile } from './phoneNormalizer';
+import {
+  aggregateLotteryParticipants,
+  parseClubLotteriesConfigJson,
   parseClubRulesConfigJson,
   parseClubStoreItemsJson,
   parseClubWheelConfigJson,
   sanitizeClubText,
+  serializeClubLotteriesConfig,
+  validateClubLotteryInput,
   validateClubRulesInput,
   validateClubStoreItemInput,
   validateClubWheelConfigInput,
@@ -26,10 +38,22 @@ import {
   type ClubDailyQuotaSummary,
   type ClubDailyStreakState,
   type ClubLedgerEntry,
+  type ClubLotteriesConfig,
+  type ClubLottery,
+  type ClubLotteryCancelOutcome,
+  type ClubLotteryDrawOutcome,
+  type ClubLotteryEntryOutcome,
+  type ClubLotteryInput,
+  type ClubLotteryParticipantSummary,
+  type ClubLotteryTicket,
   type ClubOrder,
   type ClubOrderSource,
   type ClubOrderStatus,
   type ClubRulesConfig,
+  type ClubSmsAudiencePreview,
+  type ClubSmsCampaign,
+  type ClubSmsCampaignType,
+  type ClubSmsDispatchMode,
   type ClubStoreItem,
   type ClubStoreItemInput,
   type ClubStorePurchaseOutcome,
@@ -41,12 +65,26 @@ import {
 import { validateClubDigitalFileBytes } from './clubStoreImageService';
 import { PermissionPolicyService } from './permissionPolicyService';
 
+export interface ClubSmsDispatcher {
+  getConfigAsync(): Promise<{ mode: SmsOtpAdapterMode }>;
+  dispatchNotificationBatchAsync(
+    input: SmsNotificationBatchInput,
+  ): Promise<SmsNotificationBatchResult>;
+}
+
+export interface ClubSmsAdapterStatus {
+  mode: SmsOtpAdapterMode;
+  providerLabel: string;
+}
+
 export interface ClubServiceDependencies {
   adapter: ClubBackendAdapter;
   adminRepository: IAdminRepository;
   extensionSettingsService: ExtensionSettingsService;
   permissionPolicyService: PermissionPolicyService;
   fileStorage?: IFileStorage;
+  /** Optional lazy getter for existing Stage 47 OtpAuthService / SMS adapter */
+  getSmsDispatcher?: () => ClubSmsDispatcher;
   clock: IClock;
   logger: ILogger;
 }
@@ -85,6 +123,11 @@ export interface ClubUserDashboardData {
   wheelConfig: ClubWheelConfig;
   wheelStatus: ClubWheelUserStatus;
   orders: ClubOrder[];
+  lotteriesEnabled: boolean;
+  lotteries: ClubLottery[];
+  lotteryTotalTicketsById: Record<string, number>;
+  lotteryParticipantCountsById: Record<string, number>;
+  userTicketsByLotteryId: Record<string, number>;
 }
 
 export interface ClubAdminOrdersFilter {
@@ -150,6 +193,7 @@ export class ClubService {
   private readonly extensionSettingsService: ExtensionSettingsService;
   private readonly permissionPolicyService: PermissionPolicyService;
   private readonly fileStorage?: IFileStorage;
+  private readonly getSmsDispatcher?: () => ClubSmsDispatcher;
   private readonly clock: IClock;
   private readonly logger: ILogger;
 
@@ -159,6 +203,7 @@ export class ClubService {
     this.extensionSettingsService = deps.extensionSettingsService;
     this.permissionPolicyService = deps.permissionPolicyService;
     this.fileStorage = deps.fileStorage;
+    this.getSmsDispatcher = deps.getSmsDispatcher;
     this.clock = deps.clock;
     this.logger = deps.logger;
   }
@@ -260,23 +305,75 @@ export class ClubService {
     }
 
     const effectiveNow = now ?? this.clock.now();
-    const [rules, storeEnabled, allStoreItems, wheelConfig] = await Promise.all([
-      this.getRulesConfigAsync(),
-      this.getStoreEnabledAsync(),
-      this.listStoreItemsAsync(),
-      this.getWheelConfigAsync(),
-    ]);
-    const [balance, streakState, quotaToday, ledger, orders, wheelStatus] =
+    const [rules, storeEnabled, allStoreItems, wheelConfig, lotteriesConfig] =
       await Promise.all([
-        this.adapter.getUserBalance(actor.id),
-        this.adapter.getDailyStreakState(actor.id, rules, effectiveNow),
-        this.adapter.getDailyQuotaSummary(actor.id, effectiveNow),
-        this.adapter.listUserLedger(actor.id),
-        this.adapter.listUserOrders(actor.id),
-        this.adapter.getWheelUserStatus(actor.id, wheelConfig, effectiveNow),
+        this.getRulesConfigAsync(),
+        this.getStoreEnabledAsync(),
+        this.listStoreItemsAsync(),
+        this.getWheelConfigAsync(),
+        this.getLotteriesConfigAsync(),
       ]);
+    const [
+      balance,
+      streakState,
+      quotaToday,
+      ledger,
+      orders,
+      wheelStatus,
+      allLotteryTickets,
+    ] = await Promise.all([
+      this.adapter.getUserBalance(actor.id),
+      this.adapter.getDailyStreakState(actor.id, rules, effectiveNow),
+      this.adapter.getDailyQuotaSummary(actor.id, effectiveNow),
+      this.adapter.listUserLedger(actor.id),
+      this.adapter.listUserOrders(actor.id),
+      this.adapter.getWheelUserStatus(actor.id, wheelConfig, effectiveNow),
+      this.adapter.listLotteryTickets(),
+    ]);
 
     const activeStoreItems = allStoreItems.filter((item) => item.isActive);
+    const statusPriority: Record<ClubLottery['status'], number> = {
+      open: 0,
+      closed: 1,
+      drawn: 2,
+      draft: 3,
+      cancelled: 4,
+    };
+    const publicLotteries = lotteriesConfig.lotteries
+      .filter(
+        (lot) =>
+          lot.status === 'open' || lot.status === 'closed' || lot.status === 'drawn',
+      )
+      .sort((a, b) => {
+        if (statusPriority[a.status] !== statusPriority[b.status]) {
+          return statusPriority[a.status] - statusPriority[b.status];
+        }
+        return Date.parse(b.drawAt) - Date.parse(a.drawAt);
+      });
+
+    const lotteryTotalTicketsById: Record<string, number> = {};
+    const lotteryParticipantCountsById: Record<string, number> = {};
+    const userTicketsByLotteryId: Record<string, number> = {};
+    const participantsByLottery = new Map<string, Set<number>>();
+
+    for (const ticket of allLotteryTickets) {
+      if (ticket.refunded) continue;
+      lotteryTotalTicketsById[ticket.lotteryId] =
+        (lotteryTotalTicketsById[ticket.lotteryId] ?? 0) + ticket.ticketCount;
+      let userSet = participantsByLottery.get(ticket.lotteryId);
+      if (!userSet) {
+        userSet = new Set<number>();
+        participantsByLottery.set(ticket.lotteryId, userSet);
+      }
+      userSet.add(ticket.userId);
+      if (ticket.userId === actor.id) {
+        userTicketsByLotteryId[ticket.lotteryId] =
+          (userTicketsByLotteryId[ticket.lotteryId] ?? 0) + ticket.ticketCount;
+      }
+    }
+    for (const [lotId, userSet] of participantsByLottery.entries()) {
+      lotteryParticipantCountsById[lotId] = userSet.size;
+    }
 
     return {
       ok: true,
@@ -294,6 +391,11 @@ export class ClubService {
         wheelConfig,
         wheelStatus,
         orders,
+        lotteriesEnabled: lotteriesConfig.lotteriesEnabled,
+        lotteries: publicLotteries,
+        lotteryTotalTicketsById,
+        lotteryParticipantCountsById,
+        userTicketsByLotteryId,
       },
     };
   }
@@ -1518,5 +1620,766 @@ export class ClubService {
     });
 
     return { ok: true, statusCode: 201, data: outcome };
+  }
+
+  // =========================================================================
+  // Part 4-C: Multi-Winner Lotteries (All Age Groups)
+  // =========================================================================
+
+  public async getLotteriesConfigAsync(): Promise<ClubLotteriesConfig> {
+    const setting = await this.adminRepository.getSiteSettingByKey(
+      EXTENSION_CLUB_LOTTERIES_KEY,
+    );
+    return parseClubLotteriesConfigJson(setting?.value);
+  }
+
+  private async persistLotteriesConfigAsync(
+    config: ClubLotteriesConfig,
+  ): Promise<void> {
+    await this.adminRepository.upsertSiteSettings([
+      {
+        key: EXTENSION_CLUB_LOTTERIES_KEY,
+        value: serializeClubLotteriesConfig(config),
+      },
+    ]);
+  }
+
+  public async setLotteriesEnabledAsync(
+    actor: AppUser | null,
+    enabled: boolean,
+  ): Promise<ClubServiceResult<boolean>> {
+    const auth = await this.authorizeClubAdminAsync(actor);
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    const current = await this.getLotteriesConfigAsync();
+    await this.persistLotteriesConfigAsync({
+      ...current,
+      lotteriesEnabled: Boolean(enabled),
+    });
+
+    this.logger.info('ADMIN_CLUB_LOTTERIES_ENABLED_UPDATED', {
+      actorId: actor.id,
+      enabled: Boolean(enabled),
+    });
+
+    return { ok: true, statusCode: 200, data: Boolean(enabled) };
+  }
+
+  public async saveLotteryAsync(
+    actor: AppUser | null,
+    input: ClubLotteryInput,
+  ): Promise<ClubServiceResult<ClubLottery>> {
+    const auth = await this.authorizeClubAdminAsync(actor);
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    const current = await this.getLotteriesConfigAsync();
+    const existing = input.id
+      ? current.lotteries.find((l) => l.id === input.id)
+      : undefined;
+    const nowIso = this.clock.nowUtcIso();
+    const validation = validateClubLotteryInput(input, nowIso, existing);
+    if (!validation.valid) {
+      const errorKeyMap: Record<string, string> = {
+        INVALID_LOTTERY_IMAGE: 'admin.club.store.imageError.invalidImage',
+        LOTTERY_IMMUTABLE: 'admin.club.lottery.error.immutable',
+      };
+      return {
+        ok: false,
+        statusCode: 400,
+        errorCode: validation.errorCode,
+        messageKey:
+          errorKeyMap[validation.errorCode] ??
+          'admin.club.lottery.error.invalidLottery',
+      };
+    }
+
+    const nextLotteries = existing
+      ? current.lotteries.map((l) =>
+          l.id === existing.id ? validation.normalized : l,
+        )
+      : [validation.normalized, ...current.lotteries];
+
+    await this.persistLotteriesConfigAsync({
+      ...current,
+      lotteries: nextLotteries,
+    });
+
+    this.logger.info('ADMIN_CLUB_LOTTERY_SAVED', {
+      actorId: actor.id,
+      lotteryId: validation.normalized.id,
+      winnerCount: validation.normalized.winnerCount,
+      status: validation.normalized.status,
+    });
+
+    return {
+      ok: true,
+      statusCode: existing ? 200 : 201,
+      data: validation.normalized,
+    };
+  }
+
+  public async listAllLotteryTicketsAdminAsync(
+    actor: AppUser | null,
+  ): Promise<ClubServiceResult<ClubLotteryTicket[]>> {
+    const auth = await this.authorizeClubAdminAsync(actor);
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    const tickets = await this.adapter.listLotteryTickets();
+    return { ok: true, statusCode: 200, data: tickets };
+  }
+
+  public async listLotteryParticipantsAsync(
+    actor: AppUser | null,
+    lotteryId: string,
+  ): Promise<ClubServiceResult<ClubLotteryParticipantSummary[]>> {
+    const auth = await this.authorizeClubAdminAsync(actor);
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    const tickets = await this.adapter.listLotteryTickets(lotteryId);
+    const participants = aggregateLotteryParticipants(tickets);
+    return { ok: true, statusCode: 200, data: participants };
+  }
+
+  public async enterLotteryAsync(
+    actor: AppUser | null,
+    input: { lotteryId: string; ticketCount: number },
+    now?: Date,
+  ): Promise<ClubServiceResult<ClubLotteryEntryOutcome>> {
+    const clubEnabled = await this.isClubModuleEnabledAsync();
+    if (!clubEnabled) {
+      return {
+        ok: false,
+        statusCode: 403,
+        errorCode: 'CLUB_DISABLED',
+        messageKey: 'club.disabled.body',
+      };
+    }
+    const config = await this.getLotteriesConfigAsync();
+    if (!config.lotteriesEnabled) {
+      return {
+        ok: false,
+        statusCode: 403,
+        errorCode: 'LOTTERIES_DISABLED',
+        messageKey: 'club.lottery.disabled',
+      };
+    }
+    if (!this.isAuthenticatedActiveUser(actor)) {
+      return {
+        ok: false,
+        statusCode: 401,
+        errorCode: 'AUTH_REQUIRED',
+        messageKey: 'club.guest.title',
+      };
+    }
+
+    const outcome = await this.adapter.enterLottery(
+      {
+        userId: actor.id,
+        userDisplayName: actor.displayName,
+        lotteryId: input.lotteryId,
+        ticketCount: input.ticketCount,
+      },
+      config.lotteries,
+      now ?? this.clock.now(),
+    );
+
+    if (!outcome.ok || !outcome.entered) {
+      const msgMap: Record<string, string> = {
+        INSUFFICIENT_BALANCE: 'club.lottery.error.insufficientBalance',
+        MAX_TICKETS_EXCEEDED: 'club.lottery.error.maxTicketsExceeded',
+        LOTTERY_NOT_OPEN: 'club.lottery.error.notOpen',
+        LOTTERY_NOT_FOUND: 'club.lottery.error.notFound',
+      };
+      return {
+        ok: false,
+        statusCode: outcome.reasonCode === 'LOTTERY_NOT_FOUND' ? 404 : 400,
+        errorCode: outcome.reasonCode ?? 'LOTTERY_ENTRY_FAILED',
+        messageKey:
+          (outcome.reasonCode ? msgMap[outcome.reasonCode] : undefined) ??
+          'club.lottery.error.entryFailed',
+        data: outcome,
+      };
+    }
+
+    this.logger.info('CLUB_LOTTERY_TICKETS_PURCHASED', {
+      userId: actor.id,
+      lotteryId: input.lotteryId,
+      ticketCount: input.ticketCount,
+      newBalance: outcome.newBalance,
+    });
+
+    return { ok: true, statusCode: 201, data: outcome };
+  }
+
+  public async executeLotteryDrawAsync(
+    actor: AppUser | null,
+    lotteryId: string,
+    now?: Date,
+    randomFn?: () => number,
+  ): Promise<ClubServiceResult<ClubLotteryDrawOutcome>> {
+    const auth = await this.authorizeClubAdminAsync(actor);
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    const config = await this.getLotteriesConfigAsync();
+    const outcome = await this.adapter.executeLotteryDraw(
+      lotteryId,
+      config.lotteries,
+      async (nextLotteries) => {
+        await this.persistLotteriesConfigAsync({
+          ...config,
+          lotteries: nextLotteries,
+        });
+      },
+      now ?? this.clock.now(),
+      randomFn,
+    );
+
+    if (!outcome.ok) {
+      const msgMap: Record<string, string> = {
+        ALREADY_DRAWN: 'admin.club.lottery.error.alreadyDrawn',
+        NO_PARTICIPANTS: 'admin.club.lottery.error.noParticipants',
+        LOTTERY_CANCELLED: 'admin.club.lottery.error.cancelled',
+      };
+      return {
+        ok: false,
+        statusCode: outcome.reasonCode === 'LOTTERY_NOT_FOUND' ? 404 : 400,
+        errorCode: outcome.reasonCode ?? 'DRAW_FAILED',
+        messageKey:
+          (outcome.reasonCode ? msgMap[outcome.reasonCode] : undefined) ??
+          'admin.club.lottery.error.drawFailed',
+        data: outcome,
+      };
+    }
+
+    this.logger.info('ADMIN_CLUB_LOTTERY_DRAWN', {
+      actorId: actor.id,
+      lotteryId,
+      winnersCount: outcome.winners.length,
+      ordersCreated: outcome.createdOrders.length,
+    });
+
+    return { ok: true, statusCode: 200, data: outcome };
+  }
+
+  public async cancelLotteryAsync(
+    actor: AppUser | null,
+    lotteryId: string,
+    refundTickets: boolean,
+    now?: Date,
+  ): Promise<ClubServiceResult<ClubLotteryCancelOutcome>> {
+    const auth = await this.authorizeClubAdminAsync(actor);
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    const config = await this.getLotteriesConfigAsync();
+    const outcome = await this.adapter.cancelLottery(
+      lotteryId,
+      refundTickets,
+      config.lotteries,
+      async (nextLotteries) => {
+        await this.persistLotteriesConfigAsync({
+          ...config,
+          lotteries: nextLotteries,
+        });
+      },
+      now ?? this.clock.now(),
+    );
+
+    if (!outcome.ok) {
+      return {
+        ok: false,
+        statusCode: outcome.reasonCode === 'LOTTERY_NOT_FOUND' ? 404 : 400,
+        errorCode: outcome.reasonCode ?? 'CANCEL_FAILED',
+        messageKey:
+          outcome.reasonCode === 'CANNOT_CANCEL_DRAWN'
+            ? 'admin.club.lottery.error.cannotCancelDrawn'
+            : 'admin.club.lottery.error.cancelFailed',
+        data: outcome,
+      };
+    }
+
+    this.logger.info('ADMIN_CLUB_LOTTERY_CANCELLED', {
+      actorId: actor.id,
+      lotteryId,
+      refundTickets,
+      refundedTicketsCount: outcome.refundedTicketsCount,
+      refundedCoinsTotal: outcome.refundedCoinsTotal,
+    });
+
+    return { ok: true, statusCode: 200, data: outcome };
+  }
+
+  // =========================================================================
+  // Part 4-C: Dual SMS Campaign System (Immediate + Scheduled, Stage 47 Adapter)
+  // =========================================================================
+
+  private async resolveSmsAdapterStatusAsync(): Promise<ClubSmsAdapterStatus> {
+    if (this.getSmsDispatcher) {
+      try {
+        const cfg = await this.getSmsDispatcher().getConfigAsync();
+        const mode: SmsOtpAdapterMode =
+          cfg.mode === 'backend_http' ? 'backend_http' : 'mock_local';
+        return {
+          mode,
+          providerLabel:
+            mode === 'backend_http'
+              ? 'Backend HTTP SMS Gateway (Chabokan)'
+              : 'Mock Local SMS Preview',
+        };
+      } catch {
+        // Fallback to SiteSettings read below
+      }
+    }
+    const modeSetting = await this.adminRepository.getSiteSettingByKey(
+      SMS_OTP_SETTING_KEYS.MODE,
+    );
+    const mode: SmsOtpAdapterMode =
+      modeSetting?.value === 'backend_http' ? 'backend_http' : 'mock_local';
+    return {
+      mode,
+      providerLabel:
+        mode === 'backend_http'
+          ? 'Backend HTTP SMS Gateway (Chabokan)'
+          : 'Mock Local SMS Preview',
+    };
+  }
+
+  public async getSmsAdapterStatusAsync(
+    actor: AppUser | null,
+  ): Promise<ClubServiceResult<ClubSmsAdapterStatus>> {
+    const auth = await this.authorizeClubAdminAsync(actor);
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+    const status = await this.resolveSmsAdapterStatusAsync();
+    return { ok: true, statusCode: 200, data: status };
+  }
+
+  private async buildSmsAudiencePreviewInternalAsync(
+    lottery: ClubLottery,
+    campaignType: ClubSmsCampaignType,
+  ): Promise<ClubSmsAudiencePreview> {
+    const allUsers =
+      typeof this.adminRepository.getAllUsers === 'function'
+        ? await this.adminRepository.getAllUsers()
+        : [];
+    const userById = new Map<number, AppUser>();
+    for (const user of allUsers) {
+      userById.set(user.id, user);
+    }
+
+    let targetUsers: Array<{ userId: number; user?: AppUser }> = [];
+
+    if (campaignType === 'lottery_announcement') {
+      targetUsers = allUsers
+        .filter((u) => u.isActive && !u.isDeleted && u.role === 'Member')
+        .map((u) => ({ userId: u.id, user: u }));
+    } else {
+      const tickets = await this.adapter.listLotteryTickets(lottery.id);
+      const participants = aggregateLotteryParticipants(tickets);
+      targetUsers = participants.map((p) => ({
+        userId: p.userId,
+        user: userById.get(p.userId),
+      }));
+    }
+
+    let validPhoneCount = 0;
+    let missingPhoneCount = 0;
+    const sampleMaskedRecipients: string[] = [];
+
+    for (const entry of targetUsers) {
+      const rawPhone =
+        entry.user?.mobile ??
+        entry.user?.normalizedPhoneNumber ??
+        entry.user?.phoneNumber ??
+        null;
+      const normalized = normalizeIranianMobile(rawPhone);
+      if (normalized) {
+        validPhoneCount += 1;
+        if (sampleMaskedRecipients.length < 8) {
+          sampleMaskedRecipients.push(maskIranianMobile(normalized));
+        }
+      } else {
+        missingPhoneCount += 1;
+      }
+    }
+
+    return {
+      lotteryId: lottery.id,
+      lotteryTitle: lottery.title,
+      campaignType,
+      totalAudienceCount: targetUsers.length,
+      validPhoneCount,
+      missingPhoneCount,
+      sampleMaskedRecipients,
+    };
+  }
+
+  public async previewSmsAudienceAsync(
+    actor: AppUser | null,
+    lotteryId: string,
+    campaignType: ClubSmsCampaignType,
+  ): Promise<ClubServiceResult<ClubSmsAudiencePreview>> {
+    const auth = await this.authorizeClubAdminAsync(actor);
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    const config = await this.getLotteriesConfigAsync();
+    const lottery = config.lotteries.find((l) => l.id === lotteryId);
+    if (!lottery) {
+      return {
+        ok: false,
+        statusCode: 404,
+        errorCode: 'LOTTERY_NOT_FOUND',
+        messageKey: 'admin.club.sms.error.lotteryNotFound',
+      };
+    }
+
+    const preview = await this.buildSmsAudiencePreviewInternalAsync(
+      lottery,
+      campaignType,
+    );
+    return { ok: true, statusCode: 200, data: preview };
+  }
+
+  public async listSmsCampaignsAsync(
+    actor: AppUser | null,
+  ): Promise<ClubServiceResult<ClubSmsCampaign[]>> {
+    const auth = await this.authorizeClubAdminAsync(actor);
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    const campaigns = await this.adapter.listSmsCampaigns();
+    return { ok: true, statusCode: 200, data: campaigns };
+  }
+
+  private sanitizeSmsMessage(raw: string): string {
+    return String(raw ?? '')
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+      .replace(/[<>]/g, '')
+      .trim()
+      .slice(0, 1000);
+  }
+
+  private resolveSmsTemplatePlaceholders(
+    rawMessage: string,
+    lottery: ClubLottery,
+  ): string {
+    let drawDateFormatted = lottery.drawAt;
+    try {
+      drawDateFormatted = new Intl.DateTimeFormat('fa-IR', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }).format(new Date(lottery.drawAt));
+    } catch {
+      drawDateFormatted = lottery.drawAt;
+    }
+    return rawMessage
+      .replace(/\{title\}/g, lottery.title)
+      .replace(/\{prize\}/g, lottery.prizeTitle)
+      .replace(/\{drawDate\}/g, drawDateFormatted);
+  }
+
+  public async createLotterySmsCampaignAsync(
+    actor: AppUser | null,
+    input: {
+      lotteryId: string;
+      campaignType: ClubSmsCampaignType;
+      messageText: string;
+      dispatchMode: ClubSmsDispatchMode;
+      scheduledAt?: string;
+    },
+    now?: Date,
+  ): Promise<ClubServiceResult<ClubSmsCampaign>> {
+    const auth = await this.authorizeClubAdminAsync(actor);
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    const effectiveNow = now ?? this.clock.now();
+    const config = await this.getLotteriesConfigAsync();
+    const lottery = config.lotteries.find((l) => l.id === input.lotteryId);
+    if (!lottery) {
+      return {
+        ok: false,
+        statusCode: 404,
+        errorCode: 'LOTTERY_NOT_FOUND',
+        messageKey: 'admin.club.sms.error.lotteryNotFound',
+      };
+    }
+
+    if (input.campaignType === 'lottery_result' && lottery.status !== 'drawn') {
+      return {
+        ok: false,
+        statusCode: 400,
+        errorCode: 'LOTTERY_NOT_DRAWN',
+        messageKey: 'admin.club.sms.error.lotteryNotDrawn',
+      };
+    }
+
+    const cleanedRaw = this.sanitizeSmsMessage(input.messageText);
+    if (cleanedRaw.length < 5) {
+      return {
+        ok: false,
+        statusCode: 400,
+        errorCode: 'INVALID_MESSAGE_TEXT',
+        messageKey: 'admin.club.sms.error.invalidMessage',
+      };
+    }
+
+    let scheduledAtIso: string | undefined;
+    if (input.dispatchMode === 'scheduled') {
+      const parsedMs = Date.parse((input.scheduledAt ?? '').trim());
+      if (!Number.isFinite(parsedMs) || parsedMs <= effectiveNow.getTime()) {
+        return {
+          ok: false,
+          statusCode: 400,
+          errorCode: 'INVALID_SCHEDULED_TIME',
+          messageKey: 'admin.club.sms.error.invalidScheduledTime',
+        };
+      }
+      scheduledAtIso = new Date(parsedMs).toISOString();
+    }
+
+    const resolvedMessage = this.resolveSmsTemplatePlaceholders(
+      cleanedRaw,
+      lottery,
+    );
+    const audience = await this.buildSmsAudiencePreviewInternalAsync(
+      lottery,
+      input.campaignType,
+    );
+    const adapterStatus = await this.resolveSmsAdapterStatusAsync();
+
+    let effectiveAdapterMode: string = adapterStatus.mode;
+    let executedAtIso: string | undefined;
+
+    if (input.dispatchMode === 'immediate') {
+      if (this.getSmsDispatcher) {
+        const dispatchResult =
+          await this.getSmsDispatcher().dispatchNotificationBatchAsync({
+            campaignType: input.campaignType,
+            lotteryId: lottery.id,
+            maskedRecipients: audience.sampleMaskedRecipients,
+            recipientCount: audience.validPhoneCount,
+            messageText: resolvedMessage,
+          });
+        effectiveAdapterMode = dispatchResult.adapterMode;
+      }
+      executedAtIso = effectiveNow.toISOString();
+    }
+
+    const audienceLabel =
+      input.campaignType === 'lottery_announcement'
+        ? 'همه اعضای فعال دارای حساب کاربری'
+        : `شرکت‌کنندگان قرعه‌کشی «${lottery.title}»`;
+
+    const campaign = await this.adapter.createSmsCampaignRecord(
+      {
+        actorAdminId: actor.id,
+        createdByAdmin: actor.displayName || `#${actor.id}`,
+        lotteryId: lottery.id,
+        lotteryTitle: lottery.title,
+        campaignType: input.campaignType,
+        audienceLabel,
+        messageText: resolvedMessage,
+        dispatchMode: input.dispatchMode,
+        ...(scheduledAtIso ? { scheduledAt: scheduledAtIso } : {}),
+        status:
+          input.dispatchMode === 'immediate'
+            ? 'sent_preview'
+            : 'scheduled_for_server',
+        totalAudienceCount: audience.totalAudienceCount,
+        validPhoneCount: audience.validPhoneCount,
+        missingPhoneCount: audience.missingPhoneCount,
+        sampleMaskedRecipients: audience.sampleMaskedRecipients,
+        adapterMode: effectiveAdapterMode,
+        ...(executedAtIso ? { executedAt: executedAtIso } : {}),
+      },
+      effectiveNow,
+    );
+
+    this.logger.info('ADMIN_CLUB_SMS_CAMPAIGN_CREATED', {
+      actorId: actor.id,
+      campaignId: campaign.id,
+      lotteryId: lottery.id,
+      campaignType: input.campaignType,
+      dispatchMode: input.dispatchMode,
+      validPhoneCount: audience.validPhoneCount,
+    });
+
+    return { ok: true, statusCode: 201, data: campaign };
+  }
+
+  public async updateScheduledSmsCampaignAsync(
+    actor: AppUser | null,
+    campaignId: number,
+    input: { messageText: string; scheduledAt: string },
+    now?: Date,
+  ): Promise<ClubServiceResult<ClubSmsCampaign>> {
+    const auth = await this.authorizeClubAdminAsync(actor);
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    const effectiveNow = now ?? this.clock.now();
+    const cleanedMessage = this.sanitizeSmsMessage(input.messageText);
+    if (cleanedMessage.length < 5) {
+      return {
+        ok: false,
+        statusCode: 400,
+        errorCode: 'INVALID_MESSAGE_TEXT',
+        messageKey: 'admin.club.sms.error.invalidMessage',
+      };
+    }
+    const parsedMs = Date.parse((input.scheduledAt ?? '').trim());
+    if (!Number.isFinite(parsedMs) || parsedMs <= effectiveNow.getTime()) {
+      return {
+        ok: false,
+        statusCode: 400,
+        errorCode: 'INVALID_SCHEDULED_TIME',
+        messageKey: 'admin.club.sms.error.invalidScheduledTime',
+      };
+    }
+
+    const updated = await this.adapter.updateSmsCampaignRecord(
+      campaignId,
+      {
+        messageText: cleanedMessage,
+        scheduledAt: new Date(parsedMs).toISOString(),
+      },
+      effectiveNow,
+    );
+    if (!updated) {
+      return {
+        ok: false,
+        statusCode: 400,
+        errorCode: 'CAMPAIGN_NOT_EDITABLE',
+        messageKey: 'admin.club.sms.error.notEditable',
+      };
+    }
+
+    this.logger.info('ADMIN_CLUB_SMS_CAMPAIGN_UPDATED', {
+      actorId: actor.id,
+      campaignId,
+    });
+
+    return { ok: true, statusCode: 200, data: updated };
+  }
+
+  public async cancelScheduledSmsCampaignAsync(
+    actor: AppUser | null,
+    campaignId: number,
+    now?: Date,
+  ): Promise<ClubServiceResult<ClubSmsCampaign>> {
+    const auth = await this.authorizeClubAdminAsync(actor);
+    if (!auth.allowed || !actor) {
+      return {
+        ok: false,
+        statusCode: auth.statusCode,
+        errorCode: auth.statusCode === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+        messageKey:
+          auth.statusCode === 404 ? 'notFound.title' : 'admin.forbidden.title',
+      };
+    }
+
+    const cancelled = await this.adapter.cancelSmsCampaignRecord(
+      campaignId,
+      now ?? this.clock.now(),
+    );
+    if (!cancelled) {
+      return {
+        ok: false,
+        statusCode: 400,
+        errorCode: 'CAMPAIGN_NOT_CANCELLABLE',
+        messageKey: 'admin.club.sms.error.notEditable',
+      };
+    }
+
+    this.logger.info('ADMIN_CLUB_SMS_CAMPAIGN_CANCELLED', {
+      actorId: actor.id,
+      campaignId,
+    });
+
+    return { ok: true, statusCode: 200, data: cancelled };
   }
 }

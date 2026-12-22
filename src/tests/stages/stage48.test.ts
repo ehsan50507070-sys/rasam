@@ -5295,4 +5295,631 @@ export const stage48Tests: readonly UnitTestCase[] = [
       );
     },
   },
+  {
+    id: 'stage48.uxPack4CLotteriesAndSms',
+    nameKey: 'tests.stage48.uxPack4CLotteriesAndSms.name',
+    descriptionKey: 'tests.stage48.uxPack4CLotteriesAndSms.desc',
+    run: async () => {
+      // 1. Immutable guardrails stay locked
+      assert(
+        DATABASE_MIGRATIONS.length === 35,
+        `DB_VERSION must stay 35, got ${DATABASE_MIGRATIONS.length}`,
+      );
+      assert(
+        FEATURE_FLAG_KEYS.length === 7,
+        `FEATURE_FLAG_KEYS must stay 7, got ${FEATURE_FLAG_KEYS.length}`,
+      );
+      assert(
+        ALL_PERMISSION_KEYS.length === 10,
+        `ALL_PERMISSION_KEYS must stay 10, got ${ALL_PERMISSION_KEYS.length}`,
+      );
+
+      let currentNow = new Date('2026-08-10T10:00:00.000Z');
+      const fakeClock: IClock = {
+        now: () => new Date(currentNow.getTime()),
+        nowUtcIso: () => currentNow.toISOString(),
+        nowJalali: () => '1405/05/19 13:30',
+        toJalali: () => '1405/05/19 13:30',
+      };
+      const noopLogger = {
+        debug: () => undefined,
+        info: () => undefined,
+        warn: () => undefined,
+        error: () => undefined,
+      } as unknown as ILogger;
+
+      const settingsMap = new Map<string, SiteSetting>();
+      settingsMap.set(EXTENSION_CLUB_MODULE_ENABLED_KEY, {
+        key: EXTENSION_CLUB_MODULE_ENABLED_KEY,
+        value: '1',
+      });
+
+      const makeUser = (
+        id: number,
+        displayName: string,
+        role: AppUser['role'],
+        opts: {
+          mobile?: string;
+          phoneNumber?: string | null;
+          isActive?: boolean;
+          isDeleted?: boolean;
+        } = {},
+      ): AppUser => ({
+        id,
+        email: `u${id}@rassam.test`,
+        normalizedEmail: `U${id}@RASSAM.TEST`,
+        emailConfirmed: true,
+        phoneNumber: opts.phoneNumber ?? null,
+        normalizedPhoneNumber: opts.phoneNumber ?? null,
+        phoneNumberConfirmed: Boolean(opts.mobile || opts.phoneNumber),
+        passwordHash: null,
+        passwordSalt: null,
+        displayName,
+        ageGroupId: 2,
+        personalizationEnabled: true,
+        mustChangePassword: false,
+        isActive: opts.isActive ?? true,
+        isDeleted: opts.isDeleted ?? false,
+        role,
+        failedLoginCount: 0,
+        lockoutEnd: null,
+        createdAt: currentNow.toISOString(),
+        lastLoginAt: null,
+        ...(opts.mobile ? { mobile: opts.mobile } : {}),
+      });
+
+      const superAdminActor = makeUser(1, 'مدیر کل رسام', 'SuperAdmin', {
+        mobile: '09120000001',
+      });
+      const member1 = makeUser(201, 'علی محمدی', 'Member', {
+        mobile: '09121114567',
+      });
+      const member2 = makeUser(202, 'زهرا حسینی', 'Member', {
+        mobile: '09352228899',
+      });
+      const member3 = makeUser(203, 'حسین کریمی', 'Member', {
+        phoneNumber: '+98 919 333 1122',
+      });
+      const member4 = makeUser(204, 'فاطمه رضایی', 'Member'); // Missing mobile
+      const member5 = makeUser(205, 'مهدی صادقی', 'Member', {
+        mobile: '09125557788',
+      });
+      const nonParticipantMember = makeUser(206, 'سارا نوری', 'Member', {
+        mobile: '09126669900',
+      });
+      const inactiveMember = makeUser(207, 'کاربر غیرفعال', 'Member', {
+        mobile: '09127770011',
+        isActive: false,
+      });
+      const deletedMember = makeUser(208, 'کاربر حذف‌شده', 'Member', {
+        mobile: '09128880022',
+        isDeleted: true,
+      });
+
+      const allUsersList: AppUser[] = [
+        superAdminActor,
+        member1,
+        member2,
+        member3,
+        member4,
+        member5,
+        nonParticipantMember,
+        inactiveMember,
+        deletedMember,
+      ];
+
+      const requestRows: ContentRequestItem[] = [];
+      let nextReqId = 1;
+      const mockRequestRepo: IContentRequestRepository = {
+        createContentRequest: async (input) => {
+          const created: ContentRequestItem = { ...input, id: nextReqId++ };
+          requestRows.push(created);
+          return created;
+        },
+        getAllContentRequests: async () => [...requestRows],
+        getContentRequestsByUserId: async (userId) =>
+          requestRows.filter((r) => r.userId === userId),
+        getContentRequestById: async (id) =>
+          requestRows.find((r) => r.id === id) ?? null,
+        updateContentRequest: async (item) => {
+          const idx = requestRows.findIndex((r) => r.id === item.id);
+          if (idx >= 0) requestRows[idx] = { ...item };
+        },
+        deleteContentRequest: async (id) => {
+          const idx = requestRows.findIndex((r) => r.id === id);
+          if (idx >= 0) requestRows.splice(idx, 1);
+        },
+      };
+
+      const mockAdminRepo = {
+        getAllSiteSettings: async () => Array.from(settingsMap.values()),
+        getSiteSettingByKey: async (key: string) => settingsMap.get(key) ?? null,
+        upsertSiteSetting: async (setting: SiteSetting) => {
+          settingsMap.set(setting.key, setting);
+          return setting;
+        },
+        upsertSiteSettings: async (entries: SiteSetting[]) => {
+          for (const e of entries) {
+            settingsMap.set(e.key, { key: e.key, value: e.value });
+          }
+        },
+        getAllUsers: async () => [...allUsersList],
+      } as unknown as IAdminRepository;
+
+      const mockPolicy = {
+        authorizeAnyPermission: async (actor: AppUser | null) => ({
+          allowed: actor?.role === 'SuperAdmin',
+          statusCode: actor?.role === 'SuperAdmin' ? 200 : 403,
+        }),
+      } as unknown as PermissionPolicyService;
+
+      const dispatchedBatches: Array<{
+        campaignType: string;
+        lotteryId: string;
+        recipientCount: number;
+        maskedRecipients: readonly string[];
+        messageText: string;
+      }> = [];
+
+      const mockSmsDispatcher = {
+        getConfigAsync: async () => ({ mode: 'mock_local' as const }),
+        dispatchNotificationBatchAsync: async (input: {
+          campaignType: 'lottery_announcement' | 'lottery_result';
+          lotteryId: string;
+          maskedRecipients: readonly string[];
+          recipientCount: number;
+          messageText: string;
+        }) => {
+          dispatchedBatches.push(input);
+          return {
+            ok: true,
+            acceptedCount: input.recipientCount,
+            adapterMode: 'mock_local' as const,
+            providerLabel: 'Mock Local SMS Preview',
+          };
+        },
+      };
+
+      const extService = new ExtensionSettingsService(
+        mockAdminRepo,
+        mockPolicy,
+        noopLogger,
+      );
+      const clubAdapter = new LocalPreviewClubAdapter(mockRequestRepo, fakeClock);
+      const clubService = new ClubService({
+        adapter: clubAdapter,
+        adminRepository: mockAdminRepo,
+        extensionSettingsService: extService,
+        permissionPolicyService: mockPolicy,
+        getSmsDispatcher: () => mockSmsDispatcher,
+        clock: fakeClock,
+        logger: noopLogger,
+      });
+
+      // 2. Empty default lotteries config
+      const initialCfg = await clubService.getLotteriesConfigAsync();
+      assert(
+        initialCfg.lotteriesEnabled === true && initialCfg.lotteries.length === 0,
+        'Extension.Club.Lotteries must default to lotteriesEnabled=true and empty []',
+      );
+
+      // 3. Strict SVG upload ban & valid PNG acceptance on lottery image
+      const svgDataUrl = 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=';
+      const badImgRes = await clubService.saveLotteryAsync(superAdminActor, {
+        title: 'قرعه‌کشی تصویر جعلی',
+        prizeTitle: 'کتاب هدیه',
+        imageDataUrl: svgDataUrl,
+        ticketCoinCost: 10,
+        maxTicketsPerUser: 5,
+        winnerCount: 2,
+        drawAt: '2026-08-20T18:00:00.000Z',
+        status: 'open',
+      });
+      assert(
+        !badImgRes.ok && badImgRes.errorCode === 'INVALID_LOTTERY_IMAGE',
+        'SVG imageDataUrl must be strictly rejected for lotteries',
+      );
+
+      const tinyValidPngBytes = new Uint8Array([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+        0x49, 0x48, 0x44, 0x52,
+      ]);
+      const validPngDataUrl = `data:image/png;base64,${encodeBytesToBase64(tinyValidPngBytes)}`;
+
+      // Create main multi-winner lottery (3 winners, 10 coins/ticket, max 5/user)
+      const createdLot = await clubService.saveLotteryAsync(superAdminActor, {
+        title: 'قرعه‌کشی بزرگ تابستانی رسام',
+        description: 'قرعه‌کشی عمومی برای همه رده‌های سنی',
+        prizeTitle: 'پکیج کتاب و هدیه فرهنگی',
+        imageDataUrl: validPngDataUrl,
+        ticketCoinCost: 10,
+        maxTicketsPerUser: 5,
+        winnerCount: 3,
+        drawAt: '2026-08-20T18:00:00.000Z',
+        status: 'open',
+      });
+      assert(
+        createdLot.ok &&
+          createdLot.data &&
+          createdLot.data.winnerCount === 3 &&
+          createdLot.data.imageDataUrl === validPngDataUrl,
+        'Valid lottery with PNG image must be created cleanly',
+      );
+      const mainLotteryId = createdLot.data!.id;
+
+      // Fund the 5 participating members via approved submission reward (exempt from daily cap)
+      const rules = await clubService.getRulesConfigAsync();
+      for (let i = 0; i < 5; i += 1) {
+        const u = [member1, member2, member3, member4, member5][i];
+        await clubAdapter.grantActivityCoins(
+          {
+            userId: u.id,
+            userDisplayName: u.displayName,
+            activityType: 'content_submission_approved',
+            coins: 100,
+            title: `شارژ اولیه تست ${u.id}`,
+            dedupKey: `seed_4c_user:${u.id}`,
+            subjectToDailyTotalCap: false,
+          },
+          rules,
+          currentNow,
+        );
+      }
+
+      // Guest cannot enter lottery
+      const guestEntry = await clubService.enterLotteryAsync(
+        null,
+        { lotteryId: mainLotteryId, ticketCount: 1 },
+        currentNow,
+      );
+      assert(
+        !guestEntry.ok && guestEntry.statusCode === 401,
+        'Guest lottery entry must be rejected with 401 AUTH_REQUIRED',
+      );
+
+      // 4. Ticket purchase, max cap enforcement, insufficient balance rejection
+      const entriesPlan: Array<[AppUser, number]> = [
+        [member1, 1],
+        [member2, 3],
+        [member3, 5],
+        [member4, 2],
+        [member5, 4],
+      ];
+      for (const [u, cnt] of entriesPlan) {
+        const entryRes = await clubService.enterLotteryAsync(
+          u,
+          { lotteryId: mainLotteryId, ticketCount: cnt },
+          currentNow,
+        );
+        assert(
+          entryRes.ok &&
+            entryRes.data?.entered === true &&
+            entryRes.data.totalUserTicketsInLottery === cnt &&
+            entryRes.data.newBalance === 100 - cnt * 10,
+          `Member ${u.id} ticket purchase (${cnt}) must deduct exact coins`,
+        );
+      }
+
+      // Member 3 already has 5/5 tickets -> 6th must fail with MAX_TICKETS_EXCEEDED
+      const overCapRes = await clubService.enterLotteryAsync(
+        member3,
+        { lotteryId: mainLotteryId, ticketCount: 1 },
+        currentNow,
+      );
+      assert(
+        !overCapRes.ok && overCapRes.errorCode === 'MAX_TICKETS_EXCEEDED',
+        'Exceeding maxTicketsPerUser must fail with MAX_TICKETS_EXCEEDED',
+      );
+
+      // Non-participant member with 0 coins -> INSUFFICIENT_BALANCE
+      const poorEntryRes = await clubService.enterLotteryAsync(
+        nonParticipantMember,
+        { lotteryId: mainLotteryId, ticketCount: 1 },
+        currentNow,
+      );
+      assert(
+        !poorEntryRes.ok && poorEntryRes.errorCode === 'INSUFFICIENT_BALANCE',
+        'Insufficient coin balance must fail with INSUFFICIENT_BALANCE',
+      );
+
+      // Verify dashboard exposes active lottery & user ticket counts cleanly
+      const dashM2 = await clubService.getUserDashboardAsync(member2, currentNow);
+      assert(
+        dashM2.ok &&
+          dashM2.data?.lotteriesEnabled === true &&
+          dashM2.data.userTicketsByLotteryId[mainLotteryId] === 3 &&
+          dashM2.data.lotteryTotalTicketsById[mainLotteryId] === 15 &&
+          dashM2.data.lotteryParticipantCountsById[mainLotteryId] === 5,
+        'User dashboard must accurately reflect lottery totals and user tickets',
+      );
+
+      // 5. SMS result campaign MUST be blocked BEFORE draw
+      const preDrawResultSms = await clubService.createLotterySmsCampaignAsync(
+        superAdminActor,
+        {
+          lotteryId: mainLotteryId,
+          campaignType: 'lottery_result',
+          messageText: 'نتیجه قرعه‌کشی {title} اعلام شد!',
+          dispatchMode: 'immediate',
+        },
+        currentNow,
+      );
+      assert(
+        !preDrawResultSms.ok && preDrawResultSms.errorCode === 'LOTTERY_NOT_DRAWN',
+        'Result SMS campaign must be blocked before lottery is drawn',
+      );
+
+      // 6. Multi-winner weighted draw WITHOUT replacement (winnerCount = 3 from 5 participants)
+      const seqVals = [0.05, 0.45, 0.85];
+      let seqIdx = 0;
+      const drawRes = await clubService.executeLotteryDrawAsync(
+        superAdminActor,
+        mainLotteryId,
+        currentNow,
+        () => seqVals[seqIdx++ % seqVals.length],
+      );
+      assert(
+        drawRes.ok &&
+          drawRes.data?.lottery?.status === 'drawn' &&
+          drawRes.data.winners.length === 3 &&
+          new Set(drawRes.data.winners.map((w) => w.userId)).size === 3 &&
+          drawRes.data.createdOrders.length === 3 &&
+          drawRes.data.createdOrders.every(
+            (o) =>
+              o.source === 'lottery' &&
+              o.coinCost === 0 &&
+              o.status === 'pending_delivery',
+          ),
+        'Multi-winner draw must pick strictly 3 unique winners and auto-create 3 lottery ClubOrders',
+      );
+
+      // Re-draw blocked & cancel after draw blocked
+      const redrawRes = await clubService.executeLotteryDrawAsync(
+        superAdminActor,
+        mainLotteryId,
+        currentNow,
+      );
+      assert(
+        !redrawRes.ok && redrawRes.errorCode === 'ALREADY_DRAWN',
+        'Re-drawing an already drawn lottery must be rejected with ALREADY_DRAWN',
+      );
+      const cancelDrawnRes = await clubService.cancelLotteryAsync(
+        superAdminActor,
+        mainLotteryId,
+        true,
+        currentNow,
+      );
+      assert(
+        !cancelDrawnRes.ok && cancelDrawnRes.errorCode === 'CANNOT_CANCEL_DRAWN',
+        'Cancelling a drawn lottery must be rejected with CANNOT_CANCEL_DRAWN',
+      );
+
+      // Safe winner cap when participants (2) < winnerCount (5) + cancel/refund test on another lottery
+      const smallLotRes = await clubService.saveLotteryAsync(superAdminActor, {
+        title: 'قرعه‌کشی کم‌مشارکت',
+        prizeTitle: 'هدیه ویژه',
+        ticketCoinCost: 15,
+        maxTicketsPerUser: null,
+        winnerCount: 5,
+        drawAt: '2026-08-22T18:00:00.000Z',
+        status: 'open',
+      });
+      const smallLotId = smallLotRes.data!.id;
+      await clubService.enterLotteryAsync(
+        member1,
+        { lotteryId: smallLotId, ticketCount: 2 },
+        currentNow,
+      );
+      await clubService.enterLotteryAsync(
+        member2,
+        { lotteryId: smallLotId, ticketCount: 1 },
+        currentNow,
+      );
+      const smallDraw = await clubService.executeLotteryDrawAsync(
+        superAdminActor,
+        smallLotId,
+        currentNow,
+        () => 0.3,
+      );
+      assert(
+        smallDraw.ok &&
+          smallDraw.data?.winners.length === 2 &&
+          new Set(smallDraw.data.winners.map((w) => w.userId)).size === 2,
+        'When unique participants < winnerCount, draw must cap cleanly at unique participants count',
+      );
+
+      // Cancel lottery with idempotent 1-time coin refund
+      const cancelLotRes = await clubService.saveLotteryAsync(superAdminActor, {
+        title: 'قرعه‌کشی قابل لغو',
+        prizeTitle: 'کارت هدیه',
+        ticketCoinCost: 20,
+        maxTicketsPerUser: 3,
+        winnerCount: 1,
+        drawAt: '2026-08-25T18:00:00.000Z',
+        status: 'open',
+      });
+      const cancelLotId = cancelLotRes.data!.id;
+      const balBeforeCancelEntry = await clubAdapter.getUserBalance(member1.id);
+      await clubService.enterLotteryAsync(
+        member1,
+        { lotteryId: cancelLotId, ticketCount: 2 },
+        currentNow,
+      );
+      assert(
+        (await clubAdapter.getUserBalance(member1.id)) === balBeforeCancelEntry - 40,
+        'Ticket purchase must deduct 40 coins before cancellation',
+      );
+      const cancelledOutcome = await clubService.cancelLotteryAsync(
+        superAdminActor,
+        cancelLotId,
+        true,
+        currentNow,
+      );
+      const balAfterRefund = await clubAdapter.getUserBalance(member1.id);
+      assert(
+        cancelledOutcome.ok &&
+          cancelledOutcome.data?.refundedCoinsTotal === 40 &&
+          balAfterRefund === balBeforeCancelEntry,
+        'Cancelling lottery with refundTickets=true must refund exact coins back to user',
+      );
+      const doubleCancel = await clubService.cancelLotteryAsync(
+        superAdminActor,
+        cancelLotId,
+        true,
+        currentNow,
+      );
+      assert(
+        !doubleCancel.ok &&
+          doubleCancel.errorCode === 'ALREADY_CANCELLED' &&
+          (await clubAdapter.getUserBalance(member1.id)) === balBeforeCancelEntry,
+        'Repeat cancellation must be blocked and never double-refund coins',
+      );
+
+      // 7. Dual SMS Campaigns: Audience Split, Masking, Immediate Dispatch & Scheduled Queue
+      // Active non-deleted Members = 6 (member1..5 + nonParticipantMember): 5 valid phones, 1 missing (member4)
+      const annPreview = await clubService.previewSmsAudienceAsync(
+        superAdminActor,
+        mainLotteryId,
+        'lottery_announcement',
+      );
+      assert(
+        annPreview.ok &&
+          annPreview.data?.totalAudienceCount === 6 &&
+          annPreview.data.validPhoneCount === 5 &&
+          annPreview.data.missingPhoneCount === 1 &&
+          annPreview.data.sampleMaskedRecipients.every(
+            (m) => /^09\d{2}\*\*\*\d{4}$/.test(m) && !m.includes('1114'),
+          ),
+        'Announcement SMS preview must include all 6 active members (5 valid phones, 1 missing) with strictly masked phones',
+      );
+
+      // Result SMS targets ONLY the 5 participants of mainLotteryId (4 valid phones, 1 missing)
+      const resPreview = await clubService.previewSmsAudienceAsync(
+        superAdminActor,
+        mainLotteryId,
+        'lottery_result',
+      );
+      assert(
+        resPreview.ok &&
+          resPreview.data?.totalAudienceCount === 5 &&
+          resPreview.data.validPhoneCount === 4 &&
+          resPreview.data.missingPhoneCount === 1,
+        'Result SMS preview must target strictly the 5 lottery participants (4 valid phones, 1 missing)',
+      );
+
+      // Immediate SMS dispatch -> calls Stage 47 SMS dispatcher & records sent_preview
+      const immediateSms = await clubService.createLotterySmsCampaignAsync(
+        superAdminActor,
+        {
+          lotteryId: mainLotteryId,
+          campaignType: 'lottery_result',
+          messageText: 'نتیجه {title} برای جایزه {prize} منتشر شد!',
+          dispatchMode: 'immediate',
+        },
+        currentNow,
+      );
+      assert(
+        immediateSms.ok &&
+          immediateSms.data?.status === 'sent_preview' &&
+          Boolean(immediateSms.data.executedAt) &&
+          immediateSms.data.validPhoneCount === 4 &&
+          immediateSms.data.messageText.includes('قرعه‌کشی بزرگ تابستانی رسام') &&
+          immediateSms.data.messageText.includes('پکیج کتاب و هدیه فرهنگی') &&
+          dispatchedBatches.length === 1 &&
+          dispatchedBatches[0].recipientCount === 4,
+        'Immediate SMS must dispatch via shared Stage 47 SMS adapter, resolve placeholders, and record sent_preview',
+      );
+
+      // Scheduled SMS rejects past time
+      const pastScheduled = await clubService.createLotterySmsCampaignAsync(
+        superAdminActor,
+        {
+          lotteryId: mainLotteryId,
+          campaignType: 'lottery_announcement',
+          messageText: 'پیام زمان‌بندی‌شده با تاریخ گذشته',
+          dispatchMode: 'scheduled',
+          scheduledAt: '2026-08-09T09:00:00.000Z',
+        },
+        currentNow,
+      );
+      assert(
+        !pastScheduled.ok && pastScheduled.errorCode === 'INVALID_SCHEDULED_TIME',
+        'Scheduled SMS in the past must be rejected with INVALID_SCHEDULED_TIME',
+      );
+
+      // Scheduled SMS accepts future time, supports edit & cancel
+      const futureScheduled = await clubService.createLotterySmsCampaignAsync(
+        superAdminActor,
+        {
+          lotteryId: mainLotteryId,
+          campaignType: 'lottery_announcement',
+          messageText: 'یادآوری شرکت در {title}',
+          dispatchMode: 'scheduled',
+          scheduledAt: '2026-08-15T14:00:00.000Z',
+        },
+        currentNow,
+      );
+      assert(
+        futureScheduled.ok &&
+          futureScheduled.data?.status === 'scheduled_for_server' &&
+          futureScheduled.data.scheduledAt === '2026-08-15T14:00:00.000Z',
+        'Future scheduled SMS must be stored with scheduled_for_server status',
+      );
+
+      const editedSched = await clubService.updateScheduledSmsCampaignAsync(
+        superAdminActor,
+        futureScheduled.data!.id,
+        {
+          messageText: 'متن ویرایش‌شده یادآوری قرعه‌کشی تابستانی رسام',
+          scheduledAt: '2026-08-16T16:30:00.000Z',
+        },
+        currentNow,
+      );
+      assert(
+        editedSched.ok &&
+          editedSched.data?.messageText ===
+            'متن ویرایش‌شده یادآوری قرعه‌کشی تابستانی رسام' &&
+          editedSched.data.scheduledAt === '2026-08-16T16:30:00.000Z',
+        'Scheduled SMS campaign must support editing text and scheduledAt',
+      );
+
+      const cancelledSched = await clubService.cancelScheduledSmsCampaignAsync(
+        superAdminActor,
+        futureScheduled.data!.id,
+        currentNow,
+      );
+      assert(
+        cancelledSched.ok && cancelledSched.data?.status === 'cancelled',
+        'Scheduled SMS campaign must support cancellation',
+      );
+
+      const editCancelled = await clubService.updateScheduledSmsCampaignAsync(
+        superAdminActor,
+        futureScheduled.data!.id,
+        {
+          messageText: 'تلاش برای ویرایش پس از لغو',
+          scheduledAt: '2026-08-17T10:00:00.000Z',
+        },
+        currentNow,
+      );
+      assert(
+        !editCancelled.ok && editCancelled.errorCode === 'CAMPAIGN_NOT_EDITABLE',
+        'Cancelled SMS campaign must no longer be editable',
+      );
+
+      // 8. Complete record isolation from standard requests, ledger, and orders
+      const standardOnly = requestRows.filter(isStandardContentRequest);
+      assert(
+        standardOnly.length === 0,
+        'club_lottery_ticket and club_sms_campaign must never leak into standard contentRequests',
+      );
+      const adminOrders = await clubService.listAdminOrdersAsync(superAdminActor, {
+        source: 'lottery',
+      });
+      assert(
+        adminOrders.ok && adminOrders.data?.length === 5,
+        `Expected 5 lottery ClubOrders (3 + 2), got ${adminOrders.data?.length ?? -1}`,
+      );
+    },
+  },
 ];

@@ -63,10 +63,27 @@ export interface SmsOtpHealthStatus {
   message: string;
 }
 
+export interface SmsNotificationBatchInput {
+  campaignId?: number;
+  campaignType: 'lottery_announcement' | 'lottery_result';
+  lotteryId: string;
+  /** Masked phone previews ONLY (never logged in raw form) */
+  maskedRecipients: readonly string[];
+  recipientCount: number;
+  messageText: string;
+}
+
+export interface SmsNotificationBatchResult {
+  ok: boolean;
+  acceptedCount: number;
+  adapterMode: SmsOtpAdapterMode;
+  providerLabel: string;
+}
+
 /**
- * Standard SMS OTP Provider Port (Hexagonal Architecture).
+ * Standard SMS Provider Port (Hexagonal Architecture).
  * Allows zero-friction switching between local secure mock mode and
- * Chabokan backend HTTP endpoints without modifying any auth UI or core logic.
+ * Chabokan backend HTTP endpoints without modifying any auth or Club UI logic.
  */
 export interface SmsOtpAdapter {
   readonly mode: SmsOtpAdapterMode;
@@ -74,6 +91,10 @@ export interface SmsOtpAdapter {
   requestOtp(input: OtpRequestInput): Promise<OtpRequestResult>;
   verifyOtp(input: OtpVerifyInput): Promise<OtpVerifyResult>;
   getHealthStatus(): Promise<SmsOtpHealthStatus>;
+  /** Optional bulk/campaign SMS dispatch hook (Part 4-C Club Lottery notifications) */
+  sendNotificationBatchAsync?(
+    input: SmsNotificationBatchInput,
+  ): Promise<SmsNotificationBatchResult>;
 }
 
 /**

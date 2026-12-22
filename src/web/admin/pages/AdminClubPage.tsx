@@ -1,6 +1,7 @@
 import {
   Disc3,
   History,
+  MessageSquare,
   PackageCheck,
   RotateCcw,
   Save,
@@ -8,6 +9,7 @@ import {
   Settings,
   ShoppingBag,
   SlidersHorizontal,
+  Ticket,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
@@ -16,18 +18,25 @@ import {
   DEFAULT_CLUB_WHEEL_CONFIG,
   type ClubActivityType,
   type ClubLedgerEntry,
+  type ClubLottery,
+  type ClubLotteryTicket,
   type ClubOrder,
   type ClubRulesConfig,
+  type ClubSmsCampaign,
+  type ClubSmsCampaignType,
   type ClubStoreItem,
   type ClubWheelConfig,
 } from '../../../core/services/clubBackendAdapter';
+import type { ClubSmsAdapterStatus } from '../../../core/services/clubService';
 import { useAuth } from '../../auth/AuthContext';
 import {
   CLUB_STATE_CHANGED_EVENT,
   ClubCoinIcon,
 } from '../../components/club/ClubRewardToast';
 import { Alert, Button, Tag } from '../../components/ui';
+import { AdminClubLotteriesTab } from '../components/club/AdminClubLotteriesTab';
 import { AdminClubOrdersTab } from '../components/club/AdminClubOrdersTab';
+import { AdminClubSmsTab } from '../components/club/AdminClubSmsTab';
 import { AdminClubStoreTab } from '../components/club/AdminClubStoreTab';
 import { AdminClubWheelTab } from '../components/club/AdminClubWheelTab';
 import type { ResourceKey } from '../../resources/fa';
@@ -44,7 +53,14 @@ export interface AdminClubPageProps {
   currentRoute: string;
 }
 
-type AdminClubTabId = 'rules' | 'store' | 'wheel' | 'orders' | 'ledger';
+type AdminClubTabId =
+  | 'rules'
+  | 'store'
+  | 'wheel'
+  | 'lotteries'
+  | 'sms'
+  | 'orders'
+  | 'ledger';
 
 function cloneRules(src: Readonly<ClubRulesConfig>): ClubRulesConfig {
   return {
@@ -80,6 +96,17 @@ export function AdminClubPage({ currentRoute }: AdminClubPageProps) {
     segments: [],
   }));
   const [orders, setOrders] = useState<ClubOrder[]>([]);
+  const [lotteriesEnabled, setLotteriesEnabled] = useState<boolean>(true);
+  const [lotteries, setLotteries] = useState<ClubLottery[]>([]);
+  const [lotteryTickets, setLotteryTickets] = useState<ClubLotteryTicket[]>([]);
+  const [smsCampaigns, setSmsCampaigns] = useState<ClubSmsCampaign[]>([]);
+  const [smsAdapterStatus, setSmsAdapterStatus] =
+    useState<ClubSmsAdapterStatus | null>(null);
+  const [smsPrefillLotteryId, setSmsPrefillLotteryId] = useState<string | null>(
+    null,
+  );
+  const [smsPrefillType, setSmsPrefillType] =
+    useState<ClubSmsCampaignType>('lottery_announcement');
   const [activityFilter, setActivityFilter] = useState<ClubActivityType | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -101,6 +128,10 @@ export function AdminClubPage({ currentRoute }: AdminClubPageProps) {
         loadedStoreItems,
         loadedWheelConfig,
         ordersRes,
+        loadedLotteriesConfig,
+        ticketsRes,
+        smsRes,
+        smsStatusRes,
       ] = await Promise.all([
         appContainer.extensionSettingsService.getPublicExtensionFlagsAsync(),
         appContainer.clubService.getRulesConfigAsync(),
@@ -109,12 +140,18 @@ export function AdminClubPage({ currentRoute }: AdminClubPageProps) {
         appContainer.clubService.listStoreItemsAsync(),
         appContainer.clubService.getWheelConfigAsync(),
         appContainer.clubService.listAdminOrdersAsync(currentUser),
+        appContainer.clubService.getLotteriesConfigAsync(),
+        appContainer.clubService.listAllLotteryTicketsAdminAsync(currentUser),
+        appContainer.clubService.listSmsCampaignsAsync(currentUser),
+        appContainer.clubService.getSmsAdapterStatusAsync(currentUser),
       ]);
       setIsClubEnabled(flags.clubModuleEnabled);
       setRules(cloneRules(loadedRules));
       setStoreEnabled(loadedStoreEnabled);
       setStoreItems(loadedStoreItems);
       setWheelConfig(loadedWheelConfig);
+      setLotteriesEnabled(loadedLotteriesConfig.lotteriesEnabled);
+      setLotteries(loadedLotteriesConfig.lotteries);
       if (ledgerRes.ok && ledgerRes.data) {
         setLedger(ledgerRes.data);
       } else {
@@ -124,6 +161,21 @@ export function AdminClubPage({ currentRoute }: AdminClubPageProps) {
         setOrders(ordersRes.data);
       } else {
         setOrders([]);
+      }
+      if (ticketsRes.ok && ticketsRes.data) {
+        setLotteryTickets(ticketsRes.data);
+      } else {
+        setLotteryTickets([]);
+      }
+      if (smsRes.ok && smsRes.data) {
+        setSmsCampaigns(smsRes.data);
+      } else {
+        setSmsCampaigns([]);
+      }
+      if (smsStatusRes.ok && smsStatusRes.data) {
+        setSmsAdapterStatus(smsStatusRes.data);
+      } else {
+        setSmsAdapterStatus(null);
       }
     } finally {
       setIsLoading(false);
@@ -367,6 +419,42 @@ export function AdminClubPage({ currentRoute }: AdminClubPageProps) {
           >
             <Disc3 className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{t('admin.club.tab.wheel')}</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'lotteries'}
+            onClick={() => setActiveTab('lotteries')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-[var(--radius-control)] text-xs sm:text-sm font-semibold transition-colors ${
+              activeTab === 'lotteries'
+                ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)]'
+                : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+            }`}
+          >
+            <Ticket className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{t('admin.club.tab.lotteries')}</span>
+            <span className="text-[11px] opacity-85 tabular-nums-strict">
+              ({toPersianDigits(lotteries.length)})
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'sms'}
+            onClick={() => setActiveTab('sms')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-[var(--radius-control)] text-xs sm:text-sm font-semibold transition-colors ${
+              activeTab === 'sms'
+                ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)]'
+                : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+            }`}
+          >
+            <MessageSquare className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{t('admin.club.tab.sms')}</span>
+            <span className="text-[11px] opacity-85 tabular-nums-strict">
+              ({toPersianDigits(smsCampaigns.length)})
+            </span>
           </button>
 
           <button
@@ -730,6 +818,35 @@ export function AdminClubPage({ currentRoute }: AdminClubPageProps) {
           <AdminClubWheelTab
             currentUser={currentUser}
             config={wheelConfig}
+            onReload={loadAll}
+          />
+        )}
+
+        {/* TAB 3B: Multi-Winner Lotteries Management */}
+        {activeTab === 'lotteries' && (
+          <AdminClubLotteriesTab
+            currentUser={currentUser}
+            lotteriesEnabled={lotteriesEnabled}
+            lotteries={lotteries}
+            allTickets={lotteryTickets}
+            onReload={loadAll}
+            onOpenSmsForLottery={(lotteryId, defaultType) => {
+              setSmsPrefillLotteryId(lotteryId);
+              setSmsPrefillType(defaultType);
+              setActiveTab('sms');
+            }}
+          />
+        )}
+
+        {/* TAB 3C: Dual SMS Notification Campaigns */}
+        {activeTab === 'sms' && (
+          <AdminClubSmsTab
+            currentUser={currentUser}
+            lotteries={lotteries}
+            campaigns={smsCampaigns}
+            adapterStatus={smsAdapterStatus}
+            initialLotteryId={smsPrefillLotteryId}
+            initialCampaignType={smsPrefillType}
             onReload={loadAll}
           />
         )}

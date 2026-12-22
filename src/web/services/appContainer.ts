@@ -503,6 +503,7 @@ const clubService = new ClubService({
   extensionSettingsService,
   permissionPolicyService,
   fileStorage,
+  getSmsDispatcher: () => otpAuthService,
   clock,
   logger,
 });

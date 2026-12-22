@@ -29,6 +29,8 @@ export const EXTENSION_CLUB_STORE_ITEMS_KEY =
   'Extension.Club.StoreItems' as const;
 export const EXTENSION_CLUB_WHEEL_CONFIG_KEY =
   'Extension.Club.WheelConfig' as const;
+export const EXTENSION_CLUB_LOTTERIES_KEY =
+  'Extension.Club.Lotteries' as const;
 export const EXTENSION_ADMIN_EITAA_URL_KEY = 'Extension.AdminEitaaUrl' as const;
 export const EXTENSION_TRUSTED_CHANNELS_KEY = 'Extension.TrustedChannels' as const;
 export const CULTURAL_VOW_FINANCE_CONFIG_KEY = 'CulturalVow.FinanceConfig' as const;

@@ -12,6 +12,8 @@ import {
   type OtpErrorCode,
   type OtpPurpose,
   type OtpRequestResult,
+  type SmsNotificationBatchInput,
+  type SmsNotificationBatchResult,
   type SmsOtpAdapter,
   type SmsOtpAdapterMode,
   type SmsOtpConfig,
@@ -358,6 +360,32 @@ export class OtpAuthService {
       user,
       isNewUser,
       redirectTo: resolvePostLoginRedirect(user, returnUrl ?? null),
+    };
+  }
+
+  /**
+   * Delegates bulk Club lottery notification SMS to the active SmsOtpAdapter.
+   * Zero external calls in mock_local mode; never exposes secrets or raw phones in logs.
+   */
+  public async dispatchNotificationBatchAsync(
+    input: SmsNotificationBatchInput,
+  ): Promise<SmsNotificationBatchResult> {
+    const adapter = await this.getActiveAdapterAsync();
+    if (typeof adapter.sendNotificationBatchAsync === 'function') {
+      return adapter.sendNotificationBatchAsync(input);
+    }
+    this.logger.info('CLUB_LOTTERY_SMS_ADAPTER_PREVIEW_DISPATCH', {
+      adapterMode: adapter.mode,
+      campaignType: input.campaignType,
+      lotteryId: input.lotteryId,
+      recipientCount: input.recipientCount,
+      sampleMaskedRecipients: input.maskedRecipients.slice(0, 5),
+    });
+    return {
+      ok: true,
+      acceptedCount: Math.max(0, Math.floor(input.recipientCount)),
+      adapterMode: adapter.mode,
+      providerLabel: adapter.providerLabel,
     };
   }
 }

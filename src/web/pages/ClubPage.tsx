@@ -18,6 +18,7 @@ import {
   Send,
   ShoppingBag,
   Sparkles,
+  Ticket,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -44,6 +45,7 @@ import {
   computeWheelTargetRotation,
   prefersReducedMotion,
 } from '../components/club/ClubWheelSvg';
+import { ClubLotteriesTabPanel } from '../components/club/ClubLotteriesTabPanel';
 import { ParticipationLoginGate } from '../components/participation/ParticipationLoginGate';
 import { Alert, Button, Tag } from '../components/ui';
 import { usePageMeta } from '../hooks/usePageMeta';
@@ -61,7 +63,7 @@ export interface ClubPageProps {
   currentRoute: string;
 }
 
-type ClubTabId = 'streak' | 'store' | 'wheel' | 'ways' | 'history';
+type ClubTabId = 'streak' | 'store' | 'wheel' | 'lotteries' | 'ways' | 'history';
 
 function parseInitialTab(route: string): ClubTabId {
   const qIdx = route.indexOf('?');
@@ -70,6 +72,7 @@ function parseInitialTab(route: string): ClubTabId {
   if (
     raw === 'store' ||
     raw === 'wheel' ||
+    raw === 'lotteries' ||
     raw === 'ways' ||
     raw === 'history' ||
     raw === 'streak'
@@ -247,11 +250,12 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
     });
   };
 
-  // Keep active tab valid when admin toggles store/wheel off
+  // Keep active tab valid when admin toggles store/wheel/lotteries off
   const effectiveTab: ClubTabId = (() => {
     if (!dashboard) return activeTab;
     if (activeTab === 'store' && !dashboard.storeEnabled) return 'streak';
     if (activeTab === 'wheel' && !dashboard.wheelConfig.enabled) return 'streak';
+    if (activeTab === 'lotteries' && !dashboard.lotteriesEnabled) return 'streak';
     return activeTab;
   })();
 
@@ -625,6 +629,11 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
     wheelConfig,
     wheelStatus,
     orders,
+    lotteriesEnabled,
+    lotteries,
+    lotteryTotalTicketsById,
+    lotteryParticipantCountsById,
+    userTicketsByLotteryId,
   } = dashboard;
 
   const activeWheelSegments = wheelConfig.segments.filter(
@@ -789,6 +798,23 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
             >
               <Disc3 className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{t('club.tab.wheel')}</span>
+            </button>
+          )}
+
+          {lotteriesEnabled && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={effectiveTab === 'lotteries'}
+              onClick={() => handleSelectTab('lotteries')}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-[var(--radius-control)] text-xs sm:text-sm font-semibold transition-colors ${
+                effectiveTab === 'lotteries'
+                  ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)]'
+                  : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+              }`}
+            >
+              <Ticket className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{t('club.tab.lotteries')}</span>
             </button>
           )}
 
@@ -1339,6 +1365,20 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
           </section>
         )}
 
+        {/* TAB 3B: Multi-Winner Lotteries (All Age Groups) */}
+        {effectiveTab === 'lotteries' && lotteriesEnabled && (
+          <ClubLotteriesTabPanel
+            currentUser={currentUser}
+            balance={balance}
+            lotteries={lotteries}
+            lotteryTotalTicketsById={lotteryTotalTicketsById}
+            lotteryParticipantCountsById={lotteryParticipantCountsById}
+            userTicketsByLotteryId={userTicketsByLotteryId}
+            onRefreshClubState={() => loadClubState(true)}
+            onGoToHistoryTab={() => handleSelectTab('history')}
+          />
+        )}
+
         {/* TAB 4: Ways to Earn Coins */}
         {effectiveTab === 'ways' && (
           <section className="space-y-4">
@@ -1639,7 +1679,9 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
                             <span>
                               {order.source === 'store'
                                 ? t('club.order.source.store')
-                                : t('club.order.source.wheel')}
+                                : order.source === 'lottery'
+                                  ? t('club.order.source.lottery')
+                                  : t('club.order.source.wheel')}
                             </span>
                             <span>•</span>
                             <span>{formatJalaliDateTimePersian(order.createdAt)}</span>
@@ -1647,7 +1689,9 @@ export function ClubPage({ currentRoute }: ClubPageProps) {
                             <span>
                               {order.coinCost > 0
                                 ? `${toPersianDigits(order.coinCost)} ${t('club.unit.coin')}`
-                                : t('club.order.freeWheelPrize')}
+                                : order.source === 'lottery'
+                                  ? t('club.order.freeLotteryPrize')
+                                  : t('club.order.freeWheelPrize')}
                             </span>
                           </div>
                         </div>

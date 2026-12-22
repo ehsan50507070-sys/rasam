@@ -16,7 +16,9 @@ export type ParticipationRecordType =
   | 'club_ledger'
   | 'club_daily_streak'
   | 'club_order'
-  | 'club_wheel_spin';
+  | 'club_wheel_spin'
+  | 'club_lottery_ticket'
+  | 'club_sms_campaign';
 
 export interface ContentRequestItem {
   id: number;

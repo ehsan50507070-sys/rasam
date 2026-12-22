@@ -8,6 +8,8 @@ import {
   type OtpRequestResult,
   type OtpVerifyInput,
   type OtpVerifyResult,
+  type SmsNotificationBatchInput,
+  type SmsNotificationBatchResult,
   type SmsOtpAdapter,
   type SmsOtpConfig,
   type SmsOtpHealthStatus,
@@ -390,6 +392,24 @@ export class MockLocalSmsOtpAdapter implements SmsOtpAdapter {
       ok: true,
       mode: 'mock_local',
       message: 'شبیه‌ساز محلی امن آماده است (بدون نیاز به کلید API، کدها به‌صورت SHA-256 نمک‌دار نگهداری می‌شوند).',
+    };
+  }
+
+  public async sendNotificationBatchAsync(
+    input: SmsNotificationBatchInput,
+  ): Promise<SmsNotificationBatchResult> {
+    this.logger.info('CLUB_LOTTERY_SMS_MOCK_DISPATCHED', {
+      campaignType: input.campaignType,
+      lotteryId: input.lotteryId,
+      recipientCount: input.recipientCount,
+      sampleMaskedRecipients: input.maskedRecipients.slice(0, 5),
+      messageLength: input.messageText.length,
+    });
+    return {
+      ok: true,
+      acceptedCount: Math.max(0, Math.floor(input.recipientCount)),
+      adapterMode: this.mode,
+      providerLabel: this.providerLabel,
     };
   }
 }
