@@ -87,13 +87,13 @@ export function StaticPageView({ currentRoute, slug }: StaticPageViewProps) {
                 ariaLabel={t('staticPage.breadcrumbHome')}
               />
 
-              <article className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-8 space-y-6">
-                <header className="space-y-2.5 border-b border-[var(--color-border)] pb-5">
-                  <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--color-primary)]">
+              <article className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-8 space-y-6">
+                <header className="space-y-3 border-b border-[var(--border-subtle)] pb-5">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] text-xs font-semibold">
                     <FileText className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     <span>{t('staticPage.badge')}</span>
                   </div>
-                  <h1 className="text-xl sm:text-3xl font-bold text-[var(--color-text)] leading-snug tracking-tight">
+                  <h1 className="text-xl sm:text-3xl font-bold text-[var(--text-primary)] leading-snug tracking-tight">
                     {page.title}
                   </h1>
                 </header>
@@ -102,9 +102,10 @@ export function StaticPageView({ currentRoute, slug }: StaticPageViewProps) {
                   <SanitizedArticleBody html={page.body} />
                 </div>
 
-                <footer className="pt-6 border-t border-[var(--color-border)] flex flex-wrap items-center gap-3">
+                <footer className="pt-6 border-t border-[var(--border-subtle)] flex flex-wrap items-center gap-3">
                   <Button
                     variant="outline"
+                    className="w-full sm:w-auto"
                     onClick={() => navigateToHash('/')}
                     startIcon={<ArrowRight className="w-4 h-4" />}
                   >
@@ -112,6 +113,7 @@ export function StaticPageView({ currentRoute, slug }: StaticPageViewProps) {
                   </Button>
                   <Button
                     variant="ghost"
+                    className="w-full sm:w-auto"
                     onClick={() => navigateToHash('/content')}
                     startIcon={<BookOpen className="w-4 h-4" />}
                   >

@@ -82,16 +82,16 @@ function getOriginLabelKey(origin: LinkOrigin): ResourceKey {
 function getStatusBadgeClasses(status: LinkHealthStatus): string {
   switch (status) {
     case 'ok':
-      return 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30';
+      return 'bg-[var(--color-success-bg)] text-[var(--color-success-text)] border-[var(--color-success-border)]';
     case 'broken':
-      return 'bg-rose-500/15 text-rose-700 border-rose-500/30';
+      return 'bg-[var(--color-error-bg)] text-[var(--color-error-text)] border-[var(--color-error-border)]';
     case 'timeout':
-      return 'bg-amber-500/15 text-amber-800 border-amber-500/30';
+      return 'bg-[var(--color-warning-bg)] text-[var(--color-warning-text)] border-[var(--color-warning-border)]';
     case 'invalid':
-      return 'bg-orange-500/15 text-orange-800 border-orange-500/30';
+      return 'bg-[var(--color-warning-bg)] text-[var(--color-warning-text)] border-[var(--color-warning-border)]';
     case 'cors_opaque':
     default:
-      return 'bg-slate-500/15 text-slate-700 border-slate-500/30';
+      return 'bg-[var(--color-surface-alt)] text-[var(--color-muted)] border-[var(--color-border-strong)]';
   }
 }
 
@@ -452,7 +452,7 @@ export function AdminLinkHealthPage({ currentRoute }: AdminLinkHealthPageProps) 
                     : t('admin.linkHealth.progress.preparing')}
                 </span>
               </div>
-              <span className="text-xs font-bold text-rose-700 tabular-nums-strict">
+              <span className="text-xs font-bold text-[var(--color-error-text)] tabular-nums-strict">
                 {t('admin.linkHealth.progress.brokenSoFar', {
                   count: formatNumber(progress.brokenCount, language),
                 })}
@@ -509,12 +509,12 @@ export function AdminLinkHealthPage({ currentRoute }: AdminLinkHealthPageProps) 
             </p>
           </div>
 
-          <div className="rounded-[var(--radius-card)] border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-1">
-            <p className="text-xs text-emerald-800 flex items-center gap-1">
+          <div className="rounded-[var(--radius-card)] border border-[var(--color-success-border)] bg-[var(--color-success-bg)] p-4 space-y-1">
+            <p className="text-xs text-[var(--color-success-text)] flex items-center gap-1 font-medium">
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{t('admin.linkHealth.kpi.ok')}</span>
             </p>
-            <p className="text-2xl font-extrabold text-emerald-700 tabular-nums-strict">
+            <p className="text-2xl font-extrabold text-[var(--color-success-text)] tabular-nums-strict">
               {formatNumber(summary.okCount, language)}
             </p>
           </div>
@@ -522,25 +522,25 @@ export function AdminLinkHealthPage({ currentRoute }: AdminLinkHealthPageProps) 
           <div
             className={`rounded-[var(--radius-card)] border p-4 space-y-1 ${
               summary.brokenCount > 0
-                ? 'border-rose-500/50 bg-rose-500/10'
+                ? 'border-[var(--color-error-border)] bg-[var(--color-error-bg)]'
                 : 'border-[var(--color-border)] bg-[var(--color-surface)]'
             }`}
           >
-            <p className="text-xs text-rose-800 flex items-center gap-1 font-semibold">
+            <p className="text-xs text-[var(--color-error-text)] flex items-center gap-1 font-semibold">
               <XCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{t('admin.linkHealth.kpi.broken')}</span>
             </p>
-            <p className="text-2xl font-extrabold text-rose-700 tabular-nums-strict">
+            <p className="text-2xl font-extrabold text-[var(--color-error-text)] tabular-nums-strict">
               {formatNumber(summary.brokenCount, language)}
             </p>
           </div>
 
-          <div className="rounded-[var(--radius-card)] border border-amber-500/30 bg-amber-500/5 p-4 space-y-1">
-            <p className="text-xs text-amber-800 flex items-center gap-1">
+          <div className="rounded-[var(--radius-card)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-4 space-y-1">
+            <p className="text-xs text-[var(--color-warning-text)] flex items-center gap-1 font-medium">
               <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{t('admin.linkHealth.kpi.timeout')}</span>
             </p>
-            <p className="text-2xl font-extrabold text-amber-800 tabular-nums-strict">
+            <p className="text-2xl font-extrabold text-[var(--color-warning-text)] tabular-nums-strict">
               {formatNumber(summary.timeoutCount, language)}
             </p>
           </div>
@@ -555,12 +555,12 @@ export function AdminLinkHealthPage({ currentRoute }: AdminLinkHealthPageProps) 
             </p>
           </div>
 
-          <div className="rounded-[var(--radius-card)] border border-orange-500/30 bg-orange-500/5 p-4 space-y-1">
-            <p className="text-xs text-orange-800 flex items-center gap-1">
+          <div className="rounded-[var(--radius-card)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-4 space-y-1">
+            <p className="text-xs text-[var(--color-warning-text)] flex items-center gap-1 font-medium">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{t('admin.linkHealth.kpi.invalid')}</span>
             </p>
-            <p className="text-2xl font-extrabold text-orange-800 tabular-nums-strict">
+            <p className="text-2xl font-extrabold text-[var(--color-warning-text)] tabular-nums-strict">
               {formatNumber(summary.invalidCount, language)}
             </p>
           </div>
@@ -591,7 +591,9 @@ export function AdminLinkHealthPage({ currentRoute }: AdminLinkHealthPageProps) 
                   <span>{t(tab.labelKey)}</span>
                   <span
                     className={`px-1.5 py-0.5 rounded text-[10px] ${
-                      active ? 'bg-white/20 text-white' : 'bg-[var(--color-surface)] text-[var(--color-muted)]'
+                      active
+                        ? 'bg-[var(--color-on-primary)]/15 text-[var(--color-on-primary)]'
+                        : 'bg-[var(--color-surface)] text-[var(--color-muted)]'
                     }`}
                   >
                     {formatNumber(tab.count, language)}

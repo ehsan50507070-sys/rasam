@@ -165,7 +165,7 @@ export function PdfLocalViewer({
 
   if (isLoading || isParsing) {
     return (
-      <div className="rounded-[var(--radius-card)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] p-10 text-center text-sm text-[var(--color-muted)]">
+      <div className="rounded-[16px] bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] p-10 text-center text-sm text-[var(--text-muted)]">
         {t('contentDetail.player.loading')}
       </div>
     );
@@ -173,7 +173,7 @@ export function PdfLocalViewer({
 
   if (externalUrl && !bytes && !blobUrl) {
     return (
-      <div className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3 min-w-0">
           <FileText className="w-6 h-6 text-[var(--color-primary)] shrink-0 mt-0.5" aria-hidden="true" />
           <div className="space-y-1 min-w-0">
@@ -200,7 +200,7 @@ export function PdfLocalViewer({
 
   if (!bytes && !blobUrl) {
     return (
-      <div className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] p-6 text-center text-sm text-[var(--color-muted)]">
+      <div className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-6 text-center text-sm text-[var(--text-muted)]">
         {t('contentDetail.player.noMedia')}
       </div>
     );
@@ -208,7 +208,7 @@ export function PdfLocalViewer({
 
   if (renderFailed && blobUrl) {
     return (
-      <div className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] overflow-hidden shadow-[var(--shadow-card)]">
+      <div className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden shadow-[var(--shadow-card)]">
         <div className="px-4 py-2.5 bg-[var(--color-surface-alt)] border-b border-[var(--color-border)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-muted)]">
           <span>{t('contentDetail.pdf.fallbackHint')}</span>
           {fileName && (
@@ -227,7 +227,7 @@ export function PdfLocalViewer({
   }
 
   return (
-    <div className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] overflow-hidden shadow-[var(--shadow-card)]">
+    <div className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden shadow-[var(--shadow-card)]">
       {/* Toolbar */}
       <div className="px-4 py-3 bg-[var(--color-surface-alt)] border-b border-[var(--color-border)] flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">

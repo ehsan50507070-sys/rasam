@@ -325,7 +325,7 @@ export function AdminRequestsPage({ currentRoute }: AdminRequestsPageProps) {
                   aria-current={isActive ? 'page' : undefined}
                   className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
                     isActive
-                      ? 'bg-[var(--color-primary)] text-[var(--color-primary-contrast)] shadow-sm'
+                      ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] shadow-sm'
                       : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
                   }`}
                 >

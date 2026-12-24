@@ -333,12 +333,12 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
     <AdminLayout currentRoute={currentRoute}>
       <div className="space-y-6">
         {/* Header */}
-        <header className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+        <header className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-4 border-b border-[var(--color-border)]">
           <div className="space-y-1">
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100">
+            <h1 className="text-xl sm:text-2xl font-bold text-[var(--color-text)]">
               {t('admin.polls46.title')}
             </h1>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
+            <p className="text-sm text-[var(--color-muted)]">
               {t('admin.polls46.subtitle')}
             </p>
           </div>
@@ -371,37 +371,37 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
         </header>
 
         {/* Advisory-Only Guardrail Notice */}
-        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 px-4 py-3 flex items-start gap-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
-          <Info className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+        <div className="rounded-xl border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-4 py-3 flex items-start gap-2.5 text-xs sm:text-sm text-[var(--color-info-text)]">
+          <Info className="w-4 h-4 text-[var(--color-primary)] shrink-0 mt-0.5" aria-hidden="true" />
           <span>{t('admin.polls46.advisoryBanner')}</span>
         </div>
 
         {/* Summary KPI Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3.5">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-card)] px-4 py-3.5">
+            <p className="text-xs font-medium text-[var(--color-muted)]">
               {t('admin.polls46.kpi.activePolls')}
             </p>
-            <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+            <p className="mt-1 text-2xl font-bold text-[var(--color-text)] tabular-nums">
               {formatNumber(activePollsCount)}{' '}
-              <span className="text-xs font-normal text-slate-500">
+              <span className="text-xs font-normal text-[var(--color-muted)]">
                 / {formatNumber(polls.length)}
               </span>
             </p>
           </div>
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3.5">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+          <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-card)] px-4 py-3.5">
+            <p className="text-xs font-medium text-[var(--color-muted)]">
               {t('admin.polls46.kpi.totalResponses')}
             </p>
-            <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+            <p className="mt-1 text-2xl font-bold text-[var(--color-text)] tabular-nums">
               {formatNumber(totalResponsesCount)}
             </p>
           </div>
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3.5">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+          <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-card)] px-4 py-3.5">
+            <p className="text-xs font-medium text-[var(--color-muted)]">
               {t('admin.polls46.kpi.unreviewed')}
             </p>
-            <p className="mt-1 text-2xl font-bold text-amber-700 dark:text-amber-400 tabular-nums">
+            <p className="mt-1 text-2xl font-bold text-[var(--color-warning-text)] tabular-nums">
               {formatNumber(totalUnreviewedCount)}
             </p>
           </div>
@@ -415,15 +415,15 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
         )}
 
         {/* Polls Definitions Table */}
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-          <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
+        <section className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-card)] overflow-hidden">
+          <div className="px-4 py-3.5 border-b border-[var(--color-border)] flex items-center justify-between gap-2">
+            <h2 className="text-sm sm:text-base font-bold text-[var(--color-text)]">
               {t('admin.polls46.pollsListTitle')}
             </h2>
             <button
               type="button"
               onClick={() => void Promise.all([loadPolls(), loadResponses()])}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-400"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--color-muted)] hover:text-[var(--color-primary)] transition-colors"
             >
               <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{t('admin.polls46.refresh')}</span>
@@ -431,16 +431,16 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
           </div>
 
           {pollsLoading ? (
-            <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+            <div className="p-8 text-center text-sm text-[var(--color-muted)]">
               {t('admin.polls46.loading')}
             </div>
           ) : polls.length === 0 ? (
             <div className="p-8 text-center space-y-3">
               <MessageSquareText
-                className="w-8 h-8 mx-auto text-slate-400 dark:text-slate-600"
+                className="w-8 h-8 mx-auto text-[var(--color-muted)] opacity-60"
                 aria-hidden="true"
               />
-              <p className="text-sm text-slate-600 dark:text-slate-400">
+              <p className="text-sm text-[var(--color-muted)]">
                 {t('admin.polls46.emptyPolls')}
               </p>
               <Button variant="primary" size="sm" onClick={openCreateModal}>
@@ -448,7 +448,7 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
               </Button>
             </div>
           ) : (
-            <div className="divide-y divide-slate-200 dark:divide-slate-800">
+            <div className="divide-y divide-[var(--color-border)]">
               {polls.map(({ poll, stats, targetContentTitle }) => {
                 const scopeSummary =
                   poll.scope === 'all'
@@ -462,47 +462,47 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
                 return (
                   <div
                     key={poll.id}
-                    className="p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors"
+                    className="p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 hover:bg-[var(--color-surface-alt)]/60 transition-colors"
                   >
                     <div className="space-y-1.5 min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span
                           className={`inline-block w-2 h-2 rounded-full shrink-0 ${
-                            poll.isActive ? 'bg-emerald-500' : 'bg-slate-400'
+                            poll.isActive ? 'bg-[var(--color-primary)]' : 'bg-[var(--color-border-strong)]'
                           }`}
                           aria-hidden="true"
                         />
-                        <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                        <h3 className="text-sm font-bold text-[var(--color-text)]">
                           {poll.title}
                         </h3>
-                        <span className="text-xs text-slate-500 dark:text-slate-400">
+                        <span className="text-xs text-[var(--color-muted)]">
                           · {poll.isActive ? t('admin.polls46.statusActive') : t('admin.polls46.statusInactive')}
                         </span>
-                        <span className="text-xs text-slate-500 dark:text-slate-400">
+                        <span className="text-xs text-[var(--color-muted)]">
                           · {poll.type === 'yes_no' ? t('admin.polls46.type.yesNo') : t('admin.polls46.type.descriptive')}
                         </span>
-                        <span className="text-xs text-slate-500 dark:text-slate-400">
+                        <span className="text-xs text-[var(--color-muted)]">
                           · {scopeSummary}
                         </span>
-                        <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                        <span className="text-xs text-[var(--color-muted)] tabular-nums">
                           · {t('admin.polls46.sortOrderShort')}: {formatNumber(poll.sortOrder)}
                         </span>
                       </div>
 
-                      <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                      <p className="text-sm text-[var(--color-text)]/90 leading-relaxed">
                         {poll.question}
                       </p>
 
                       {/* Aggregated Statistics */}
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-400 tabular-nums pt-0.5">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--color-muted)] tabular-nums pt-0.5">
                         {poll.type === 'yes_no' ? (
                           <>
-                            <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                            <span className="text-[var(--color-success-text)] font-medium">
                               {poll.yesLabel?.trim() || t('polls46.defaultYesLabel')}:{' '}
                               {formatNumber(stats.yesCount)} ({formatNumber(stats.yesPercent)}%)
                             </span>
                             <span>·</span>
-                            <span className="text-amber-700 dark:text-amber-400 font-medium">
+                            <span className="text-[var(--color-warning-text)] font-medium">
                               {poll.noLabel?.trim() || t('polls46.defaultNoLabel')}:{' '}
                               {formatNumber(stats.noCount)} ({formatNumber(stats.noPercent)}%)
                             </span>
@@ -510,7 +510,7 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
                         ) : (
                           <span>
                             {t('admin.polls46.stats.descriptiveCount')}:{' '}
-                            <strong className="text-slate-900 dark:text-slate-100">
+                            <strong className="text-[var(--color-text)]">
                               {formatNumber(stats.descriptiveCount)}
                             </strong>
                           </span>
@@ -522,7 +522,7 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
                         {stats.unreviewedCount > 0 && (
                           <>
                             <span>·</span>
-                            <span className="font-semibold text-amber-700 dark:text-amber-400">
+                            <span className="font-semibold text-[var(--color-warning-text)]">
                               {t('admin.polls46.stats.unreviewed')}:{' '}
                               {formatNumber(stats.unreviewedCount)}
                             </span>
@@ -579,12 +579,12 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
         </section>
 
         {/* Paginated Responses Feed */}
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-          <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
+        <section className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-card)] overflow-hidden">
+          <div className="px-4 py-3.5 border-b border-[var(--color-border)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <h2 className="text-sm sm:text-base font-bold text-[var(--color-text)]">
               {t('admin.polls46.responsesTitle')}
               {responsesPage ? (
-                <span className="ms-2 text-xs font-normal text-slate-500 tabular-nums">
+                <span className="ms-2 text-xs font-normal text-[var(--color-muted)] tabular-nums">
                   ({formatNumber(responsesPage.totalCount)})
                 </span>
               ) : null}
@@ -598,7 +598,7 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
                   setSelectedPollFilter(e.target.value);
                   setResponsePageNum(1);
                 }}
-                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-xs sm:text-sm text-slate-800 dark:text-slate-100"
+                className="rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-1.5 text-xs sm:text-sm text-[var(--color-text)] focus:border-[var(--color-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20"
               >
                 <option value="">{t('admin.polls46.allPollsFilter')}</option>
                 {polls.map(({ poll }) => (
@@ -608,7 +608,7 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
                 ))}
               </select>
 
-              <label className="inline-flex items-center gap-2 text-xs sm:text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs sm:text-sm text-[var(--color-text)] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={onlyUnreviewed}
@@ -616,7 +616,7 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
                     setOnlyUnreviewed(e.target.checked);
                     setResponsePageNum(1);
                   }}
-                  className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                  className="rounded border-[var(--color-border-strong)] accent-[var(--color-primary)]"
                 />
                 <span>{t('admin.polls46.onlyUnreviewed')}</span>
               </label>
@@ -624,26 +624,26 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
           </div>
 
           {responsesLoading ? (
-            <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+            <div className="p-8 text-center text-sm text-[var(--color-muted)]">
               {t('admin.polls46.loading')}
             </div>
           ) : !responsesPage || responsesPage.items.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+            <div className="p-8 text-center text-sm text-[var(--color-muted)]">
               {t('admin.polls46.emptyResponses')}
             </div>
           ) : (
-            <div className="divide-y divide-slate-200 dark:divide-slate-800">
+            <div className="divide-y divide-[var(--color-border)]">
               {responsesPage.items.map((row) => {
                 const { response } = row;
                 const isUpdating = reviewingRespId === response.id;
                 return (
                   <div
                     key={response.id}
-                    className="p-4 flex flex-col md:flex-row md:items-start md:justify-between gap-3"
+                    className="p-4 flex flex-col md:flex-row md:items-start md:justify-between gap-3 hover:bg-[var(--color-surface-alt)]/50 transition-colors"
                   >
                     <div className="space-y-1.5 min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-                        <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--color-muted)]">
+                        <span className="font-semibold text-[var(--color-text)]">
                           {row.pollTitle}
                         </span>
                         <span>·</span>
@@ -657,13 +657,13 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
                       </div>
 
                       {row.pollType === 'yes_no' && response.choice ? (
-                        <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                        <p className="text-sm font-medium text-[var(--color-text)]">
                           {t('admin.polls46.recordedChoice')}:{' '}
                           <span
                             className={
                               response.choice === 'yes'
-                                ? 'text-emerald-700 dark:text-emerald-400 font-bold'
-                                : 'text-amber-700 dark:text-amber-400 font-bold'
+                                ? 'text-[var(--color-success-text)] font-bold'
+                                : 'text-[var(--color-warning-text)] font-bold'
                             }
                           >
                             {response.choice === 'yes'
@@ -672,7 +672,7 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
                           </span>
                         </p>
                       ) : (
-                        <p className="text-sm text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-words leading-relaxed">
+                        <p className="text-sm text-[var(--color-text)]/90 whitespace-pre-wrap break-words leading-relaxed">
                           {response.text ?? ''}
                         </p>
                       )}
@@ -717,7 +717,7 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
           )}
 
           {responsesPage && responsesPage.totalPages > 1 && (
-            <div className="p-4 border-t border-slate-200 dark:border-slate-800">
+            <div className="p-4 border-t border-[var(--color-border)]">
               <Pagination
                 currentPage={responsesPage.page}
                 totalPages={responsesPage.totalPages}
@@ -764,7 +764,7 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label className="block text-xs font-medium text-[var(--color-text)]">
                 {t('admin.polls46.form.title')}
               </label>
               <input
@@ -773,12 +773,12 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
                 value={formState.title}
                 onChange={(e) => setFormState((prev) => ({ ...prev, title: e.target.value }))}
                 placeholder={t('admin.polls46.form.titlePlaceholder')}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+                className="w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] focus:border-[var(--color-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20"
               />
             </div>
 
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label className="block text-xs font-medium text-[var(--color-text)]">
                 {t('admin.polls46.form.type')}
               </label>
               <select
@@ -786,7 +786,7 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
                 onChange={(e) =>
                   setFormState((prev) => ({ ...prev, type: e.target.value as PollType }))
                 }
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+                className="w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] focus:border-[var(--color-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20"
               >
                 <option value="yes_no">{t('admin.polls46.type.yesNo')}</option>
                 <option value="descriptive">{t('admin.polls46.type.descriptive')}</option>
@@ -796,10 +796,10 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
 
           <div className="space-y-1">
             <div className="flex items-center justify-between">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label className="block text-xs font-medium text-[var(--color-text)]">
                 {t('admin.polls46.form.question')}
               </label>
-              <span className="text-xs text-slate-500 tabular-nums">
+              <span className="text-xs text-[var(--color-muted)] tabular-nums">
                 {formatNumber(formState.question.length)} / {formatNumber(POLL_QUESTION_MAX_LENGTH)}
               </span>
             </div>
@@ -811,13 +811,13 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
                 setFormState((prev) => ({ ...prev, question: e.target.value }))
               }
               placeholder={t('admin.polls46.form.questionPlaceholder')}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+              className="w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] focus:border-[var(--color-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20"
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label className="block text-xs font-medium text-[var(--color-text)]">
                 {t('admin.polls46.form.scope')}
               </label>
               <select
@@ -825,7 +825,7 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
                 onChange={(e) =>
                   setFormState((prev) => ({ ...prev, scope: e.target.value as PollScope }))
                 }
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+                className="w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] focus:border-[var(--color-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20"
               >
                 <option value="all">{t('admin.polls46.scope.all')}</option>
                 <option value="format">{t('admin.polls46.scope.format')}</option>
@@ -834,7 +834,7 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
             </div>
 
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label className="block text-xs font-medium text-[var(--color-text)]">
                 {t('admin.polls46.form.sortOrder')}
               </label>
               <input
@@ -843,14 +843,14 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
                 onChange={(e) =>
                   setFormState((prev) => ({ ...prev, sortOrder: e.target.value }))
                 }
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 tabular-nums"
+                className="w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] tabular-nums focus:border-[var(--color-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20"
               />
             </div>
           </div>
 
           {formState.scope === 'format' && (
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label className="block text-xs font-medium text-[var(--color-text)]">
                 {t('admin.polls46.form.targetFormat')}
               </label>
               <select
@@ -861,7 +861,7 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
                     targetFormat: e.target.value as ContentFormat,
                   }))
                 }
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+                className="w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] focus:border-[var(--color-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20"
               >
                 {CONTENT_FORMATS.map((fmt) => (
                   <option key={fmt} value={fmt}>
@@ -874,12 +874,12 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
 
           {formState.scope === 'content' && (
             <div className="space-y-2">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label className="block text-xs font-medium text-[var(--color-text)]">
                 {t('admin.polls46.form.targetContent')}
               </label>
               <div className="relative">
                 <Search
-                  className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  className="w-4 h-4 text-[var(--color-muted)] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none"
                   aria-hidden="true"
                 />
                 <input
@@ -887,7 +887,7 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
                   value={contentPickerSearch}
                   onChange={(e) => setContentPickerSearch(e.target.value)}
                   placeholder={t('admin.polls46.form.searchContentPlaceholder')}
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 ps-9 pe-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+                  className="w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] ps-9 pe-3 py-2 text-sm text-[var(--color-text)] focus:border-[var(--color-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20"
                 />
               </div>
               <select
@@ -895,7 +895,7 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
                 onChange={(e) =>
                   setFormState((prev) => ({ ...prev, targetContentId: e.target.value }))
                 }
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+                className="w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] focus:border-[var(--color-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20"
               >
                 <option value="">{t('admin.polls46.form.selectContentOption')}</option>
                 {filteredContents.map((c) => (
@@ -910,7 +910,7 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
           {formState.type === 'yes_no' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                <label className="block text-xs font-medium text-[var(--color-text)]">
                   {t('admin.polls46.form.yesLabel')}
                 </label>
                 <input
@@ -921,11 +921,11 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
                     setFormState((prev) => ({ ...prev, yesLabel: e.target.value }))
                   }
                   placeholder={t('polls46.defaultYesLabel')}
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+                  className="w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] focus:border-[var(--color-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20"
                 />
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                <label className="block text-xs font-medium text-[var(--color-text)]">
                   {t('admin.polls46.form.noLabel')}
                 </label>
                 <input
@@ -936,13 +936,13 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
                     setFormState((prev) => ({ ...prev, noLabel: e.target.value }))
                   }
                   placeholder={t('polls46.defaultNoLabel')}
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+                  className="w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] focus:border-[var(--color-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20"
                 />
               </div>
             </div>
           ) : (
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label className="block text-xs font-medium text-[var(--color-text)]">
                 {t('admin.polls46.form.placeholder')}
               </label>
               <input
@@ -953,19 +953,19 @@ export function AdminPollsPage({ currentRoute }: AdminPollsPageProps) {
                   setFormState((prev) => ({ ...prev, placeholder: e.target.value }))
                 }
                 placeholder={t('polls46.defaultPlaceholder')}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+                className="w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] focus:border-[var(--color-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20"
               />
             </div>
           )}
 
-          <label className="inline-flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300 cursor-pointer pt-1">
+          <label className="inline-flex items-center gap-2 text-sm text-[var(--color-text)] cursor-pointer pt-1">
             <input
               type="checkbox"
               checked={formState.isActive}
               onChange={(e) =>
                 setFormState((prev) => ({ ...prev, isActive: e.target.checked }))
               }
-              className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+              className="rounded border-[var(--color-border-strong)] accent-[var(--color-primary)]"
             />
             <span>{t('admin.polls46.form.isActive')}</span>
           </label>

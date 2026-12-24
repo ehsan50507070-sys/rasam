@@ -64,6 +64,30 @@ export class IndexedDbAdminRepository implements IAdminRepository {
     await this.dataStore.putRecord(STORE_NAMES.USERS, stored);
   }
 
+  public async deleteUser(userId: number): Promise<void> {
+    const existingPermissions = await this.getStaffPermissionsByUserId(userId);
+    for (const perm of existingPermissions) {
+      if (perm.id !== undefined) {
+        await this.dataStore.deleteByKey(STORE_NAMES.STAFF_PERMISSIONS, perm.id);
+      }
+    }
+
+    await this.deleteSessionsByUserId(userId);
+
+    const authTokens = await this.dataStore.getAllByIndex<{ id?: number }>(
+      STORE_NAMES.AUTH_TOKENS,
+      'by_userId',
+      userId,
+    );
+    for (const token of authTokens) {
+      if (token.id !== undefined) {
+        await this.dataStore.deleteByKey(STORE_NAMES.AUTH_TOKENS, token.id);
+      }
+    }
+
+    await this.dataStore.deleteByKey(STORE_NAMES.USERS, userId);
+  }
+
   public async deleteSessionsByUserId(userId: number): Promise<void> {
     const sessions = await this.dataStore.getAllByIndex<UserSession>(
       STORE_NAMES.SESSIONS,

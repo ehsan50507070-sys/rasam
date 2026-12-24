@@ -518,7 +518,7 @@ export function AdminClubPage({ currentRoute }: AdminClubPageProps) {
               <h2 className="text-sm sm:text-base font-bold text-[var(--color-text)] pb-2 border-b border-[var(--color-border)]">
                 {t('admin.club.section.content')}
               </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
                 <div className="space-y-1.5">
                   <label
                     htmlFor="club-rule-content-coins"
@@ -608,7 +608,7 @@ export function AdminClubPage({ currentRoute }: AdminClubPageProps) {
               <h2 className="text-sm sm:text-base font-bold text-[var(--color-text)] pb-2 border-b border-[var(--color-border)]">
                 {t('admin.club.section.games')}
               </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
                 <div className="space-y-1.5">
                   <label
                     htmlFor="club-rule-game-coins"
@@ -675,11 +675,11 @@ export function AdminClubPage({ currentRoute }: AdminClubPageProps) {
               <h2 className="text-sm sm:text-base font-bold text-[var(--color-text)] pb-2 border-b border-[var(--color-border)]">
                 {t('admin.club.section.contributionsAndCap')}
               </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-start">
                 <div className="space-y-1.5">
                   <label
                     htmlFor="club-rule-submission-coins"
-                    className="block text-xs font-medium text-[var(--color-text)]"
+                    className="flex items-end sm:min-h-[2.25rem] text-xs font-medium text-[var(--color-text)] leading-snug"
                   >
                     {t('admin.club.field.approvedContentSubmissionCoins')}
                   </label>
@@ -700,7 +700,7 @@ export function AdminClubPage({ currentRoute }: AdminClubPageProps) {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="club-rule-vow-coins"
-                    className="block text-xs font-medium text-[var(--color-text)]"
+                    className="flex items-end sm:min-h-[2.25rem] text-xs font-medium text-[var(--color-text)] leading-snug"
                   >
                     {t('admin.club.field.approvedNonFinancialVowCoins')}
                   </label>
@@ -724,7 +724,7 @@ export function AdminClubPage({ currentRoute }: AdminClubPageProps) {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="club-rule-total-cap"
-                    className="block text-xs font-medium text-[var(--color-text)]"
+                    className="flex items-end sm:min-h-[2.25rem] text-xs font-medium text-[var(--color-text)] leading-snug"
                   >
                     {t('admin.club.field.dailyTotalCoinCap')}
                   </label>
@@ -755,7 +755,7 @@ export function AdminClubPage({ currentRoute }: AdminClubPageProps) {
                   {t('admin.club.section.dailyStreakHint')}
                 </p>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 items-end">
                 {rules.dailyStreakRewards.map((coins, idx) => (
                   <div key={`admin-streak-${idx + 1}`} className="space-y-1.5">
                     <label
@@ -913,10 +913,10 @@ export function AdminClubPage({ currentRoute }: AdminClubPageProps) {
                 {t('admin.club.ledger.empty')}
               </p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto rounded-[var(--radius-control)] border border-[var(--color-border)]">
                 <table className="w-full text-start border-collapse text-xs sm:text-sm">
                   <thead>
-                    <tr className="border-b border-[var(--color-border)] text-[var(--color-muted)]">
+                    <tr className="bg-[var(--color-surface-alt)] border-b border-[var(--color-border)] text-[var(--color-muted)]">
                       <th className="py-2.5 px-3 font-semibold text-start">
                         {t('club.history.col.date')}
                       </th>

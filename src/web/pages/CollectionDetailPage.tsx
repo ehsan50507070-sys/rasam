@@ -232,9 +232,9 @@ export function CollectionDetailPage({
         />
 
         {/* Collection Editorial Header */}
-        <header className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] overflow-hidden">
+        <header className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] overflow-hidden">
           {coverUrl && (
-            <div className="aspect-[21/8] w-full bg-[var(--color-surface-alt)] border-b border-[var(--color-border)] overflow-hidden">
+            <div className="aspect-[21/8] w-full bg-[var(--bg-surface-muted)] border-b border-[var(--border-subtle)] overflow-hidden">
               <img
                 src={coverUrl}
                 alt={collection.title}
@@ -312,10 +312,10 @@ export function CollectionDetailPage({
                     aria-valuenow={progress.percent}
                     aria-valuemin={0}
                     aria-valuemax={100}
-                    className="h-2 w-full rounded-full bg-[var(--color-surface-alt)] overflow-hidden"
+                    className="h-2 w-full rounded-full bg-[var(--bg-surface-muted)] overflow-hidden"
                   >
                     <div
-                      className="h-full bg-[var(--color-accent)] transition-all duration-200"
+                      className="h-full bg-[var(--brand-primary)] transition-all duration-200 rounded-full"
                       style={{ width: `${progress.percent}%` }}
                     />
                   </div>
@@ -365,7 +365,7 @@ export function CollectionDetailPage({
               {sections.map((section, sectionIdx) => (
                 <div
                   key={`${section.sectionTitle ?? 'ungrouped'}-${sectionIdx}`}
-                  className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] overflow-hidden"
+                  className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] overflow-hidden"
                 >
                   {(section.sectionTitle || sections.length > 1) && (
                     <div className="px-5 py-3.5 bg-[var(--color-surface-alt)] border-b border-[var(--color-border)] flex items-center justify-between gap-2">
@@ -407,10 +407,10 @@ export function CollectionDetailPage({
                                 : t('collections.detail.markCompleteAria')
                             }
                             onClick={() => void handleToggleStep(step)}
-                            className={`shrink-0 w-10 h-10 rounded-[var(--radius-control)] border inline-flex items-center justify-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
+                            className={`shrink-0 w-10 h-10 rounded-full border inline-flex items-center justify-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)] ${
                               step.isCompleted
                                 ? 'bg-[var(--color-success-bg)] border-[var(--color-success-border)] text-[var(--color-success-text)]'
-                                : 'bg-[var(--color-surface)] border-[var(--color-border-strong)] text-[var(--color-muted)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]'
+                                : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-muted)] hover:border-[var(--brand-primary)] hover:text-[var(--brand-primary)]'
                             }`}
                           >
                             {step.isCompleted ? (
@@ -431,7 +431,7 @@ export function CollectionDetailPage({
                                 })}
                               </span>
                               <span aria-hidden="true">·</span>
-                              <span className="font-semibold text-[var(--color-primary)]">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full font-semibold bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]">
                                 {t(formatKey)}
                               </span>
                               {typeof step.content.readWatchMinutes === 'number' &&
@@ -485,7 +485,7 @@ export function CollectionDetailPage({
                           <div className="shrink-0 flex items-center sm:self-center">
                             <a
                               href={stepHref}
-                              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-medium rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-alt)] transition-colors whitespace-nowrap"
+                              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-medium rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)] hover:border-[var(--brand-primary)] transition-colors whitespace-nowrap"
                             >
                               <span>{t('collections.detail.openStep')}</span>
                               <ForwardArrow className="w-4 h-4 shrink-0" aria-hidden="true" />

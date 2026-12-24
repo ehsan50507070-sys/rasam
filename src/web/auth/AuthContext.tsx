@@ -143,7 +143,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ),
       appContainer.settingsManagementService.getPublicFeatureFlagState('NewsTicker'),
     ]);
-    const permissions = await appContainer.permissionPolicyService.getUserPermissions(user);
+    const permissions =
+      await appContainer.permissionPolicyService.getUserSectionPermissions(user);
     setCurrentUser(user);
     setUserPermissions(permissions);
     setHasSuperAdmin(superAdminExists);

@@ -43,11 +43,11 @@ export function DocumentAttachmentCard({
   const showDownloadButton = !isExternal && file.isDownloadable && Boolean(onDownload);
 
   return (
-    <div className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 sm:p-5 shadow-[var(--shadow-card)] space-y-4">
+    <div className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5 shadow-[var(--shadow-card)] space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3 min-w-0">
-          <div className="w-11 h-11 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] flex items-center justify-center shrink-0">
-            <Icon className="w-5 h-5 text-[var(--color-primary)]" aria-hidden="true" />
+          <div className="w-11 h-11 rounded-full bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center shrink-0">
+            <Icon className="w-5 h-5" aria-hidden="true" />
           </div>
           <div className="space-y-1 min-w-0">
             <p className="text-sm font-bold text-[var(--color-text)]">{t(headingKey)}</p>

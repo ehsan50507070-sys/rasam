@@ -20,7 +20,7 @@ import {
 } from '../../core/services/expertQaService';
 import { useAuth } from '../auth/AuthContext';
 import { ParticipationLoginGate } from '../components/participation/ParticipationLoginGate';
-import { Alert, Button, FormField, Tag } from '../components/ui';
+import { Alert, Button, EmptyStateCard, FormField, PageHeader, Tag } from '../components/ui';
 import { useAge } from '../context/AgeContext';
 import { useLocale } from '../context/LocaleContext';
 import { MainLayout } from '../layouts/MainLayout';
@@ -268,41 +268,22 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
 
   return (
     <MainLayout currentRoute={currentRoute}>
-      <div className="max-w-5xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
-        {/* Clean Editorial Header */}
-        <header className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-6">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="space-y-1.5 min-w-0 max-w-2xl">
-              <h1 className="text-xl sm:text-2xl font-bold text-[var(--color-text)] text-balance">
-                {t('expertQa.page.title')}
-              </h1>
-              <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed">
-                {t('expertQa.page.subtitle')}
-              </p>
-            </div>
-            {isModuleEnabled && activeTab !== 'ask' && (
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                onClick={() => handleSelectTab('ask')}
-                startIcon={<MessageSquarePlus className="w-4 h-4" />}
-              >
-                {t('expertQa.tabs.ask')}
-              </Button>
-            )}
-          </div>
-        </header>
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+        {/* Stage 4 Editorial Page Header (No duplicate top-right ask button) */}
+        <PageHeader
+          eyebrow={t('expertQa.tabs.faq')}
+          eyebrowIcon={<HelpCircle aria-hidden="true" />}
+          tone="brand"
+          title={t('expertQa.page.title')}
+          subtitle={t('expertQa.page.subtitle')}
+        />
 
         {!isCheckingFlags && !isModuleEnabled ? (
-          <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-6 sm:p-8 text-center space-y-4">
-            <h2 className="text-base sm:text-lg font-bold text-[var(--color-text)]">
-              {t('expertQa.disabled.title')}
-            </h2>
-            <p className="text-xs sm:text-sm text-[var(--color-muted)] max-w-md mx-auto leading-relaxed">
-              {t('expertQa.disabled.body')}
-            </p>
-            <div className="pt-1">
+          <EmptyStateCard
+            icon={<HelpCircle aria-hidden="true" />}
+            title={t('expertQa.disabled.title')}
+            subtitle={t('expertQa.disabled.body')}
+            actions={
               <Button
                 type="button"
                 variant="outline"
@@ -310,25 +291,25 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
               >
                 {t('layout.nav.home')}
               </Button>
-            </div>
-          </section>
+            }
+          />
         ) : (
           <>
-            {/* 3 Clean Functional Tabs */}
+            {/* 3 Clean Functional Pill Tabs in a Standard Card */}
             <div
               role="tablist"
               aria-label={t('expertQa.page.title')}
-              className="flex flex-wrap items-center gap-2 border-b border-[var(--color-border)] pb-3"
+              className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-2.5 flex flex-nowrap items-center gap-2 overflow-x-auto"
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={activeTab === 'faq'}
                 onClick={() => handleSelectTab('faq')}
-                className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] border transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)] ${
                   activeTab === 'faq'
-                    ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
-                    : 'bg-[var(--color-surface)] text-[var(--color-text)] border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]'
+                    ? 'bg-[var(--brand-primary)] text-[var(--brand-on-primary)]'
+                    : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <HelpCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -345,10 +326,10 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
                 role="tab"
                 aria-selected={activeTab === 'ask'}
                 onClick={() => handleSelectTab('ask')}
-                className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] border transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)] ${
                   activeTab === 'ask'
-                    ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
-                    : 'bg-[var(--color-surface)] text-[var(--color-text)] border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]'
+                    ? 'bg-[var(--brand-primary)] text-[var(--brand-on-primary)]'
+                    : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <MessageSquarePlus className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -360,10 +341,10 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
                 role="tab"
                 aria-selected={activeTab === 'my'}
                 onClick={() => handleSelectTab('my')}
-                className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] border transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)] ${
                   activeTab === 'my'
-                    ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
-                    : 'bg-[var(--color-surface)] text-[var(--color-text)] border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]'
+                    ? 'bg-[var(--brand-primary)] text-[var(--brand-on-primary)]'
+                    : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <UserCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -378,7 +359,7 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
 
             {/* TAB 1: Frequently Asked Questions (Accordion — Open to Guests & Members) */}
             {activeTab === 'faq' && (
-              <section className="space-y-4">
+              <section className="rassam-tab-panel space-y-4">
                 {isChildFilterActive && (
                   <Alert
                     variant="info"
@@ -387,10 +368,10 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
                 )}
 
                 {/* Search + Optional Category Filter Chips (rendered ONLY if admin defined >= 1 category) */}
-                <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-4 space-y-3">
+                <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-4 space-y-3">
                   <div className="relative">
                     <Search
-                      className="w-4 h-4 text-[var(--color-muted)] absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"
+                      className="w-4 h-4 text-[var(--text-muted)] absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"
                       aria-hidden="true"
                     />
                     <input
@@ -398,7 +379,7 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder={t('expertQa.faq.searchPlaceholder')}
-                      className="w-full min-h-[42px] ps-9 pe-3 py-2 text-sm rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] placeholder:text-[var(--color-muted)] border border-[var(--color-border-strong)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
+                      className="w-full min-h-[42px] ps-9 pe-3 py-2 text-sm rounded-[var(--radius-control)] bg-[var(--bg-surface)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] transition-colors focus:outline-none focus:border-[var(--brand-primary)] focus:ring-2 focus:ring-[var(--brand-primary)]/20"
                     />
                   </div>
 
@@ -412,10 +393,10 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
                         type="button"
                         aria-pressed={categoryFilter === 'all'}
                         onClick={() => setCategoryFilter('all')}
-                        className={`min-h-[34px] px-3 py-1 text-xs font-semibold rounded-[var(--radius-control)] border transition-colors whitespace-nowrap ${
+                        className={`min-h-[34px] px-3.5 py-1 text-xs font-semibold rounded-full transition-colors whitespace-nowrap ${
                           categoryFilter === 'all'
-                            ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
-                            : 'bg-[var(--color-surface-alt)] text-[var(--color-text)] border-[var(--color-border)] hover:border-[var(--color-primary)]'
+                            ? 'bg-[var(--brand-primary)] text-[var(--brand-on-primary)]'
+                            : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                         }`}
                       >
                         {t('expertQa.category.all')}
@@ -426,10 +407,10 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
                           type="button"
                           aria-pressed={categoryFilter === cat.id}
                           onClick={() => setCategoryFilter(cat.id)}
-                          className={`min-h-[34px] px-3 py-1 text-xs font-semibold rounded-[var(--radius-control)] border transition-colors whitespace-nowrap ${
+                          className={`min-h-[34px] px-3.5 py-1 text-xs font-semibold rounded-full transition-colors whitespace-nowrap ${
                             categoryFilter === cat.id
-                              ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
-                              : 'bg-[var(--color-surface-alt)] text-[var(--color-text)] border-[var(--color-border)] hover:border-[var(--color-primary)]'
+                              ? 'bg-[var(--brand-primary)] text-[var(--brand-on-primary)]'
+                              : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                           }`}
                         >
                           {cat.title}
@@ -440,18 +421,15 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
                 </div>
 
                 {isLoadingFaqs ? (
-                  <p className="text-sm text-[var(--color-muted)] py-8 text-center">
+                  <p className="text-sm text-[var(--text-secondary)] py-8 text-center">
                     {t('common.loading')}
                   </p>
                 ) : faqs.length === 0 ? (
-                  <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-8 text-center space-y-3">
-                    <h2 className="text-base font-bold text-[var(--color-text)]">
-                      {t('expertQa.faq.emptyTitle')}
-                    </h2>
-                    <p className="text-xs sm:text-sm text-[var(--color-muted)] max-w-md mx-auto leading-relaxed">
-                      {t('expertQa.faq.emptyBody')}
-                    </p>
-                    <div className="pt-1">
+                  <EmptyStateCard
+                    icon={<HelpCircle aria-hidden="true" />}
+                    title={t('expertQa.faq.emptyTitle')}
+                    subtitle={t('expertQa.faq.emptyBody')}
+                    actions={
                       <Button
                         type="button"
                         variant="primary"
@@ -461,10 +439,10 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
                       >
                         {t('expertQa.faq.emptyCta')}
                       </Button>
-                    </div>
-                  </div>
+                    }
+                  />
                 ) : (
-                  <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] divide-y divide-[var(--color-border)] overflow-hidden">
+                  <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[14px] shadow-[var(--shadow-card)] divide-y divide-[var(--border-subtle)] overflow-hidden">
                     {faqs.map((item) => {
                       const isOpen = Boolean(expandedFaqIds[item.id]);
                       const categoryName = item.categoryId
@@ -511,7 +489,7 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
                           {isOpen && (
                             <div
                               id={panelId}
-                              className="px-5 pb-5 pt-1 bg-[var(--color-surface-alt)]/40 space-y-3"
+                              className="rassam-accordion-panel px-5 pb-5 pt-1 bg-[var(--color-surface-alt)]/40 space-y-3"
                             >
                               <p className="text-sm text-[var(--color-text)] leading-relaxed whitespace-pre-line break-words">
                                 {item.answer}
@@ -545,7 +523,7 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
 
             {/* TAB 2: Personal Ask an Expert Form (Behind Login Gate) */}
             {activeTab === 'ask' && (
-              <section>
+              <section className="rassam-tab-panel">
                 {!currentUser || !currentUser.isActive ? (
                   <ParticipationLoginGate
                     returnHash={
@@ -559,13 +537,13 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
                 ) : (
                   <form
                     onSubmit={(e) => void handleSubmitQuestion(e)}
-                    className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-4"
+                    className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-4"
                   >
                     <div className="space-y-1">
-                      <h2 className="text-base sm:text-lg font-bold text-[var(--color-text)]">
+                      <h2 className="text-base sm:text-lg font-bold text-[var(--text-primary)]">
                         {t('expertQa.form.title')}
                       </h2>
-                      <p className="text-xs sm:text-sm text-[var(--color-muted)]">
+                      <p className="text-xs sm:text-sm text-[var(--text-secondary)]">
                         {t('expertQa.form.subtitle')}
                       </p>
                     </div>
@@ -594,19 +572,19 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
                     )}
 
                     {attachedContent && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border-strong)] text-xs sm:text-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-[12px] bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] text-xs sm:text-sm">
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-[var(--color-muted)] shrink-0">
+                          <span className="text-[var(--text-secondary)] shrink-0">
                             {t('expertQa.linkedContentLabel')}:
                           </span>
-                          <span className="font-semibold text-[var(--color-text)] truncate">
+                          <span className="font-semibold text-[var(--text-primary)] truncate">
                             {attachedContent.title}
                           </span>
                         </div>
                         <button
                           type="button"
                           onClick={() => setAttachedContent(null)}
-                          className="inline-flex items-center gap-1 text-xs text-[var(--color-muted)] hover:text-[var(--color-text)] px-2 py-1 rounded border border-[var(--color-border)]"
+                          className="inline-flex items-center gap-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-2 py-1 rounded border border-[var(--border-subtle)]"
                         >
                           <X className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>{t('expertQa.form.removeLinkedContent')}</span>
@@ -619,7 +597,7 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
                       <div className="space-y-1.5">
                         <label
                           htmlFor="expert-qa-category"
-                          className="block text-sm font-medium text-[var(--color-text)]"
+                          className="block text-sm font-medium text-[var(--text-primary)]"
                         >
                           {t('expertQa.form.categoryLabel')}
                         </label>
@@ -627,7 +605,7 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
                           id="expert-qa-category"
                           value={formCategoryId}
                           onChange={(e) => setFormCategoryId(e.target.value)}
-                          className="w-full min-h-[42px] rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] border border-[var(--color-border-strong)] px-3.5 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
+                          className="w-full min-h-[42px] rounded-[var(--radius-control)] bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] transition-colors px-3.5 py-2 text-sm focus:outline-none focus:border-[var(--brand-primary)] focus:ring-2 focus:ring-[var(--brand-primary)]/20"
                         >
                           <option value="">
                             {t('expertQa.form.categoryOptionalPlaceholder')}
@@ -662,12 +640,13 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
                     />
 
                     <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
-                      <p className="text-xs text-[var(--color-muted)]">
+                      <p className="text-xs text-[var(--text-secondary)]">
                         {t('expertQa.form.replyDeliveryHint')}
                       </p>
                       <Button
                         type="submit"
                         variant="primary"
+                        className="w-full sm:w-auto"
                         disabled={isSubmitting}
                         startIcon={<Send className="w-4 h-4" />}
                       >
@@ -683,7 +662,7 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
 
             {/* TAB 3: My Personal Questions (Behind Login Gate) */}
             {activeTab === 'my' && (
-              <section className="space-y-4">
+              <section className="rassam-tab-panel space-y-4">
                 {!currentUser || !currentUser.isActive ? (
                   <ParticipationLoginGate
                     returnHash="#/ask-expert?tab=my"
@@ -691,24 +670,25 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
                     subtitleKey="expertQa.guest.my.subtitle"
                   />
                 ) : isLoadingMy ? (
-                  <p className="text-sm text-[var(--color-muted)] py-8 text-center">
+                  <p className="text-sm text-[var(--text-secondary)] py-8 text-center">
                     {t('common.loading')}
                   </p>
                 ) : myQuestions.length === 0 ? (
-                  <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-8 text-center space-y-3">
-                    <p className="text-sm text-[var(--color-muted)]">
-                      {t('expertQa.my.empty')}
-                    </p>
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="sm"
-                      onClick={() => handleSelectTab('ask')}
-                      startIcon={<MessageSquarePlus className="w-4 h-4" />}
-                    >
-                      {t('expertQa.tabs.ask')}
-                    </Button>
-                  </div>
+                  <EmptyStateCard
+                    icon={<MessageSquarePlus aria-hidden="true" />}
+                    title={t('expertQa.my.empty')}
+                    actions={
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        onClick={() => handleSelectTab('ask')}
+                        startIcon={<MessageSquarePlus className="w-4 h-4" />}
+                      >
+                        {t('expertQa.tabs.ask')}
+                      </Button>
+                    }
+                  />
                 ) : (
                   <div className="space-y-4">
                     {myQuestions.map((item) => {
@@ -718,7 +698,7 @@ export function AskExpertPage({ currentRoute }: AskExpertPageProps) {
                       return (
                         <article
                           key={item.id}
-                          className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 space-y-3"
+                          className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 space-y-3"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-2.5 text-xs text-[var(--color-muted)]">

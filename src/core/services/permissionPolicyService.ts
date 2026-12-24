@@ -1,7 +1,11 @@
 import type { IAdminRepository } from '../abstractions/adminRepository';
 import type { ILogger } from '../abstractions/ILogger';
 import type { AppUser } from '../domain/auth';
-import { ALL_PERMISSION_KEYS, type PermissionKey } from '../domain/permissions';
+import {
+  ALL_PERMISSION_KEYS,
+  ALL_SECTION_PERMISSION_KEYS,
+  type PermissionKey,
+} from '../domain/permissions';
 
 export interface PolicyAuthorizationResult {
   allowed: boolean;
@@ -9,7 +13,7 @@ export interface PolicyAuthorizationResult {
 }
 
 export function isValidPermissionKey(key: string): key is PermissionKey {
-  return (ALL_PERMISSION_KEYS as readonly string[]).includes(key);
+  return (ALL_SECTION_PERMISSION_KEYS as readonly string[]).includes(key);
 }
 
 export function filterValidPermissionKeys(keys: readonly string[]): PermissionKey[] {
@@ -40,6 +44,23 @@ export class PermissionPolicyService {
 
     if (user.role === 'SuperAdmin') {
       return [...ALL_PERMISSION_KEYS];
+    }
+
+    if (user.role !== 'Staff') {
+      return [];
+    }
+
+    const records = await this.repository.getStaffPermissionsByUserId(user.id);
+    return filterValidPermissionKeys(records.map((record) => record.permissionKey));
+  }
+
+  public async getUserSectionPermissions(user: AppUser | null): Promise<PermissionKey[]> {
+    if (!user || !user.isActive) {
+      return [];
+    }
+
+    if (user.role === 'SuperAdmin') {
+      return [...ALL_SECTION_PERMISSION_KEYS];
     }
 
     if (user.role !== 'Staff') {

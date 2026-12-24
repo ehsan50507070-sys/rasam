@@ -280,7 +280,7 @@ export function CatalogFilterSidebar({
     state.audienceLevel !== 'all';
 
   return (
-    <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-4 sm:p-5">
+    <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-4 sm:p-5">
       <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--color-border)]">
         <h2 className="text-base font-bold text-[var(--color-text)]">
           {t('catalog.filters.title')}
@@ -305,10 +305,10 @@ export function CatalogFilterSidebar({
             onChange={(e) => setTopicSearch(e.target.value)}
             placeholder={t('catalog.filters.searchTopicsPlaceholder')}
             aria-label={t('catalog.filters.searchTopicsPlaceholder')}
-            className="w-full min-h-[36px] pr-8 pl-2.5 py-1 text-xs bg-[var(--color-surface-alt)] text-[var(--color-text)] placeholder:text-[var(--color-muted)] border border-[var(--color-border)] rounded-[var(--radius-control)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
+            className="w-full min-h-[36px] ps-8 pe-2.5 py-1 text-xs bg-[var(--bg-surface-muted)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] border border-[var(--border-subtle)] rounded-[var(--radius-control)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--brand-primary)]"
           />
           <Search
-            className="w-3.5 h-3.5 text-[var(--color-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            className="w-3.5 h-3.5 text-[var(--text-muted)] absolute start-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
           />
         </div>
@@ -374,10 +374,10 @@ export function CatalogFilterSidebar({
             onChange={(e) => setTagSearch(e.target.value)}
             placeholder={t('catalog.filters.searchTagsPlaceholder')}
             aria-label={t('catalog.filters.searchTagsPlaceholder')}
-            className="w-full min-h-[36px] pr-8 pl-2.5 py-1 text-xs bg-[var(--color-surface-alt)] text-[var(--color-text)] placeholder:text-[var(--color-muted)] border border-[var(--color-border)] rounded-[var(--radius-control)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
+            className="w-full min-h-[36px] ps-8 pe-2.5 py-1 text-xs bg-[var(--bg-surface-muted)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] border border-[var(--border-subtle)] rounded-[var(--radius-control)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--brand-primary)]"
           />
           <Search
-            className="w-3.5 h-3.5 text-[var(--color-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            className="w-3.5 h-3.5 text-[var(--text-muted)] absolute start-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
           />
         </div>
@@ -422,10 +422,10 @@ export function CatalogFilterSidebar({
             onChange={(e) => setPersonSearch(e.target.value)}
             placeholder={t('catalog.filters.searchPersonsPlaceholder')}
             aria-label={t('catalog.filters.searchPersonsPlaceholder')}
-            className="w-full min-h-[36px] pr-8 pl-2.5 py-1 text-xs bg-[var(--color-surface-alt)] text-[var(--color-text)] placeholder:text-[var(--color-muted)] border border-[var(--color-border)] rounded-[var(--radius-control)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
+            className="w-full min-h-[36px] ps-8 pe-2.5 py-1 text-xs bg-[var(--bg-surface-muted)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] border border-[var(--border-subtle)] rounded-[var(--radius-control)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--brand-primary)]"
           />
           <Search
-            className="w-3.5 h-3.5 text-[var(--color-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            className="w-3.5 h-3.5 text-[var(--text-muted)] absolute start-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
           />
         </div>
@@ -521,10 +521,10 @@ export function CatalogFilterSidebar({
                     type="button"
                     aria-pressed={isActive}
                     onClick={() => onChangeTargetGender(option.value)}
-                    className={`min-h-[32px] px-2 py-1 text-[11px] font-medium rounded-[var(--radius-control)] border transition-colors ${
+                    className={`min-h-[32px] px-2 py-1 text-[11px] font-semibold rounded-full transition-colors ${
                       isActive
-                        ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
-                        : 'bg-[var(--color-surface-alt)] text-[var(--color-text)] border-[var(--color-border)] hover:border-[var(--color-border-strong)]'
+                        ? 'bg-[var(--brand-primary)] text-[var(--brand-on-primary)]'
+                        : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {t(option.labelKey)}
@@ -554,10 +554,10 @@ export function CatalogFilterSidebar({
                     type="button"
                     aria-pressed={isActive}
                     onClick={() => onChangeAudienceLevel(option.value)}
-                    className={`min-h-[32px] px-2 py-1 text-[11px] font-medium rounded-[var(--radius-control)] border transition-colors ${
+                    className={`min-h-[32px] px-2 py-1 text-[11px] font-semibold rounded-full transition-colors ${
                       isActive
-                        ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
-                        : 'bg-[var(--color-surface-alt)] text-[var(--color-text)] border-[var(--color-border)] hover:border-[var(--color-border-strong)]'
+                        ? 'bg-[var(--brand-primary)] text-[var(--brand-on-primary)]'
+                        : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {t(option.labelKey)}
@@ -645,21 +645,36 @@ export function CatalogFilterSidebar({
         )}
 
         {/* Stage 48: Subtle educator/user opt-out for automatic age-adaptive visual theme */}
-        <div className="mt-3 pt-2.5 border-t border-[var(--color-border)]">
-          <label className="flex items-start gap-2 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={autoAgeThemeEnabled}
-              onChange={(e) => setAutoAgeThemeEnabled(e.target.checked)}
-              className="mt-0.5 w-3.5 h-3.5 rounded accent-[var(--color-primary)] shrink-0"
-            />
-            <span className="text-[11px] leading-snug text-[var(--color-muted)]">
-              <span className="font-medium text-[var(--color-text)] block">
+        <div className="mt-3 pt-2.5 border-t border-[var(--border-subtle,var(--color-border))]">
+          <div className="flex items-start justify-between gap-2.5">
+            <span className="text-[11px] leading-snug text-[var(--text-muted,var(--color-muted))] min-w-0">
+              <span className="font-medium text-[var(--text-primary,var(--color-text))] block">
                 {t('theme48.toggle.label')}
               </span>
               <span>{t('theme48.toggle.hint')}</span>
             </span>
-          </label>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={autoAgeThemeEnabled}
+              aria-label={t('theme48.toggle.label')}
+              onClick={() => setAutoAgeThemeEnabled(!autoAgeThemeEnabled)}
+              className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full border-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary,var(--color-primary))] ${
+                autoAgeThemeEnabled
+                  ? 'bg-[var(--brand-primary,var(--color-primary))]'
+                  : 'bg-[var(--switch-off-track,#D6CEBF)]'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`rassam-switch-thumb inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm ${
+                  autoAgeThemeEnabled
+                    ? 'ltr:translate-x-[18px] rtl:-translate-x-[18px]'
+                    : 'ltr:translate-x-[3px] rtl:-translate-x-[3px]'
+                }`}
+              />
+            </button>
+          </div>
         </div>
       </CollapsibleSection>
 

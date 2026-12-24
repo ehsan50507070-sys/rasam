@@ -285,7 +285,7 @@ export function AdminCollectionsPage({
           visibility: 'public',
         },
         {
-          allowedPermissions: ['content.manage'],
+          allowedPermissions: ['collections.manage', 'content.manage'],
           routePath: '#/admin/collections',
         },
       );

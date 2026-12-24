@@ -389,8 +389,8 @@ export function AdminSurvivalExportPanel() {
             onClick={handleToggleDevOneMinute}
             className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
               schedulerState.isDevOneMinuteMode
-                ? 'bg-[var(--color-primary)]'
-                : 'bg-[var(--color-border)]'
+                ? 'bg-[var(--color-primary-button)]'
+                : 'bg-[var(--switch-off-track)]'
             }`}
           >
             <span

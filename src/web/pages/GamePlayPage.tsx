@@ -314,7 +314,7 @@ export function GamePlayPage({ currentRoute, slug }: GamePlayPageProps) {
           <header className="pb-5 border-b border-[var(--color-border)] space-y-3">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs sm:text-sm text-[var(--color-muted)] tabular-nums-strict">
               {detail.game.isStudioExclusive && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--color-primary-button)] text-[var(--color-on-primary)]">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--brand-accent-soft)] text-[var(--brand-accent)]">
                   <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>{t('games.portal.exclusiveBadge')}</span>
                 </span>
@@ -363,7 +363,7 @@ export function GamePlayPage({ currentRoute, slug }: GamePlayPageProps) {
         {/* Sandboxed Game Container */}
         <section
           ref={stageContainerRef}
-          className={`bg-[var(--color-surface)] border border-[var(--color-border-strong)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] overflow-hidden flex flex-col ${
+          className={`bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] overflow-hidden flex flex-col ${
             isFullscreenActive
               ? 'fixed inset-0 z-50 rounded-none border-0'
               : ''
@@ -443,7 +443,7 @@ export function GamePlayPage({ currentRoute, slug }: GamePlayPageProps) {
         {(showEndBanner || scoreFeedback) && (
           <section
             aria-live="polite"
-            className="bg-[var(--color-surface)] border border-[var(--color-border-strong)] rounded-[var(--radius-card)] p-5 sm:p-6 space-y-4 shadow-[var(--shadow-card)]"
+            className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] p-5 sm:p-6 space-y-4 shadow-[var(--shadow-card)]"
           >
             {showEndBanner && (
               <div className="space-y-2.5">
@@ -497,7 +497,7 @@ export function GamePlayPage({ currentRoute, slug }: GamePlayPageProps) {
         )}
 
         {/* Top-10 Leaderboard */}
-        <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-5 sm:p-6 space-y-4">
+        <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border)] pb-3">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
@@ -526,7 +526,7 @@ export function GamePlayPage({ currentRoute, slug }: GamePlayPageProps) {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-right border-collapse text-xs sm:text-sm">
+              <table className="w-full text-start border-collapse text-xs sm:text-sm">
                 <thead>
                   <tr className="border-b border-[var(--color-border)] text-[var(--color-muted)]">
                     <th className="py-2.5 px-3 font-semibold">
@@ -559,7 +559,7 @@ export function GamePlayPage({ currentRoute, slug }: GamePlayPageProps) {
                       <td className="py-3 px-3 text-[var(--color-text)]">
                         <span>{row.displayName}</span>
                         {row.isCurrentUser && (
-                          <span className="mr-2 text-xs text-[var(--color-primary)]">
+                          <span className="ms-2 text-xs text-[var(--brand-primary)]">
                             ({t('games.leaderboard.youBadge')})
                           </span>
                         )}
@@ -592,7 +592,7 @@ export function GamePlayPage({ currentRoute, slug }: GamePlayPageProps) {
                   onClick={() =>
                     navigateToHash(`/games/${encodeURIComponent(rel.game.slug)}`)
                   }
-                  className="text-right bg-[var(--color-surface)] border border-[var(--color-border)] hover:border-[var(--color-border-strong)] rounded-[var(--radius-card)] p-4 space-y-2 transition-colors"
+                  className="text-start bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--brand-primary)] rounded-[16px] shadow-[var(--shadow-card)] p-4 space-y-2 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
                 >
                   <div className="text-xs font-semibold text-[var(--color-primary)]">
                     {rel.topicName ?? t('catalog.generalTopic')}

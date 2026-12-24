@@ -262,7 +262,7 @@ export function AdminSettingsPage({ currentRoute }: AdminSettingsPageProps) {
                     className={`relative inline-flex h-7 w-12 items-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
                       flag.isEnabled
                         ? 'bg-[var(--color-primary-button)] border-transparent'
-                        : 'bg-[var(--color-surface-alt)] border-[var(--color-border-strong)]'
+                        : 'bg-[var(--switch-off-track)] border-[var(--color-border-strong)]'
                     }`}
                   >
                     <span

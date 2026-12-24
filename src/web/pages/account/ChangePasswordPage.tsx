@@ -19,6 +19,9 @@ export function ChangePasswordPage({ currentRoute }: ChangePasswordPageProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [completedAsInitialSetup, setCompletedAsInitialSetup] = useState(false);
+
+  const hasPasswordAuth = Boolean(currentUser?.passwordHash && currentUser?.passwordSalt);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -35,15 +38,26 @@ export function ChangePasswordPage({ currentRoute }: ChangePasswordPageProps) {
 
     setIsSubmitting(true);
     try {
-      const result = await appContainer.authService.changePassword({
-        userId: currentUser.id,
-        currentPassword,
-        newPassword,
-      });
+      const isInitial = !hasPasswordAuth;
+      const result = isInitial
+        ? await appContainer.authService.setInitialPassword({
+            userId: currentUser.id,
+            newPassword,
+          })
+        : await appContainer.authService.changePassword({
+            userId: currentUser.id,
+            currentPassword,
+            newPassword,
+          });
 
       if (!result.ok) {
         setErrorMessage(
-          t((result.messageKey ?? 'auth.error.currentPasswordInvalid') as ResourceKey),
+          t(
+            (result.messageKey ??
+              (isInitial
+                ? 'auth.error.passwordTooShort'
+                : 'auth.error.currentPasswordInvalid')) as ResourceKey,
+          ),
         );
         return;
       }
@@ -51,6 +65,7 @@ export function ChangePasswordPage({ currentRoute }: ChangePasswordPageProps) {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      setCompletedAsInitialSetup(isInitial);
       setIsSuccess(true);
       await refreshAuthState();
     } finally {
@@ -58,16 +73,22 @@ export function ChangePasswordPage({ currentRoute }: ChangePasswordPageProps) {
     }
   };
 
+  const isInitialPasswordView = isSuccess ? completedAsInitialSetup : !hasPasswordAuth;
+
   return (
     <MainLayout currentRoute={currentRoute}>
       <div className="max-w-lg mx-auto px-4 py-8 sm:py-12">
-        <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-6 sm:p-8 space-y-6">
-          <div className="space-y-1.5 border-b border-[var(--color-border)] pb-4">
-            <h1 className="text-xl sm:text-2xl font-bold text-[var(--color-text)]">
-              {t('auth.change.title')}
+        <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-6 sm:p-8 space-y-6">
+          <div className="space-y-1.5 border-b border-[var(--border-subtle)] pb-4">
+            <h1 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)]">
+              {isInitialPasswordView
+                ? t('auth.setPassword.title')
+                : t('auth.change.title')}
             </h1>
-            <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed">
-              {t('auth.change.subtitle')}
+            <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
+              {isInitialPasswordView
+                ? t('auth.setPassword.subtitle')
+                : t('auth.change.subtitle')}
             </p>
           </div>
 
@@ -92,25 +113,39 @@ export function ChangePasswordPage({ currentRoute }: ChangePasswordPageProps) {
                 <div className="space-y-4">
                   <Alert
                     variant="success"
-                    title={t('auth.change.successTitle')}
-                    message={t('auth.change.successBody')}
+                    title={
+                      completedAsInitialSetup
+                        ? t('auth.setPassword.successTitle')
+                        : t('auth.change.successTitle')
+                    }
+                    message={
+                      completedAsInitialSetup
+                        ? t('auth.setPassword.successBody')
+                        : t('auth.change.successBody')
+                    }
                   />
-                  <Button variant="primary" onClick={() => navigateToHash('/health')}>
-                    {t('router.goToHealth')}
+                  <Button
+                    variant="primary"
+                    className="w-full sm:w-auto"
+                    onClick={() => navigateToHash('/account/profile')}
+                  >
+                    {t('auth.change.backToProfile')}
                   </Button>
                 </div>
               ) : (
                 <form onSubmit={handleSubmit} className="space-y-4" noValidate>
                   {errorMessage && <Alert variant="error" message={errorMessage} />}
 
-                  <FormField
-                    id="change-current-password"
-                    type="password"
-                    label={t('auth.field.currentPasswordLabel')}
-                    value={currentPassword}
-                    onChange={setCurrentPassword}
-                    required
-                  />
+                  {hasPasswordAuth && (
+                    <FormField
+                      id="change-current-password"
+                      type="password"
+                      label={t('auth.field.currentPasswordLabel')}
+                      value={currentPassword}
+                      onChange={setCurrentPassword}
+                      required
+                    />
+                  )}
 
                   <FormField
                     id="change-new-password"
@@ -133,13 +168,35 @@ export function ChangePasswordPage({ currentRoute }: ChangePasswordPageProps) {
                   />
 
                   <div className="flex flex-wrap items-center gap-3 pt-1">
-                    <Button type="submit" variant="primary" disabled={isSubmitting}>
-                      {isSubmitting ? t('auth.change.submitting') : t('auth.change.submit')}
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      className="w-full sm:w-auto"
+                      disabled={isSubmitting}
+                    >
+                      {isSubmitting
+                        ? t('auth.change.submitting')
+                        : hasPasswordAuth
+                          ? t('auth.change.submit')
+                          : t('auth.setPassword.submit')}
                     </Button>
 
-                    {currentUser.mustChangePassword && (
-                      <Button variant="outline" onClick={() => void logout()}>
+                    {currentUser.mustChangePassword ? (
+                      <Button
+                        variant="outline"
+                        className="w-full sm:w-auto"
+                        onClick={() => void logout()}
+                      >
                         {t('layout.header.logoutAction')}
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="w-full sm:w-auto"
+                        onClick={() => navigateToHash('/account/profile')}
+                      >
+                        {t('profile.contact.cancelButton')}
                       </Button>
                     )}
                   </div>

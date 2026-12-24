@@ -382,9 +382,9 @@ export class LinkHealthService {
   private async authorize<T>(
     actor: AppUser | null,
   ): Promise<LinkHealthServiceResult<T> | null> {
-    const auth = await this.policyService.authorizePermission(
+    const auth = await this.policyService.authorizeAnyPermission(
       actor,
-      LINK_HEALTH_PERMISSION_KEY,
+      ['link_health.manage', LINK_HEALTH_PERMISSION_KEY],
       LINK_HEALTH_ROUTE_PATH,
     );
     if (auth.allowed) {

@@ -213,7 +213,7 @@ export function ContentIdentityCard({
   return (
     <section
       aria-labelledby="content-identity-heading"
-      className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-4"
+      className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--color-border)]">
         <div className="space-y-0.5">
@@ -228,10 +228,10 @@ export function ContentIdentityCard({
 
         <div className="flex flex-wrap items-center gap-2">
           <span
-            className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-[var(--radius-control)] border ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-full ${
               isNab
-                ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
-                : 'bg-[var(--color-surface-alt)] text-[var(--color-text)] border-[var(--color-border)]'
+                ? 'bg-[var(--brand-accent-soft)] text-[var(--brand-accent)]'
+                : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]'
             }`}
           >
             {isNab && <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
@@ -242,7 +242,7 @@ export function ContentIdentityCard({
           </span>
 
           {isInternational && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] text-[var(--color-primary)] border border-[var(--color-border-strong)]">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-full bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]">
               <Globe className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{t('ui.contentCard.internationalBadge')}</span>
             </span>
@@ -300,7 +300,7 @@ export function ContentIdentityCard({
                   key={tag.id}
                   type="button"
                   onClick={() => navigateToHash(`/content?tags=${tag.id}`)}
-                  className="px-2.5 py-1 text-xs font-medium rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] text-[var(--color-text)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] transition-colors"
+                  className="px-3 py-1 text-xs font-medium rounded-full bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:bg-[var(--brand-primary-soft)] hover:text-[var(--brand-primary)] transition-colors"
                 >
                   {tag.name}
                 </button>

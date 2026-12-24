@@ -502,7 +502,7 @@ export class ExpertQaService {
   private async authorizeExpertAdminAsync(actor: AppUser | null) {
     return this.permissionPolicyService.authorizeAnyPermission(
       actor,
-      ['requests.manage', 'comments.moderate'],
+      ['expert_qa.manage', 'requests.manage', 'comments.moderate'],
       '#/admin/expert-qa',
     );
   }

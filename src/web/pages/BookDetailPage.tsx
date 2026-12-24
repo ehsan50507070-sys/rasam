@@ -26,6 +26,7 @@ import type { PublicBookDetailData } from '../../core/domain/portals';
 import type { OfflineContentPack } from '../../core/domain/study';
 import { buildRedirectTargetHash } from '../../core/services/redirectService';
 import { useAuth } from '../auth/AuthContext';
+import { ChildSparkleBurst } from '../components/child/ChildSparkleBurst';
 import { ContentCommentsSection } from '../components/ContentCommentsSection';
 import { ContentAdvisoryPollBox } from '../components/polls/ContentAdvisoryPollBox';
 import { StoryGeneratorModal } from '../components/StoryGeneratorModal';
@@ -128,6 +129,8 @@ export function BookDetailPage({ currentRoute, slug }: BookDetailPageProps) {
   const [displayLikeCount, setDisplayLikeCount] = useState(0);
   const [liked, setLiked] = useState(false);
   const [bookmarked, setBookmarked] = useState(false);
+  const [likeSparkleKey, setLikeSparkleKey] = useState(0);
+  const [bookmarkSparkleKey, setBookmarkSparkleKey] = useState(0);
   const [isTogglingLike, setIsTogglingLike] = useState(false);
   const [isTogglingBookmark, setIsTogglingBookmark] = useState(false);
   const [interactionAuthNotice, setInteractionAuthNotice] = useState<string | null>(null);
@@ -476,6 +479,9 @@ export function BookDetailPage({ currentRoute, slug }: BookDetailPageProps) {
       if (res.ok) {
         setLiked(res.liked);
         setDisplayLikeCount(res.likeCount);
+        if (res.liked) {
+          setLikeSparkleKey((prev) => prev + 1);
+        }
       } else if (res.errorCode === 'AUTH_REQUIRED') {
         setInteractionAuthNotice(t('contentDetail.interaction.likeAuthRequired'));
       }
@@ -499,6 +505,9 @@ export function BookDetailPage({ currentRoute, slug }: BookDetailPageProps) {
       );
       if (res.ok) {
         setBookmarked(res.bookmarked);
+        if (res.bookmarked) {
+          setBookmarkSparkleKey((prev) => prev + 1);
+        }
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('meraj:bookmarks-changed'));
         }
@@ -705,11 +714,11 @@ export function BookDetailPage({ currentRoute, slug }: BookDetailPageProps) {
         <VisualElementSlot slot="content_detail_header" />
 
         {/* Book Hero & Bibliographic Accession Header */}
-        <header className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-8 space-y-6">
+        <header className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-8 space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
             {/* Portrait Cover Frame */}
             <div className="md:col-span-4 flex justify-center md:justify-start">
-              <div className="w-48 sm:w-56 md:w-full max-w-[230px] aspect-[2/3] rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-alt)] overflow-hidden shadow-[var(--shadow-card)]">
+              <div className="w-48 sm:w-56 md:w-full max-w-[230px] aspect-[2/3] rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] overflow-hidden shadow-[var(--shadow-card)]">
                 {showCoverFallback ? (
                   <div className="w-full h-full flex flex-col items-center justify-center gap-3 p-5 text-center text-[var(--color-muted)]">
                     <BookOpen className="w-10 h-10 text-[var(--color-primary)] opacity-85" aria-hidden="true" />
@@ -856,38 +865,56 @@ export function BookDetailPage({ currentRoute, slug }: BookDetailPageProps) {
           <div className="pt-3 border-t border-[var(--color-border)] space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  variant={liked ? 'primary' : 'outline'}
-                  size="sm"
-                  disabled={isTogglingLike}
-                  aria-pressed={liked}
-                  onClick={() => void handleToggleLike()}
-                  startIcon={<Heart className={`w-4 h-4 ${liked ? 'fill-current' : ''}`} />}
-                >
-                  <span>
-                    {liked
-                      ? t('contentDetail.interaction.likedButton')
-                      : t('contentDetail.interaction.likeButton')}
-                  </span>
-                  <span className="ms-1.5 text-xs font-bold tabular-nums-strict">
-                    ({toPersianDigits(displayLikeCount)})
-                  </span>
-                </Button>
+                <span className="relative inline-flex">
+                  <Button
+                    variant={liked ? 'primary' : 'outline'}
+                    size="sm"
+                    disabled={isTogglingLike}
+                    aria-pressed={liked}
+                    onClick={() => void handleToggleLike()}
+                    startIcon={
+                      <Heart
+                        key={`like-${likeSparkleKey}`}
+                        className={`w-4 h-4 ${liked ? 'fill-current' : ''} ${
+                          likeSparkleKey > 0 && liked ? 'rassam-heart-pop' : ''
+                        }`}
+                      />
+                    }
+                  >
+                    <span>
+                      {liked
+                        ? t('contentDetail.interaction.likedButton')
+                        : t('contentDetail.interaction.likeButton')}
+                    </span>
+                    <span className="ms-1.5 text-xs font-bold tabular-nums-strict">
+                      ({toPersianDigits(displayLikeCount)})
+                    </span>
+                  </Button>
+                  <ChildSparkleBurst burstKey={likeSparkleKey} />
+                </span>
 
-                <Button
-                  variant={bookmarked ? 'primary' : 'outline'}
-                  size="sm"
-                  disabled={isTogglingBookmark}
-                  aria-pressed={bookmarked}
-                  onClick={() => void handleToggleBookmark()}
-                  startIcon={
-                    <Bookmark className={`w-4 h-4 ${bookmarked ? 'fill-current' : ''}`} />
-                  }
-                >
-                  {bookmarked
-                    ? t('contentDetail.interaction.bookmarkedButton')
-                    : t('contentDetail.interaction.bookmarkButton')}
-                </Button>
+                <span className="relative inline-flex">
+                  <Button
+                    variant={bookmarked ? 'primary' : 'outline'}
+                    size="sm"
+                    disabled={isTogglingBookmark}
+                    aria-pressed={bookmarked}
+                    onClick={() => void handleToggleBookmark()}
+                    startIcon={
+                      <Bookmark
+                        key={`bookmark-${bookmarkSparkleKey}`}
+                        className={`w-4 h-4 ${bookmarked ? 'fill-current' : ''} ${
+                          bookmarkSparkleKey > 0 && bookmarked ? 'rassam-heart-pop' : ''
+                        }`}
+                      />
+                    }
+                  >
+                    {bookmarked
+                      ? t('contentDetail.interaction.bookmarkedButton')
+                      : t('contentDetail.interaction.bookmarkButton')}
+                  </Button>
+                  <ChildSparkleBurst burstKey={bookmarkSparkleKey} />
+                </span>
 
                 <Button
                   variant="secondary"
@@ -983,7 +1010,7 @@ export function BookDetailPage({ currentRoute, slug }: BookDetailPageProps) {
         {bookInfo.keyExcerpts && (
           <section
             aria-labelledby="book-key-excerpts-heading"
-            className="bg-[var(--color-surface-alt)] border border-[var(--color-border-strong)] rounded-[var(--radius-card)] p-5 sm:p-8 space-y-4"
+            className="bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] rounded-[16px] p-5 sm:p-8 space-y-4"
           >
             <div className="flex items-center gap-2.5 pb-3 border-b border-[var(--color-border)]">
               <Quote className="w-5 h-5 text-[var(--color-primary)] shrink-0" aria-hidden="true" />
@@ -1004,7 +1031,7 @@ export function BookDetailPage({ currentRoute, slug }: BookDetailPageProps) {
         {bookInfo.studioNote && (
           <section
             aria-labelledby="book-studio-note-heading"
-            className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-8 space-y-4"
+            className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-8 space-y-4"
           >
             <div className="flex items-center gap-2.5 pb-3 border-b border-[var(--color-border)]">
               <Sparkles className="w-5 h-5 text-[var(--color-primary)] shrink-0" aria-hidden="true" />
@@ -1088,7 +1115,7 @@ export function BookDetailPage({ currentRoute, slug }: BookDetailPageProps) {
           )}
 
           {detail.files.length === 0 ? (
-            <p className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 text-sm text-[var(--color-muted)]">
+            <p className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 text-sm text-[var(--text-muted)]">
               {t('bookDetail.files.noFiles')}
             </p>
           ) : (
@@ -1131,7 +1158,7 @@ export function BookDetailPage({ currentRoute, slug }: BookDetailPageProps) {
 
         {/* Supplemental Book Review / Editorial Body */}
         {detail.sanitizedBodyHtml && (
-          <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-8 space-y-4">
+          <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-8 space-y-4">
             <h2 className="text-base sm:text-lg font-bold text-[var(--color-text)] pb-3 border-b border-[var(--color-border)]">
               {t('contentDetail.article.title')}
             </h2>
@@ -1164,7 +1191,7 @@ export function BookDetailPage({ currentRoute, slug }: BookDetailPageProps) {
         {/* Verified Sources Box */}
         <section
           aria-labelledby="book-verified-sources-heading"
-          className="bg-[var(--color-surface-alt)] border border-[var(--color-border-strong)] rounded-[var(--radius-card)] p-5 sm:p-7 space-y-4"
+          className="bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] rounded-[16px] p-5 sm:p-7 space-y-4"
         >
           <div className="flex items-start gap-3 pb-3 border-b border-[var(--color-border)]">
             <div className="w-10 h-10 rounded-[var(--radius-control)] bg-[var(--color-surface)] border border-[var(--color-border)] flex items-center justify-center shrink-0">
@@ -1227,7 +1254,7 @@ export function BookDetailPage({ currentRoute, slug }: BookDetailPageProps) {
 
         {/* Clickable Taxonomy Metadata */}
         {(detail.topics.length > 0 || detail.tags.length > 0 || detail.persons.length > 0) && (
-          <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-5 sm:p-6 space-y-4">
+          <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-4">
             {detail.topics.length > 0 && (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold text-[var(--color-muted)] min-w-[75px]">

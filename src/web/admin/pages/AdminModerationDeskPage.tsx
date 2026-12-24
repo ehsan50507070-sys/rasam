@@ -459,12 +459,12 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
     <AdminLayout currentRoute={currentRoute}>
       <div className="space-y-5">
         {/* Header */}
-        <header className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+        <header className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-4 border-b border-[var(--color-border)]">
           <div className="space-y-1">
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100">
+            <h1 className="text-xl sm:text-2xl font-bold text-[var(--color-text)]">
               {t('admin.moderation46.title')}
             </h1>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
+            <p className="text-sm text-[var(--color-muted)]">
               {t('admin.moderation46.subtitle')}
             </p>
           </div>
@@ -473,9 +473,9 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
               <button
                 type="button"
                 onClick={() => navigateToHash('/admin/content')}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white tabular-nums"
+                className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] px-3 py-1.5 text-xs font-medium text-[var(--color-muted)] hover:text-[var(--color-text)] hover:border-[var(--color-border-strong)] transition-colors tabular-nums-strict"
               >
-                <Trash2 className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+                <Trash2 className="w-3.5 h-3.5 text-[var(--color-muted)]" aria-hidden="true" />
                 <span>
                   {t('admin.moderation46.trashedLink', {
                     count: formatNumber(queueData.trashedCount),
@@ -506,7 +506,7 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
         <div
           role="tablist"
           aria-label={t('admin.moderation46.presetsAriaLabel')}
-          className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-3"
+          className="flex flex-wrap items-center gap-1.5 border-b border-[var(--color-border)] pb-3"
         >
           {presetTabs.map((tab) => {
             const active = preset === tab.id;
@@ -520,16 +520,16 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
                   setPreset(tab.id);
                   setPage(1);
                 }}
-                className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs sm:text-sm font-medium transition-colors border ${
+                className={`inline-flex items-center gap-2 rounded-[var(--radius-control)] px-3.5 py-2 text-xs sm:text-sm font-semibold transition-colors border whitespace-nowrap ${
                   active
-                    ? 'bg-emerald-600 text-white border-emerald-600'
-                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent shadow-xs'
+                    : 'bg-[var(--color-surface)] text-[var(--color-text)] border-[var(--color-border)] hover:bg-[var(--color-surface-alt)] hover:border-[var(--color-border-strong)]'
                 }`}
               >
                 <span>{t(tab.labelKey)}</span>
                 <span
-                  className={`text-xs tabular-nums ${
-                    active ? 'text-emerald-100' : 'text-slate-500 dark:text-slate-400'
+                  className={`text-xs tabular-nums-strict ${
+                    active ? 'opacity-85' : 'text-[var(--color-muted)]'
                   }`}
                 >
                   ({formatNumber(tab.count)})
@@ -540,11 +540,11 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
         </div>
 
         {/* Combined Filter Bar */}
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <section className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-card)] p-4 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="relative sm:col-span-2 lg:col-span-1">
               <Search
-                className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="w-4 h-4 text-[var(--color-muted)] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
               />
               <input
@@ -552,7 +552,7 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder={t('admin.moderation46.filter.searchPlaceholder')}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-950 ps-9 pe-3 py-1.5 text-sm text-slate-900 dark:text-slate-100"
+                className="w-full min-h-[40px] rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] ps-9 pe-3 py-2 text-sm text-[var(--color-text)] placeholder:text-[var(--color-muted)]"
               />
             </div>
 
@@ -563,7 +563,7 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
                 setFormatFilter(e.target.value as 'all' | ContentFormat);
                 setPage(1);
               }}
-              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs sm:text-sm text-slate-800 dark:text-slate-100"
+              className="min-h-[40px] rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-2 text-xs sm:text-sm text-[var(--color-text)]"
             >
               <option value="all">{t('admin.moderation46.filter.allFormats')}</option>
               {CONTENT_FORMATS.map((fmt) => (
@@ -580,7 +580,7 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
                 setStatusFilter(e.target.value as 'all' | ContentStatus);
                 setPage(1);
               }}
-              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs sm:text-sm text-slate-800 dark:text-slate-100"
+              className="min-h-[40px] rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-2 text-xs sm:text-sm text-[var(--color-text)]"
             >
               <option value="all">{t('admin.moderation46.filter.allStatuses')}</option>
               <option value={ContentStatus.Published}>
@@ -601,7 +601,7 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
                 setAgeFilter(e.target.value as 'all' | CanonicalAgeGroupKey);
                 setPage(1);
               }}
-              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs sm:text-sm text-slate-800 dark:text-slate-100"
+              className="min-h-[40px] rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-2 text-xs sm:text-sm text-[var(--color-text)]"
             >
               <option value="all">{t('admin.moderation46.filter.allAges')}</option>
               {CANONICAL_AGE_GROUP_KEYS.map((key) => (
@@ -612,7 +612,7 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
             </select>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <select
               aria-label={t('admin.moderation46.filter.international')}
               value={internationalFilter}
@@ -620,7 +620,7 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
                 setInternationalFilter(e.target.value as 'all' | 'yes' | 'no');
                 setPage(1);
               }}
-              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100"
+              className="min-h-[36px] rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-1.5 text-xs text-[var(--color-text)]"
             >
               <option value="all">{t('admin.moderation46.filter.allInternational')}</option>
               <option value="yes">{t('admin.moderation46.filter.onlyInternational')}</option>
@@ -634,7 +634,7 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
                 setGenderFilter(e.target.value as 'all' | TargetGender);
                 setPage(1);
               }}
-              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100"
+              className="min-h-[36px] rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-1.5 text-xs text-[var(--color-text)]"
             >
               <option value="all">{t('admin.moderation46.filter.allGenders')}</option>
               <option value="male">{t('admin.moderation46.gender.male')}</option>
@@ -648,7 +648,7 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
                 setImpactFilter(e.target.value as 'all' | ContentImpactTier);
                 setPage(1);
               }}
-              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100"
+              className="min-h-[36px] rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-1.5 text-xs text-[var(--color-text)]"
             >
               <option value="all">{t('admin.moderation46.filter.allImpact')}</option>
               <option value="nab">{t('admin.moderation46.impact.nab')}</option>
@@ -659,14 +659,14 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
               <button
                 type="button"
                 onClick={resetFilters}
-                className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 px-2 py-1"
+                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--color-muted)] hover:text-[var(--color-error-text)] transition-colors px-2 py-1"
               >
                 <X className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{t('admin.moderation46.filter.reset')}</span>
               </button>
             )}
 
-            <span className="ms-auto text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+            <span className="ms-auto text-xs text-[var(--color-muted)] tabular-nums-strict">
               {t('admin.moderation46.resultCount', {
                 count: formatNumber(queueData?.totalCount ?? 0),
               })}
@@ -682,10 +682,10 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
         {undoToast && (
           <div
             role="status"
-            className="rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50/90 dark:bg-emerald-950/60 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+            className="rounded-[var(--radius-card)] border border-[var(--color-success-border)] bg-[var(--color-success-bg)] px-4 py-3 flex flex-wrap items-center justify-between gap-3"
           >
-            <div className="flex items-center gap-2 text-xs sm:text-sm text-emerald-900 dark:text-emerald-200">
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-xs sm:text-sm text-[var(--color-success-text)]">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-[var(--color-success-text)]" aria-hidden="true" />
               <span>
                 <strong>{undoToast.contentTitle}</strong> — {undoToast.changeNote}
               </span>
@@ -704,7 +704,7 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
                 type="button"
                 aria-label={t('admin.revisions.common.close')}
                 onClick={() => setUndoToast(null)}
-                className="p-1 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                className="p-1 text-[var(--color-success-text)] opacity-80 hover:opacity-100 transition-opacity"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -713,17 +713,17 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
         )}
 
         {/* High-Density Moderation Queue Rows */}
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+        <section className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-card)] overflow-hidden">
           {loading ? (
-            <div className="p-10 text-center text-sm text-slate-500 dark:text-slate-400">
+            <div className="p-10 text-center text-sm text-[var(--color-muted)]">
               {t('admin.polls46.loading')}
             </div>
           ) : !queueData || queueData.items.length === 0 ? (
-            <div className="p-10 text-center text-sm text-slate-500 dark:text-slate-400">
+            <div className="p-10 text-center text-sm text-[var(--color-muted)]">
               {t('admin.moderation46.emptyQueue')}
             </div>
           ) : (
-            <div className="divide-y divide-slate-200 dark:divide-slate-800">
+            <div className="divide-y divide-[var(--color-border)]">
               {queueData.items.map((row) => {
                 const { item, pollSummary } = row;
                 const isSaving = Boolean(savingMap[item.id]);
@@ -731,7 +731,7 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
                 return (
                   <article
                     key={item.id}
-                    className={`p-4 space-y-3 transition-opacity ${
+                    className={`p-4 space-y-3 hover:bg-[var(--color-surface-alt)]/50 transition-colors ${
                       isSaving ? 'opacity-70' : ''
                     }`}
                   >
@@ -739,34 +739,34 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
                     <div className="flex flex-col xl:flex-row xl:items-start xl:justify-between gap-3">
                       <div className="space-y-1 min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className="text-xs font-mono text-slate-400 tabular-nums">
+                          <span className="text-xs font-mono text-[var(--color-muted)] tabular-nums-strict">
                             #{item.id}
                           </span>
-                          <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
+                          <h2 className="text-sm sm:text-base font-bold text-[var(--color-text)]">
                             {item.title}
                           </h2>
-                          <span className="text-xs text-slate-500 dark:text-slate-400">
+                          <span className="text-xs text-[var(--color-muted)]">
                             · {t(getFormatLabelKey(item.format))}
                           </span>
-                          <span className="text-xs text-slate-500 dark:text-slate-400">
+                          <span className="text-xs text-[var(--color-muted)]">
                             · {t(getStatusLabelKey(item.status))}
                           </span>
                           {row.hasDuplicateFlag && (
-                            <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-400">
+                            <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--color-warning-text)]">
                               · <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
                               {t('admin.moderation46.duplicateBadge')}
                             </span>
                           )}
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--color-muted)] tabular-nums-strict">
                           {item.reviewDueDate && (
                             <span
                               className={`inline-flex items-center gap-1 ${
                                 row.isReviewOverdue
-                                  ? 'text-rose-700 dark:text-rose-400 font-semibold'
+                                  ? 'text-[var(--color-error-text)] font-semibold'
                                   : row.isReviewDue
-                                    ? 'text-amber-700 dark:text-amber-400 font-medium'
+                                    ? 'text-[var(--color-warning-text)] font-medium'
                                     : ''
                               }`}
                             >
@@ -791,9 +791,9 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
                           <button
                             type="button"
                             onClick={() => void openPollModal(row)}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:border-emerald-500 tabular-nums"
+                            className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] px-2.5 py-1.5 text-xs text-[var(--color-text)] hover:border-[var(--color-primary)] transition-colors tabular-nums-strict"
                           >
-                            <MessageSquareText className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                            <MessageSquareText className="w-3.5 h-3.5 text-[var(--color-primary)]" aria-hidden="true" />
                             <span>
                               {t('admin.moderation46.pollCompact', {
                                 yes: formatNumber(pollSummary.yesCount),
@@ -802,7 +802,7 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
                               })}
                             </span>
                             {pollSummary.unreviewedCount > 0 && (
-                              <span className="font-bold text-amber-700 dark:text-amber-400">
+                              <span className="font-bold text-[var(--color-warning-text)]">
                                 ({formatNumber(pollSummary.unreviewedCount)})
                               </span>
                             )}
@@ -813,7 +813,7 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
                           type="button"
                           onClick={() => void openRevisionsModal(row)}
                           title={t('admin.moderation46.historyButton')}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:border-slate-400"
+                          className="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text)] hover:border-[var(--color-primary)] hover:bg-[var(--color-surface-alt)] transition-colors"
                         >
                           <History className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>{t('admin.moderation46.historyButton')}</span>
@@ -823,7 +823,7 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
                           type="button"
                           onClick={() => navigateToHash(`/admin/content/edit/${item.id}`)}
                           title={t('admin.moderation46.fullEditButton')}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:border-slate-400"
+                          className="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text)] hover:border-[var(--color-primary)] hover:bg-[var(--color-surface-alt)] transition-colors"
                         >
                           <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>{t('admin.moderation46.fullEditButton')}</span>
@@ -836,7 +836,7 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
                             setTrashReason('');
                           }}
                           title={t('admin.moderation46.trashButton')}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:border-rose-400"
+                          className="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-1.5 text-xs font-medium text-[var(--color-error-text)] hover:border-[var(--color-error-border)] hover:bg-[var(--color-error-bg)] transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                           <span className="sr-only">{t('admin.moderation46.trashButton')}</span>
@@ -856,10 +856,10 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
                             isInternational: !row.isInternational,
                           })
                         }
-                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                        className={`inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border px-2.5 py-1 text-xs font-medium transition-colors ${
                           row.isInternational
-                            ? 'border-sky-500 bg-sky-50 dark:bg-sky-950/50 text-sky-800 dark:text-sky-300'
-                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:border-slate-400'
+                            ? 'border-[var(--color-info-border)] bg-[var(--color-info-bg)] text-[var(--color-info-text)]'
+                            : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-muted)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text)]'
                         }`}
                       >
                         <Globe className="w-3.5 h-3.5" aria-hidden="true" />
@@ -876,10 +876,10 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
                             impactTier: row.impactTier === 'nab' ? 'normal' : 'nab',
                           })
                         }
-                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                        className={`inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border px-2.5 py-1 text-xs font-semibold transition-colors ${
                           row.impactTier === 'nab'
-                            ? 'border-emerald-600 bg-emerald-600 text-white'
-                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-emerald-500'
+                            ? 'border-transparent bg-[var(--color-primary-button)] text-[var(--color-on-primary)]'
+                            : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] hover:border-[var(--color-primary)]'
                         }`}
                       >
                         <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
@@ -900,10 +900,10 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
                             audienceLevel: row.audienceLevel === 'elite' ? 'public' : 'elite',
                           })
                         }
-                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                        className={`inline-flex items-center gap-1 rounded-[var(--radius-control)] border px-2.5 py-1 text-xs font-medium transition-colors ${
                           row.audienceLevel === 'elite'
-                            ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-300'
-                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:border-slate-400'
+                            ? 'border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]'
+                            : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-muted)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text)]'
                         }`}
                       >
                         <span>
@@ -923,7 +923,7 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
                             targetGender: e.target.value as TargetGender,
                           })
                         }
-                        className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1 text-xs text-slate-800 dark:text-slate-200"
+                        className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1 text-xs text-[var(--color-text)]"
                       >
                         <option value="all">{t('admin.moderation46.gender.all')}</option>
                         <option value="male">{t('admin.moderation46.gender.male')}</option>
@@ -932,7 +932,7 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
 
                       {/* Canonical 3 Age Groups Multi-Select */}
                       <div
-                        className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden divide-x divide-x-reverse divide-slate-200 dark:divide-slate-700"
+                        className="inline-flex items-center rounded-[var(--radius-control)] border border-[var(--color-border)] overflow-hidden divide-x divide-x-reverse divide-[var(--color-border)]"
                         role="group"
                         aria-label={t('admin.moderation46.control.ageGroups')}
                       >
@@ -947,8 +947,8 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
                               onClick={() => handleToggleAgeGroup(row, ageKey)}
                               className={`px-2.5 py-1 text-xs font-medium transition-colors ${
                                 selected
-                                  ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
-                                  : 'bg-white dark:bg-slate-950 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-900'
+                                  ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)]'
+                                  : 'bg-[var(--color-surface)] text-[var(--color-muted)] hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)]'
                               }`}
                             >
                               {t(getAgeLabelKey(ageKey))}
@@ -988,7 +988,7 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
           )}
 
           {queueData && queueData.totalPages > 1 && (
-            <div className="p-4 border-t border-slate-200 dark:border-slate-800">
+            <div className="p-4 border-t border-[var(--color-border)]">
               <Pagination
                 currentPage={queueData.page}
                 totalPages={queueData.totalPages}
@@ -1011,35 +1011,35 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
         maxWidthClass="max-w-2xl"
       >
         {pollModalLoading ? (
-          <p className="py-6 text-center text-sm text-slate-500">
+          <p className="py-6 text-center text-sm text-[var(--color-muted)]">
             {t('admin.polls46.loading')}
           </p>
         ) : pollModalResponses.length === 0 ? (
-          <p className="py-6 text-center text-sm text-slate-500">
+          <p className="py-6 text-center text-sm text-[var(--color-muted)]">
             {t('admin.polls46.emptyResponses')}
           </p>
         ) : (
-          <div className="divide-y divide-slate-200 dark:divide-slate-800 max-h-[60vh] overflow-y-auto">
+          <div className="divide-y divide-[var(--color-border)] max-h-[60vh] overflow-y-auto">
             {pollModalResponses.map((row) => (
               <div
                 key={row.response.id}
                 className="py-3 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5"
               >
                 <div className="space-y-1 min-w-0 flex-1">
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-[var(--color-muted)]">
                     {row.pollTitle} ·{' '}
-                    <span className="tabular-nums">
+                    <span className="tabular-nums-strict">
                       {formatDateTime(row.response.createdAt)}
                     </span>
                   </p>
                   {row.pollType === 'yes_no' && row.response.choice ? (
-                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    <p className="text-sm font-semibold text-[var(--color-text)]">
                       {row.response.choice === 'yes'
                         ? t('polls46.defaultYesLabel')
                         : t('polls46.defaultNoLabel')}
                     </p>
                   ) : (
-                    <p className="text-sm text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-words">
+                    <p className="text-sm text-[var(--color-text)] whitespace-pre-wrap break-words">
                       {row.response.text ?? ''}
                     </p>
                   )}
@@ -1077,27 +1077,27 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
         maxWidthClass="max-w-2xl"
       >
         {revisionsLoading ? (
-          <p className="py-6 text-center text-sm text-slate-500">
+          <p className="py-6 text-center text-sm text-[var(--color-muted)]">
             {t('admin.polls46.loading')}
           </p>
         ) : revisions.length === 0 ? (
-          <p className="py-6 text-center text-sm text-slate-500">
+          <p className="py-6 text-center text-sm text-[var(--color-muted)]">
             {t('admin.moderation46.historyModal.empty')}
           </p>
         ) : (
-          <div className="divide-y divide-slate-200 dark:divide-slate-800 max-h-[60vh] overflow-y-auto">
+          <div className="divide-y divide-[var(--color-border)] max-h-[60vh] overflow-y-auto">
             {revisions.map((rev, index) => (
               <div
                 key={rev.id}
                 className="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
               >
                 <div className="space-y-0.5 min-w-0">
-                  <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                  <p className="text-sm font-semibold text-[var(--color-text)] tabular-nums-strict">
                     v{formatNumber(rev.versionNumber)} · {rev.actorDisplayName}
                   </p>
-                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                  <p className="text-xs text-[var(--color-muted)]">
                     {rev.changeNote || rev.eventType} ·{' '}
-                    <span className="tabular-nums">{formatDateTime(rev.createdAt)}</span>
+                    <span className="tabular-nums-strict">{formatDateTime(rev.createdAt)}</span>
                   </p>
                 </div>
                 {index > 0 ? (
@@ -1113,7 +1113,7 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
                       : t('admin.moderation46.historyModal.restoreButton')}
                   </Button>
                 ) : (
-                  <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                  <span className="text-xs font-medium text-[var(--color-success-text)]">
                     {t('admin.moderation46.historyModal.latestLabel')}
                   </span>
                 )}
@@ -1153,7 +1153,7 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
         }
       >
         <div className="space-y-3">
-          <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+          <p className="text-sm text-[var(--color-text)] leading-relaxed">
             {trashModalRow
               ? t('admin.moderation46.trashModal.description', {
                   title: trashModalRow.item.title,
@@ -1161,7 +1161,7 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
               : ''}
           </p>
           <div className="space-y-1">
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+            <label className="block text-xs font-medium text-[var(--color-text)]">
               {t('admin.moderation46.trashModal.reasonLabel')}
             </label>
             <input
@@ -1169,7 +1169,7 @@ export function AdminModerationDeskPage({ currentRoute }: AdminModerationDeskPag
               value={trashReason}
               onChange={(e) => setTrashReason(e.target.value)}
               placeholder={t('admin.moderation46.trashModal.reasonPlaceholder')}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+              className="w-full rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] placeholder:text-[var(--color-muted)]"
             />
           </div>
         </div>

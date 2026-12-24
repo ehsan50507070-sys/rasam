@@ -19,6 +19,7 @@ import { normalizeDigits } from './identifierService';
 import { PermissionPolicyService } from './permissionPolicyService';
 
 export const STORAGE_TEST_REQUIRED_PERMISSIONS: readonly PermissionKey[] = [
+  'storage_test.manage',
   'content.manage',
   'settings.manage',
 ] as const;

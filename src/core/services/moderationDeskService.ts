@@ -359,9 +359,9 @@ export class ModerationDeskService {
   }
 
   private async authorize<T>(actor: AppUser | null): Promise<ModerationDeskResult<T> | null> {
-    const auth = await this.policyService.authorizePermission(
+    const auth = await this.policyService.authorizeAnyPermission(
       actor,
-      MODERATION_DESK_PERMISSION,
+      ['moderation.manage', MODERATION_DESK_PERMISSION],
       MODERATION_DESK_ROUTE,
     );
     if (auth.allowed) {

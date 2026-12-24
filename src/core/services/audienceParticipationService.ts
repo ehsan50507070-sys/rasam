@@ -1335,7 +1335,7 @@ export class AudienceParticipationService {
   ): Promise<ParticipationActionResult<AdminCulturalVowRow[]>> {
     const auth = await this.permissionPolicyService.authorizeAnyPermission(
       actor,
-      ['requests.manage', 'settings.manage'],
+      ['cultural_vow.manage', 'requests.manage', 'settings.manage'],
       '#/admin/cultural-vow',
     );
     if (!auth.allowed) {
@@ -1374,7 +1374,7 @@ export class AudienceParticipationService {
   ): Promise<ParticipationActionResult<AdminCulturalVowRow>> {
     const auth = await this.permissionPolicyService.authorizeAnyPermission(
       actor,
-      ['requests.manage', 'settings.manage'],
+      ['cultural_vow.manage', 'requests.manage', 'settings.manage'],
       '#/admin/cultural-vow',
     );
     if (!auth.allowed || !actor) {

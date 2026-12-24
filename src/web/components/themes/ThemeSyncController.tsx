@@ -122,7 +122,8 @@ export function syncAgeVisualThemeDom(
 }
 
 /**
- * Synchronously applies all 4 Stage 48 display & age attributes onto `<html>` (anti-FOUC):
+ * Synchronously applies Stage 48 + Stage 1 visual identity attributes onto `<html>` (anti-FOUC):
+ * `data-theme` (`light` | `dark`), `data-culture` (`ir`), `data-route-scope`,
  * `data-color-theme`, `data-font-family`, `data-font-scale`, and `data-age-theme`.
  */
 export function syncDisplayAndAgeDom(
@@ -131,6 +132,8 @@ export function syncDisplayAndAgeDom(
     fontFamily: FontFamilyId;
     fontScale: FontScaleId;
     ageTheme: AgeVisualTheme;
+    routeScope?: AgeThemeRouteScope;
+    culture?: string;
     devThemeOverride?: boolean;
   },
   rootElement?: HTMLElement | null,
@@ -139,6 +142,19 @@ export function syncDisplayAndAgeDom(
     rootElement ?? (typeof document !== 'undefined' ? document.documentElement : null);
   if (!target) {
     return;
+  }
+  const semanticTheme: 'light' | 'dark' = isDarkColorTheme(params.colorTheme) ? 'dark' : 'light';
+  const culture = params.culture ?? 'ir';
+  const routeScope = params.routeScope ?? 'public';
+
+  if (target.getAttribute('data-theme') !== semanticTheme) {
+    target.setAttribute('data-theme', semanticTheme);
+  }
+  if (target.getAttribute('data-culture') !== culture) {
+    target.setAttribute('data-culture', culture);
+  }
+  if (target.getAttribute('data-route-scope') !== routeScope) {
+    target.setAttribute('data-route-scope', routeScope);
   }
   if (target.getAttribute('data-color-theme') !== params.colorTheme) {
     target.setAttribute('data-color-theme', params.colorTheme);
@@ -231,8 +247,17 @@ export function ThemeSyncController({ children }: { children: ReactNode }) {
       fontScale: prefs.fontScale,
       ageTheme: activeAgeTheme,
       devThemeOverride: isDevThemeOverride,
+      routeScope,
+      culture: 'ir',
     });
-  }, [prefs.colorTheme, prefs.fontFamily, prefs.fontScale, activeAgeTheme, isDevThemeOverride]);
+  }, [
+    prefs.colorTheme,
+    prefs.fontFamily,
+    prefs.fontScale,
+    activeAgeTheme,
+    isDevThemeOverride,
+    routeScope,
+  ]);
 
   const updatePrefs = useCallback((patch: Partial<DisplayPreferences>) => {
     setPrefs((prev) => {

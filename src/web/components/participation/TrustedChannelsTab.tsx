@@ -13,7 +13,7 @@ import {
 } from '../../../core/services/officialChannelsService';
 import { useAge } from '../../context/AgeContext';
 import { PlatformIcon } from '../PlatformIcon';
-import { Tag } from '../ui';
+import { EmptyStateCard, Tag } from '../ui';
 import type { ResourceKey } from '../../resources/fa';
 import { t } from '../../resources/i18n';
 
@@ -67,7 +67,7 @@ export function TrustedChannelsTab({
 
   return (
     <section className="space-y-5">
-      <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-4">
+      <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-4">
         <div className="space-y-1">
           <h2 className="text-base sm:text-lg font-bold text-[var(--color-text)] flex items-center gap-2">
             <ShieldCheck
@@ -103,7 +103,7 @@ export function TrustedChannelsTab({
                 aria-label={t(
                   'participation.trustedChannels.searchPlaceholder',
                 )}
-                className="w-full min-h-[42px] ps-9 pe-3.5 py-2 rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] placeholder:text-[var(--color-muted)] border border-[var(--color-border-strong)] text-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
+                className="w-full min-h-[42px] ps-9 pe-3.5 py-2 rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] border border-[var(--border-subtle)] text-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--brand-primary)]"
               />
             </div>
 
@@ -112,7 +112,7 @@ export function TrustedChannelsTab({
                 value={platformFilter}
                 onChange={(e) => setPlatformFilter(e.target.value)}
                 aria-label={t('participation.suggestChannel.field.platform')}
-                className="w-full min-h-[42px] px-3 py-2 rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] border border-[var(--color-border-strong)] text-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
+                className="w-full min-h-[42px] px-3 py-2 rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] text-[var(--text-primary)] border border-[var(--border-subtle)] text-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--brand-primary)]"
               >
                 <option value="all">
                   {t('participation.trustedChannels.allPlatforms')}
@@ -138,13 +138,17 @@ export function TrustedChannelsTab({
           ))}
         </div>
       ) : ageSafeChannels.length === 0 ? (
-        <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-8 text-center text-sm text-[var(--color-muted)]">
-          {t('participation.trustedChannels.empty')}
-        </div>
+        <EmptyStateCard
+          compact
+          icon={<ShieldCheck aria-hidden="true" />}
+          title={t('participation.trustedChannels.empty')}
+        />
       ) : filtered.length === 0 ? (
-        <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-8 text-center text-sm text-[var(--color-muted)]">
-          {t('participation.trustedChannels.noMatches')}
-        </div>
+        <EmptyStateCard
+          compact
+          icon={<Search aria-hidden="true" />}
+          title={t('participation.trustedChannels.noMatches')}
+        />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map((channel) => {
@@ -155,7 +159,7 @@ export function TrustedChannelsTab({
             return (
               <article
                 key={channel.id}
-                className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 flex flex-col justify-between gap-4"
+                className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 flex flex-col justify-between gap-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
@@ -209,7 +213,7 @@ export function TrustedChannelsTab({
                   href={channel.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-2 min-h-[38px] px-3.5 py-2 rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-alt)] text-xs sm:text-sm font-semibold text-[var(--color-text)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] transition-colors"
+                  className="inline-flex items-center justify-center gap-2 min-h-[38px] px-3.5 py-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-xs sm:text-sm font-semibold text-[var(--text-primary)] hover:border-[var(--brand-primary)] hover:text-[var(--brand-primary)] transition-colors"
                 >
                   <span>{t('participation.trustedChannels.openButton')}</span>
                   <ExternalLink

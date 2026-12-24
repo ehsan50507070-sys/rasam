@@ -86,6 +86,28 @@ export function normalizeLegacyBrandSiteTitle(
   return trimmed;
 }
 
+export const DEFAULT_HERO_WELCOME_TITLE_FA = 'به بانک محتوای رسام خوش آمدید';
+export const DEFAULT_HERO_WELCOME_TITLE_EN = 'Welcome to Rassam Content Bank';
+
+/**
+ * Safely upgrades stored legacy default hero banner welcome titles
+ * ('به بانک محتوای معراج اندیشه خوش آمدید' / 'Welcome to Meraj Andisheh Content Bank')
+ * to the Rassam default while preserving any custom admin-entered title untouched.
+ */
+export function normalizeLegacyDefaultHeroSlideTitle(rawTitle: string): string {
+  const trimmed = rawTitle.trim();
+  if (
+    trimmed === 'به بانک محتوای معراج اندیشه خوش آمدید' ||
+    trimmed === 'به بانک محتوای معراج‌اندیشه خوش آمدید'
+  ) {
+    return DEFAULT_HERO_WELCOME_TITLE_FA;
+  }
+  if (trimmed.toLowerCase() === 'welcome to meraj andisheh content bank') {
+    return DEFAULT_HERO_WELCOME_TITLE_EN;
+  }
+  return rawTitle;
+}
+
 export function isValidFeatureFlagKey(key: string): key is FeatureFlagKey {
   return (FEATURE_FLAG_KEYS as readonly string[]).includes(key);
 }

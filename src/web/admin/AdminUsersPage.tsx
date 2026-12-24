@@ -1,4 +1,4 @@
-import { UserCheck, Users, UserX } from 'lucide-react';
+import { UserCheck, UserPlus, Users, UserX } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { AppUser } from '../../core/domain/auth';
 import {
@@ -21,6 +21,7 @@ import { formatAgeGroupWithRange } from '../resources/ageGroupFormatters';
 import { toPersianDigits } from '../resources/formatters';
 import type { ResourceKey } from '../resources/fa';
 import { t } from '../resources/i18n';
+import { navigateToHash } from '../router/HashRouter';
 import { appContainer } from '../services/appContainer';
 import { AdminLayout } from './AdminLayout';
 
@@ -178,22 +179,34 @@ export function AdminUsersPage({ currentRoute }: AdminUsersPageProps) {
       key: 'actions',
       header: t('admin.users.col.actions'),
       render: (row) => (
-        <Button
-          variant={row.isActive ? 'danger' : 'secondary'}
-          size="sm"
-          onClick={() => setConfirmTarget(row)}
-          startIcon={
-            row.isActive ? (
-              <UserX className="w-3.5 h-3.5" />
-            ) : (
-              <UserCheck className="w-3.5 h-3.5" />
-            )
-          }
-        >
-          {row.isActive
-            ? t('admin.users.deactivateAction')
-            : t('admin.users.activateAction')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {currentUser?.role === 'SuperAdmin' && row.isActive && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => navigateToHash(`/admin/staff?promoteUserId=${row.id}`)}
+              startIcon={<UserPlus className="w-3.5 h-3.5" />}
+            >
+              {t('admin.users.promoteToStaffAction')}
+            </Button>
+          )}
+          <Button
+            variant={row.isActive ? 'danger' : 'secondary'}
+            size="sm"
+            onClick={() => setConfirmTarget(row)}
+            startIcon={
+              row.isActive ? (
+                <UserX className="w-3.5 h-3.5" />
+              ) : (
+                <UserCheck className="w-3.5 h-3.5" />
+              )
+            }
+          >
+            {row.isActive
+              ? t('admin.users.deactivateAction')
+              : t('admin.users.activateAction')}
+          </Button>
+        </div>
       ),
     },
   ];

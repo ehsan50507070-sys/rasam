@@ -10,6 +10,7 @@ import { LocaleProvider, useLocale } from './web/context/LocaleContext';
 import { HomePage } from './web/pages/HomePage';
 import { HashRouter, type HashRouteConfig } from './web/router/HashRouter';
 import { appContainer } from './web/services/appContainer';
+import { resolveAgeThemeRouteScope } from './core/services/ageThemeService';
 import { readDisplayPreferences } from './core/services/displayPreferencesService';
 import {
   ThemeSyncController,
@@ -25,6 +26,10 @@ syncDisplayAndAgeDom({
   fontFamily: initialDisplayPrefs.fontFamily,
   fontScale: initialDisplayPrefs.fontScale,
   ageTheme: 'default',
+  routeScope: resolveAgeThemeRouteScope(
+    typeof window !== 'undefined' ? window.location.hash : '',
+  ),
+  culture: 'ir',
 });
 appContainer.recordStartupLogOnce();
 void appContainer.ensureInitializedAtStartup();

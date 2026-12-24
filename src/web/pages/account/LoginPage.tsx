@@ -8,6 +8,7 @@ import { resolvePostLoginRedirect } from '../../../core/services/navigationGuard
 import { envConfig } from '../../../infrastructure/config/envConfig';
 import { useAuth } from '../../auth/AuthContext';
 import { MobileOtpLoginPanel } from '../../components/auth/MobileOtpLoginPanel';
+import { RassamLogo } from '../../components/brand/RassamLogo';
 import { Alert, Button, FormField } from '../../components/ui';
 import { MainLayout } from '../../layouts/MainLayout';
 import { formatAgeGroupWithRange } from '../../resources/ageGroupFormatters';
@@ -33,7 +34,7 @@ function extractReturnUrl(currentRoute: string): string | null {
 }
 
 export function LoginPage({ currentRoute }: LoginPageProps) {
-  const { currentUser, refreshAuthState } = useAuth();
+  const { currentUser, siteTitle, refreshAuthState } = useAuth();
   const returnUrl = useMemo(() => extractReturnUrl(currentRoute), [currentRoute]);
 
   const [loginTab, setLoginTab] = useState<'standard' | 'mobile_otp'>('standard');
@@ -304,14 +305,22 @@ export function LoginPage({ currentRoute }: LoginPageProps) {
   return (
     <MainLayout currentRoute={currentRoute}>
       <div className="max-w-lg mx-auto px-4 py-8 sm:py-12">
-        <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-6 sm:p-8 space-y-6">
-          <div className="space-y-1.5 border-b border-[var(--color-border)] pb-4">
-            <h1 className="text-xl sm:text-2xl font-bold text-[var(--color-text)]">
-              {t('auth.login.title')}
-            </h1>
-            <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed">
-              {t('auth.login.unifiedSubtitle')}
-            </p>
+        <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-6 sm:p-8 space-y-6">
+          <div className="space-y-3 border-b border-[var(--border-subtle)] pb-5">
+            <div className="flex items-center gap-2.5">
+              <RassamLogo size={38} decorative />
+              <span className="text-sm font-extrabold tracking-tight text-[var(--text-primary)]">
+                {siteTitle || t('app.name')}
+              </span>
+            </div>
+            <div className="space-y-1">
+              <h1 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)]">
+                {t('auth.login.title')}
+              </h1>
+              <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
+                {t('auth.login.unifiedSubtitle')}
+              </p>
+            </div>
           </div>
 
           {currentUser ? (
@@ -338,17 +347,17 @@ export function LoginPage({ currentRoute }: LoginPageProps) {
               <div
                 role="tablist"
                 aria-label={t('auth47.loginTabs.ariaLabel')}
-                className="grid grid-cols-2 gap-1.5 p-1 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)]"
+                className="grid grid-cols-2 gap-1.5 p-1.5 rounded-[12px] bg-[var(--segment-track-bg)] border border-[var(--border-subtle)]"
               >
                 <button
                   type="button"
                   role="tab"
                   aria-selected={loginTab === 'standard'}
                   onClick={() => setLoginTab('standard')}
-                  className={`min-h-[38px] px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] transition-colors ${
+                  className={`min-h-[40px] px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-[9px] transition-colors ${
                     loginTab === 'standard'
-                      ? 'bg-[var(--color-surface)] text-[var(--color-primary)] shadow-sm border border-[var(--color-border)]'
-                      : 'text-[var(--color-muted)] hover:text-[var(--color-text)]'
+                      ? 'bg-[var(--segment-active-bg)] text-[var(--segment-active-text)] shadow-sm border border-[var(--segment-active-border)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
                   }`}
                 >
                   {t('auth47.loginTabs.standard')}
@@ -358,10 +367,10 @@ export function LoginPage({ currentRoute }: LoginPageProps) {
                   role="tab"
                   aria-selected={loginTab === 'mobile_otp'}
                   onClick={() => setLoginTab('mobile_otp')}
-                  className={`min-h-[38px] px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] transition-colors ${
+                  className={`min-h-[40px] px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-[9px] transition-colors ${
                     loginTab === 'mobile_otp'
-                      ? 'bg-[var(--color-surface)] text-[var(--color-primary)] shadow-sm border border-[var(--color-border)]'
-                      : 'text-[var(--color-muted)] hover:text-[var(--color-text)]'
+                      ? 'bg-[var(--segment-active-bg)] text-[var(--segment-active-text)] shadow-sm border border-[var(--segment-active-border)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
                   }`}
                 >
                   {t('auth47.loginTabs.mobileOtp')}

@@ -1,144 +1,419 @@
-/* Age-adaptive theme tokens for Meraj Andisheh (playful | modern | editorial) */
-/* Every text-on-background pair satisfies WCAG AA (>= 4.5:1) */
+/* ==========================================================================
+   Rassam Public Design Tokens Architecture (Stage 1 Visual Identity)
+   ==========================================================================
+   Supports extensible root attributes on <html>:
+     - data-theme="light | dark"
+     - data-age-theme="default | child | teen | youth | adult"
+     - data-culture="ir" (foundation for future regional/cultural skins)
+   Strictly scoped to public routes (`:not([data-route-scope='admin'])`) so
+   the Admin Panel (`src/web/admin/*`) keeps its existing styling untouched.
+   Zero background tile patterns/textures. Zero CDN URLs. WCAG AA compliant.
+   ========================================================================== */
 
-:root,
-html[data-theme='editorial'] {
+/* --------------------------------------------------------------------------
+   1. Default Public Light Theme: "Tile & Paper" (کاشی و کاغذ)
+   -------------------------------------------------------------------------- */
+html:not([data-route-scope='admin']):not([data-dev-theme-override='true']),
+html[data-culture='ir']:not([data-route-scope='admin']):not([data-dev-theme-override='true']),
+html[data-theme='light']:not([data-route-scope='admin']):not([data-dev-theme-override='true']) {
+  /* Semantic Surface & Ink Tokens */
+  --bg-page: #FAF8F4;
+  --bg-surface: #FFFFFF;
+  --bg-surface-muted: #F3EFE7;
+  --border-subtle: #E7E2D8;
+  --border-strong: #D6CEBF;
+
+  --text-primary: #182B49;
+  --text-secondary: #4A5B75;
+  --text-muted: #6E7D94;
+
+  /* Iranian Turquoise & Terracotta-Saffron Brand Tokens */
+  --brand-primary: #0E7490;
+  --brand-primary-hover: #0B5E75;
+  --brand-primary-soft: #E6F4F7;
+  --brand-on-primary: #FFFFFF;
+
+  --brand-accent: #C86D2D;
+  --brand-accent-hover: #AD5B22;
+  --brand-accent-soft: #FDF1E7;
+  --brand-on-accent: #FFFFFF;
+
+  /* Brand Mark Dynamic Ink (Lapis in light, Mist Slate in dark) */
+  --rassam-logo-ink: #182B49;
+
+  /* Geometry & Elevation */
+  --radius-card: 14px;
+  --radius-control: 10px;
+  --radius-tag: 8px;
+  --shadow-card: 0 1px 3px rgba(24, 43, 73, 0.05), 0 1px 2px rgba(24, 43, 73, 0.03);
+  --shadow-modal: 0 18px 40px -12px rgba(24, 43, 73, 0.18);
+
+  /* Bridge into Stage 48 --rassam-* and app-wide --color-* variables */
+  --rassam-bg-page: var(--bg-page);
+  --rassam-bg-surface: var(--bg-surface);
+  --rassam-bg-elevated: var(--bg-surface-muted);
+  --rassam-bg-accent-soft: var(--brand-primary-soft);
+  --rassam-text-primary: var(--text-primary);
+  --rassam-text-secondary: var(--text-secondary);
+  --rassam-border-subtle: var(--border-subtle);
+  --rassam-border-strong: var(--border-strong);
+  --rassam-accent: var(--brand-primary);
+  --rassam-accent-hover: var(--brand-primary-hover);
+  --rassam-accent-contrast: var(--brand-on-primary);
+  --rassam-halo-gradient: none;
+  --rassam-radius-card: var(--radius-card);
+  --rassam-radius-button: var(--radius-control);
+  --rassam-shadow-card: var(--shadow-card);
+  --hero-bg: linear-gradient(135deg, #FFFFFF 0%, #F2F8FA 100%);
+  --rassam-banner-bg: linear-gradient(135deg, #FFFFFF 0%, #F2F8FA 100%);
+  --rassam-banner-border: var(--border-subtle);
+
+  /* Stage 2 Public Component Tokens */
+  --switch-off-track: #D6CEBF;
+  --bg-footer: #F5F1E9;
+  --vow-bg: linear-gradient(135deg, #FFFFFF 0%, #FDF7F2 100%);
+  --vow-border: #EDD9C8;
+  --vow-icon-bg: #FDF1E7;
+  --vow-icon-color: #C86D2D;
+  --vow-btn-bg: #C86D2D;
+  --vow-btn-hover: #B05D24;
+  --vow-btn-text: #FFFFFF;
+
+  /* Stage 4 Segmented Control Tokens */
+  --segment-track-bg: #F3EFE7;
+  --segment-active-bg: #FFFFFF;
+  --segment-active-border: #E7E2D8;
+  --segment-active-text: #0E7490;
+
+  --color-bg: var(--bg-page);
+  --color-surface: var(--bg-surface);
+  --color-surface-alt: var(--bg-surface-muted);
+  --color-text: var(--text-primary);
+  --color-muted: var(--text-secondary);
+  --color-border: var(--border-subtle);
+  --color-border-strong: var(--border-strong);
+
+  --color-primary: var(--brand-primary);
+  --color-primary-button: var(--brand-primary);
+  --color-primary-hover: var(--brand-primary-hover);
+  --color-on-primary: var(--brand-on-primary);
+
+  --color-accent: var(--brand-accent);
+  --color-on-accent: var(--brand-on-accent);
+
+  --color-danger: #B91C1C;
+  --color-danger-hover: #991B1B;
+  --color-on-danger: #FFFFFF;
+
+  --color-info-bg: #E6F4F7;
+  --color-info-text: #0B5E75;
+  --color-info-border: #BAE2EB;
+
+  --color-success-bg: #E6F6EC;
+  --color-success-text: #166534;
+  --color-success-border: #BBE7CB;
+
+  --color-warning-bg: #FDF1E7;
+  --color-warning-text: #9A4D18;
+  --color-warning-border: #F4D2B4;
+
+  --color-error-bg: #FEE2E2;
+  --color-error-text: #991B1B;
+  --color-error-border: #FECACA;
+}
+
+/* --------------------------------------------------------------------------
+   2. Public Dark Theme: "Lapis Night" (شب لاجوردی — Zero Neon Purple/Green)
+   -------------------------------------------------------------------------- */
+html[data-theme='dark']:not([data-route-scope='admin']):not([data-dev-theme-override='true']),
+html[data-theme='dark'][data-color-theme='dark_navy']:not([data-route-scope='admin']):not([data-dev-theme-override='true']) {
+  --bg-page: #0F172A;
+  --bg-surface: #182235;
+  --bg-surface-muted: #202D44;
+  --border-subtle: #2A3954;
+  --border-strong: #394B6B;
+
+  --text-primary: #F1F5F9;
+  --text-secondary: #CBD5E1;
+  --text-muted: #94A3B8;
+
+  --brand-primary: #22B8CF;
+  --brand-primary-hover: #3BC9DB;
+  --brand-primary-soft: rgba(34, 184, 207, 0.14);
+  --brand-on-primary: #0B1524;
+
+  --brand-accent: #E28743;
+  --brand-accent-hover: #EC9B5D;
+  --brand-accent-soft: rgba(226, 135, 67, 0.15);
+  --brand-on-accent: #0F172A;
+
+  --rassam-logo-ink: #E2E8F0;
+
+  --shadow-card: 0 4px 18px rgba(2, 6, 23, 0.38);
+  --shadow-modal: 0 24px 48px -12px rgba(2, 6, 23, 0.72);
+
+  --rassam-bg-page: var(--bg-page);
+  --rassam-bg-surface: var(--bg-surface);
+  --rassam-bg-elevated: var(--bg-surface-muted);
+  --rassam-bg-accent-soft: var(--brand-primary-soft);
+  --rassam-text-primary: var(--text-primary);
+  --rassam-text-secondary: var(--text-secondary);
+  --rassam-border-subtle: var(--border-subtle);
+  --rassam-border-strong: var(--border-strong);
+  --rassam-accent: var(--brand-primary);
+  --rassam-accent-hover: var(--brand-primary-hover);
+  --rassam-accent-contrast: var(--brand-on-primary);
+  --rassam-halo-gradient: none;
+  --rassam-shadow-card: var(--shadow-card);
+  --hero-bg: linear-gradient(135deg, #182235 0%, #132538 100%);
+  --rassam-banner-bg: linear-gradient(135deg, #182235 0%, #132538 100%);
+  --rassam-banner-border: var(--border-subtle);
+
+  /* Stage 2 Public Component Tokens (Dark Lapis Night) */
+  --switch-off-track: #334155;
+  --bg-footer: #131C2E;
+  --vow-bg: #1D2433;
+  --vow-border: #3D312A;
+  --vow-icon-bg: #33241B;
+  --vow-icon-color: #E28743;
+  --vow-btn-bg: #D97736;
+  --vow-btn-hover: #C86D2D;
+  --vow-btn-text: #FFFFFF;
+
+  /* Stage 4 Segmented Control Tokens (Dark Lapis Night) */
+  --segment-track-bg: #131C2E;
+  --segment-active-bg: #24344D;
+  --segment-active-border: #384D6B;
+  --segment-active-text: #22B8CF;
+
+  --color-bg: var(--bg-page);
+  --color-surface: var(--bg-surface);
+  --color-surface-alt: var(--bg-surface-muted);
+  --color-text: var(--text-primary);
+  --color-muted: var(--text-secondary);
+  --color-border: var(--border-subtle);
+  --color-border-strong: var(--border-strong);
+
+  --color-primary: var(--brand-primary);
+  --color-primary-button: var(--brand-primary);
+  --color-primary-hover: var(--brand-primary-hover);
+  --color-on-primary: var(--brand-on-primary);
+
+  --color-accent: var(--brand-accent);
+  --color-on-accent: var(--brand-on-accent);
+
+  --color-info-bg: #132C3C;
+  --color-info-text: #BAE6FD;
+  --color-info-border: #1E4961;
+
+  --color-success-bg: #102F28;
+  --color-success-text: #A7F3D0;
+  --color-success-border: #1A4D41;
+
+  --color-warning-bg: #362412;
+  --color-warning-text: #FDE68A;
+  --color-warning-border: #5C3D1E;
+
+  --color-error-bg: #3B161E;
+  --color-error-text: #FECACA;
+  --color-error-border: #662432;
+}
+
+/* Legacy saved `dark_emerald` safely renders as Lapis Night on public routes */
+html[data-theme='dark'][data-color-theme='dark_emerald']:not([data-route-scope='admin']):not([data-dev-theme-override='true']) {
+  --bg-page: #0F172A;
+  --bg-surface: #182235;
+  --bg-surface-muted: #202D44;
+  --border-subtle: #2A3954;
+  --border-strong: #394B6B;
+
+  --text-primary: #F1F5F9;
+  --text-secondary: #CBD5E1;
+  --text-muted: #94A3B8;
+
+  --brand-primary: #22B8CF;
+  --brand-primary-hover: #3BC9DB;
+  --brand-primary-soft: rgba(34, 184, 207, 0.14);
+  --brand-on-primary: #0B1524;
+
+  --brand-accent: #E28743;
+  --brand-accent-hover: #EC9B5D;
+  --brand-accent-soft: rgba(226, 135, 67, 0.15);
+  --brand-on-accent: #0F172A;
+
+  --rassam-logo-ink: #E2E8F0;
+  --switch-off-track: #334155;
+  --bg-footer: #131C2E;
+  --hero-bg: linear-gradient(135deg, #182235 0%, #132538 100%);
+  --rassam-banner-bg: linear-gradient(135deg, #182235 0%, #132538 100%);
+  --rassam-banner-border: var(--border-subtle);
+  --vow-bg: #1D2433;
+  --vow-border: #3D312A;
+  --vow-icon-bg: #33241B;
+  --vow-icon-color: #E28743;
+  --vow-btn-bg: #D97736;
+  --vow-btn-hover: #C86D2D;
+  --vow-btn-text: #FFFFFF;
+  --segment-track-bg: #131C2E;
+  --segment-active-bg: #24344D;
+  --segment-active-border: #384D6B;
+  --segment-active-text: #22B8CF;
+}
+
+/* --------------------------------------------------------------------------
+   3. Age-Adaptive Public Themes (Harmonized with "Tile & Paper" / "Lapis Night")
+   -------------------------------------------------------------------------- */
+
+/* Child (Light): Warmer paper #FFFDF7, softer 20px/14px radii, cheerful turquoise #0891B2 & amber #D97706 */
+html[data-theme='light'][data-age-theme='child']:not([data-route-scope='admin']):not([data-dev-theme-override='true']) {
+  --bg-page: #FFFDF7;
+  --bg-surface: #FFFFFF;
+  --bg-surface-muted: #FBF4E4;
+  --border-subtle: #ECE0C8;
+  --border-strong: #DECAA6;
+
+  --text-primary: #182B49;
+  --text-secondary: #4A5B75;
+  --text-muted: #6E7D94;
+
+  --brand-primary: #0891B2;
+  --brand-primary-hover: #0E7490;
+  --brand-primary-soft: #E0F7FA;
+  --brand-on-primary: #FFFFFF;
+
+  --brand-accent: #D97706;
+  --brand-accent-hover: #B45309;
+  --brand-accent-soft: #FEF3C7;
+  --brand-on-accent: #FFFFFF;
+
+  --radius-card: 20px;
+  --radius-control: 14px;
+  --radius-tag: 10px;
+  --shadow-card: 0 4px 16px rgba(8, 145, 178, 0.08), 0 1px 3px rgba(24, 43, 73, 0.04);
+
+  --rassam-radius-card: 20px;
+  --rassam-radius-button: 14px;
+  --hero-bg: linear-gradient(135deg, #FFFDF7 0%, #EAF7FA 100%);
+  --rassam-banner-bg: linear-gradient(135deg, #FFFDF7 0%, #E6F8FC 62%, #FEF3D6 100%);
+  --rassam-banner-border: #D9EBF0;
+}
+
+/* Child (Dark): Preserves calm Lapis Night surfaces while keeping child geometry & friendly highlights */
+html[data-theme='dark'][data-age-theme='child']:not([data-route-scope='admin']):not([data-dev-theme-override='true']) {
+  --radius-card: 20px;
+  --radius-control: 14px;
+  --radius-tag: 10px;
+  --rassam-radius-card: 20px;
+  --rassam-radius-button: 14px;
+  --brand-accent: #F59E0B;
+  --brand-accent-soft: rgba(245, 158, 11, 0.16);
+}
+
+/* Teen (Light): Crisp modern geometry within the same Tile & Paper family */
+html[data-theme='light'][data-age-theme='teen']:not([data-route-scope='admin']):not([data-dev-theme-override='true']) {
+  --bg-page: #F8F9FA;
+  --bg-surface: #FFFFFF;
+  --bg-surface-muted: #EFF3F6;
+  --border-subtle: #DFE6EC;
+  --border-strong: #CBD6E0;
+
+  --brand-primary: #0E7490;
+  --brand-primary-hover: #0B5E75;
+  --brand-primary-soft: #E6F4F7;
+  --brand-accent: #C86D2D;
+  --brand-accent-soft: #FDF1E7;
+
+  --radius-card: 16px;
+  --radius-control: 12px;
+  --rassam-radius-card: 16px;
+  --rassam-radius-button: 12px;
+  --rassam-banner-bg: linear-gradient(135deg, #FFFFFF 0%, #E6F4F7 70%, #FDF1E7 100%);
+  --rassam-banner-border: #D5E7ED;
+}
+
+/* Youth & Adult (Light): Editorial clarity within the same Tile & Paper family */
+html[data-theme='light'][data-age-theme='youth']:not([data-route-scope='admin']):not([data-dev-theme-override='true']),
+html[data-theme='light'][data-age-theme='adult']:not([data-route-scope='admin']):not([data-dev-theme-override='true']) {
+  --bg-page: #FAF8F4;
+  --bg-surface: #FFFFFF;
+  --bg-surface-muted: #F3EFE7;
+  --border-subtle: #E7E2D8;
+  --border-strong: #D6CEBF;
+
+  --brand-primary: #0E7490;
+  --brand-primary-hover: #0B5E75;
+  --brand-primary-soft: #E6F4F7;
+  --brand-accent: #C86D2D;
+  --brand-accent-soft: #FDF1E7;
+
+  --radius-card: 14px;
+  --radius-control: 10px;
+  --rassam-radius-card: 14px;
+  --rassam-radius-button: 10px;
+  --hero-bg: linear-gradient(135deg, #FFFFFF 0%, #F2F8FA 100%);
+  --rassam-banner-bg: linear-gradient(135deg, #FFFFFF 0%, #F2F8FA 100%);
+  --rassam-banner-border: var(--border-subtle);
+}
+
+/* --------------------------------------------------------------------------
+   4. Components Lab Legacy Theme Preview Override (#/dev/components?theme=...)
+   -------------------------------------------------------------------------- */
+html[data-dev-theme-override='true'][data-legacy-theme='editorial'] {
   --radius-card: 8px;
   --radius-control: 8px;
   --radius-tag: 6px;
   --font-scale: 1;
-
   --color-bg: #F8FAFC;
   --color-surface: #FFFFFF;
   --color-surface-alt: #F1F5F9;
-
   --color-primary: #14213D;
   --color-primary-button: #14213D;
   --color-primary-hover: #0F172A;
   --color-on-primary: #FFFFFF;
-
   --color-accent: #10B981;
   --color-on-accent: #0F172A;
-
   --color-text: #1E293B;
   --color-muted: #475569;
   --color-border: #E2E8F0;
   --color-border-strong: #CBD5E1;
-
-  --color-danger: #B91C1C;
-  --color-danger-hover: #991B1B;
-  --color-on-danger: #FFFFFF;
-
-  --color-info-bg: #E0F2FE;
-  --color-info-text: #075985;
-  --color-info-border: #BAE6FD;
-
-  --color-success-bg: #DCFCE7;
-  --color-success-text: #166534;
-  --color-success-border: #BBF7D0;
-
-  --color-warning-bg: #FEF3C7;
-  --color-warning-text: #92400E;
-  --color-warning-border: #FDE68A;
-
-  --color-error-bg: #FEE2E2;
-  --color-error-text: #991B1B;
-  --color-error-border: #FECACA;
-
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-modal: 0 20px 40px -12px rgba(15, 23, 42, 0.22);
 }
 
-html[data-theme='playful'] {
+html[data-dev-theme-override='true'][data-legacy-theme='playful'] {
   --radius-card: 24px;
   --radius-control: 14px;
   --radius-tag: 10px;
   --font-scale: 1.125;
-
   --color-bg: #FFF8EC;
   --color-surface: #FFFFFF;
   --color-surface-alt: #FFF2DA;
-
   --color-primary: #FF7A00;
   --color-primary-button: #FF7A00;
   --color-primary-hover: #E56B00;
   --color-on-primary: #1A1A24;
-
   --color-accent: #1FB6FF;
   --color-on-accent: #1A1A24;
-
   --color-text: #2B2B3A;
   --color-muted: #5A5A6E;
   --color-border: #EADBC2;
   --color-border-strong: #DCC49F;
-
-  --color-danger: #B91C1C;
-  --color-danger-hover: #991B1B;
-  --color-on-danger: #FFFFFF;
-
-  --color-info-bg: #E0F2FE;
-  --color-info-text: #075985;
-  --color-info-border: #BAE6FD;
-
-  --color-success-bg: #DCFCE7;
-  --color-success-text: #166534;
-  --color-success-border: #BBF7D0;
-
-  --color-warning-bg: #FEF3C7;
-  --color-warning-text: #92400E;
-  --color-warning-border: #FDE68A;
-
-  --color-error-bg: #FEE2E2;
-  --color-error-text: #991B1B;
-  --color-error-border: #FECACA;
-
-  --shadow-card: 0 4px 14px rgba(180, 118, 36, 0.08);
-  --shadow-modal: 0 24px 44px -12px rgba(43, 43, 58, 0.24);
 }
 
-html[data-theme='modern'] {
+html[data-dev-theme-override='true'][data-legacy-theme='modern'] {
   --radius-card: 14px;
   --radius-control: 10px;
   --radius-tag: 8px;
   --font-scale: 1;
-
   --color-bg: #0F1226;
   --color-surface: #1A1F3D;
   --color-surface-alt: #23294F;
-
   --color-primary: #7C5CFF;
   --color-primary-button: #6640F2;
   --color-primary-hover: #5832E5;
   --color-on-primary: #FFFFFF;
-
   --color-accent: #00E0B8;
   --color-on-accent: #0F1226;
-
   --color-text: #F2F4FF;
   --color-muted: #9AA3C7;
   --color-border: #2E355E;
   --color-border-strong: #404A80;
-
-  --color-danger: #B91C1C;
-  --color-danger-hover: #991B1B;
-  --color-on-danger: #FFFFFF;
-
-  --color-info-bg: #132B4A;
-  --color-info-text: #BAE6FD;
-  --color-info-border: #1E4474;
-
-  --color-success-bg: #0F3329;
-  --color-success-text: #A7F3D0;
-  --color-success-border: #195443;
-
-  --color-warning-bg: #3B2609;
-  --color-warning-text: #FDE68A;
-  --color-warning-border: #634011;
-
-  --color-error-bg: #3F141B;
-  --color-error-text: #FECACA;
-  --color-error-border: #6B212D;
-
-  --shadow-card: 0 4px 18px rgba(4, 6, 18, 0.35);
-  --shadow-modal: 0 24px 48px -12px rgba(4, 6, 18, 0.72);
 }

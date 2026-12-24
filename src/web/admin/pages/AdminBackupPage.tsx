@@ -667,8 +667,8 @@ export function AdminBackupPage({ currentRoute }: AdminBackupPageProps) {
                 onClick={handleToggleDevOneMinuteMode}
                 className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
                   schedulerState.isDevOneMinuteMode
-                    ? 'bg-[var(--color-primary)]'
-                    : 'bg-[var(--color-border)]'
+                    ? 'bg-[var(--color-primary-button)]'
+                    : 'bg-[var(--switch-off-track)]'
                 }`}
               >
                 <span
@@ -711,10 +711,10 @@ export function AdminBackupPage({ currentRoute }: AdminBackupPageProps) {
           ) : (
             <>
               {/* Desktop Table */}
-              <div className="hidden md:block overflow-x-auto">
+              <div className="hidden md:block overflow-x-auto rounded-[var(--radius-control)] border border-[var(--color-border)]">
                 <table className="w-full text-right border-collapse text-xs sm:text-sm">
                   <thead>
-                    <tr className="border-b border-[var(--color-border)] text-[var(--color-muted)]">
+                    <tr className="bg-[var(--color-surface-alt)] border-b border-[var(--color-border)] text-[var(--color-muted)]">
                       <th className="py-2.5 px-3 font-medium">
                         {t('admin.backup.table.colDate')}
                       </th>

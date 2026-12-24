@@ -171,16 +171,13 @@ export function ContentCommentsSection({
   return (
     <section
       aria-labelledby="content-comments-heading"
-      className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-8 space-y-6"
+      className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-8 space-y-6"
     >
       {/* Section Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[var(--color-border)]">
+      <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[var(--border-subtle)]">
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] flex items-center justify-center shrink-0">
-            <MessageSquare
-              className="w-5 h-5 text-[var(--color-primary)]"
-              aria-hidden="true"
-            />
+          <div className="w-10 h-10 rounded-full bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center shrink-0">
+            <MessageSquare className="w-5 h-5" aria-hidden="true" />
           </div>
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -206,7 +203,7 @@ export function ContentCommentsSection({
 
       {/* Submission Box: Guest CTA vs Authenticated Form */}
       {!isActiveMember ? (
-        <div className="rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="rounded-[16px] bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <p className="text-sm font-bold text-[var(--color-text)]">
               {t('comments.guest.title')}
@@ -284,7 +281,7 @@ export function ContentCommentsSection({
               onChange={(e) => setBody(e.target.value)}
               placeholder={t('comments.form.placeholder')}
               disabled={isSubmitting}
-              className="w-full px-3.5 py-2.5 text-sm leading-relaxed rounded-[var(--radius-control)] bg-[var(--color-surface)] border border-[var(--color-border-strong)] text-[var(--color-text)] placeholder:text-[var(--color-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:border-[var(--color-primary)] transition-colors"
+              className="w-full px-3.5 py-2.5 text-sm leading-relaxed rounded-[var(--radius-control)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/30 focus:border-[var(--brand-primary)] transition-colors"
             />
             <p className="text-xs text-[var(--color-muted)]">
               {t('comments.form.noLinksHint')}

@@ -20,7 +20,7 @@ import {
 import { normalizeDigits } from '../../core/services/identifierService';
 import { useAuth } from '../auth/AuthContext';
 import { ParticipationLoginGate } from '../components/participation/ParticipationLoginGate';
-import { Alert, Button, FormField } from '../components/ui';
+import { Alert, Button, FormField, PageHeader } from '../components/ui';
 import { MainLayout } from '../layouts/MainLayout';
 import type { ResourceKey } from '../resources/fa';
 import { t } from '../resources/i18n';
@@ -245,39 +245,30 @@ export function CulturalVowPage({ currentRoute }: CulturalVowPageProps) {
   return (
     <MainLayout currentRoute={currentRoute}>
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
-        {/* Hero Card */}
-        <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-6 flex items-start gap-3.5">
-          <div className="w-11 h-11 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] flex items-center justify-center shrink-0">
-            <HeartHandshake
-              className="w-5 h-5 text-[var(--color-primary)]"
-              aria-hidden="true"
-            />
-          </div>
-          <div className="space-y-1.5 min-w-0">
-            <h1 className="text-lg sm:text-2xl font-bold text-[var(--color-text)]">
-              {t('culturalVow.page.title')}
-            </h1>
-            <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed max-w-2xl">
-              {t('culturalVow.page.subtitle')}
-            </p>
-          </div>
-        </section>
+        {/* Stage 4 Editorial Page Header (Warm Terracotta-Saffron Eyebrow) */}
+        <PageHeader
+          eyebrow={t('culturalVow.page.title')}
+          eyebrowIcon={<HeartHandshake aria-hidden="true" />}
+          tone="accent"
+          title={t('culturalVow.page.title')}
+          subtitle={t('culturalVow.page.subtitle')}
+        />
 
-        {/* Tabs */}
+        {/* Card-wrapped Pill Tabs */}
         <div
           role="tablist"
           aria-label={t('culturalVow.tabs.ariaLabel')}
-          className="flex flex-wrap gap-2 border-b border-[var(--color-border)] pb-3"
+          className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-2.5 flex flex-nowrap items-center gap-2 overflow-x-auto"
         >
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'participation'}
             onClick={() => setActiveTab('participation')}
-            className={`inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-[var(--radius-control)] text-xs sm:text-sm font-semibold border transition-colors ${
+            className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-accent)] ${
               activeTab === 'participation'
-                ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
-                : 'bg-[var(--color-surface)] text-[var(--color-text)] border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]'
+                ? 'bg-[var(--vow-btn-bg)] text-[var(--vow-btn-text)] shadow-sm'
+                : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             <HandHeart className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -289,10 +280,10 @@ export function CulturalVowPage({ currentRoute }: CulturalVowPageProps) {
             role="tab"
             aria-selected={activeTab === 'finance'}
             onClick={() => setActiveTab('finance')}
-            className={`inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-[var(--radius-control)] text-xs sm:text-sm font-semibold border transition-colors ${
+            className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-accent)] ${
               activeTab === 'finance'
-                ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
-                : 'bg-[var(--color-surface)] text-[var(--color-text)] border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]'
+                ? 'bg-[var(--vow-btn-bg)] text-[var(--vow-btn-text)] shadow-sm'
+                : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             <Wallet className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -302,12 +293,12 @@ export function CulturalVowPage({ currentRoute }: CulturalVowPageProps) {
 
         {/* Tab 1: Non-Financial Participation */}
         {activeTab === 'participation' && (
-          <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-5">
+          <section className="rassam-tab-panel bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-5">
             <div className="space-y-1.5">
-              <h2 className="text-base sm:text-lg font-bold text-[var(--color-text)]">
+              <h2 className="text-base sm:text-lg font-bold text-[var(--text-primary)]">
                 {t('culturalVow.participation.introTitle')}
               </h2>
-              <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed">
+              <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
                 {t('culturalVow.participation.introBody')}
               </p>
             </div>
@@ -369,7 +360,7 @@ export function CulturalVowPage({ currentRoute }: CulturalVowPageProps) {
               </div>
 
               <fieldset className="space-y-2.5">
-                <legend className="text-sm font-medium text-[var(--color-text)]">
+                <legend className="text-sm font-medium text-[var(--text-primary)]">
                   {t('culturalVow.participation.field.skills')}
                   <span className="text-[var(--color-error-text)] ms-1">*</span>
                 </legend>
@@ -379,10 +370,10 @@ export function CulturalVowPage({ currentRoute }: CulturalVowPageProps) {
                     return (
                       <label
                         key={skill}
-                        className={`flex items-center gap-2.5 p-3 rounded-[var(--radius-control)] border cursor-pointer transition-colors select-none text-xs sm:text-sm ${
+                        className={`relative flex items-center gap-3 min-h-[48px] px-3.5 py-3 rounded-[12px] border cursor-pointer transition-all select-none text-xs sm:text-sm focus-within:ring-2 focus-within:ring-[var(--brand-accent)]/30 ${
                           checked
-                            ? 'border-[var(--color-primary)] bg-[var(--color-surface-alt)] font-semibold text-[var(--color-text)]'
-                            : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+                            ? 'border-[var(--brand-accent)] bg-[var(--brand-accent-soft)] font-semibold text-[var(--text-primary)] shadow-[0_1px_3px_rgba(200,109,45,0.12)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-muted)]/60'
                         }`}
                       >
                         <input
@@ -390,9 +381,19 @@ export function CulturalVowPage({ currentRoute }: CulturalVowPageProps) {
                           checked={checked}
                           onChange={() => toggleSkill(skill)}
                           disabled={isSubmittingPart}
-                          className="w-4 h-4 accent-[var(--color-primary)] rounded"
+                          className="sr-only"
                         />
-                        <span>{t(getSkillLabelKey(skill))}</span>
+                        <span
+                          aria-hidden="true"
+                          className={`w-5 h-5 rounded-[6px] border flex items-center justify-center shrink-0 transition-colors ${
+                            checked
+                              ? 'bg-[var(--vow-btn-bg)] border-[var(--vow-btn-bg)] text-[var(--vow-btn-text)]'
+                              : 'bg-[var(--bg-surface)] border-[var(--border-strong)]'
+                          }`}
+                        >
+                          {checked && <Check className="w-3.5 h-3.5" strokeWidth={2.5} />}
+                        </span>
+                        <span className="leading-snug">{t(getSkillLabelKey(skill))}</span>
                       </label>
                     );
                   })}
@@ -420,17 +421,19 @@ export function CulturalVowPage({ currentRoute }: CulturalVowPageProps) {
                 disabled={isSubmittingPart}
               />
 
-              <div className="pt-1 flex justify-end">
-                <Button
+              <div className="pt-2 flex justify-end">
+                <button
                   type="submit"
-                  variant="primary"
                   disabled={isSubmittingPart}
-                  startIcon={<Send className="w-4 h-4" />}
+                  className="inline-flex items-center justify-center gap-2 min-h-[44px] w-full sm:w-auto px-6 py-2.5 rounded-[10px] bg-[var(--vow-btn-bg)] hover:bg-[var(--vow-btn-hover)] text-[var(--vow-btn-text)] text-sm font-semibold shadow-sm transition-colors disabled:opacity-55 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-accent)]"
                 >
-                  {isSubmittingPart
-                    ? t('culturalVow.participation.submittingButton')
-                    : t('culturalVow.participation.submitButton')}
-                </Button>
+                  <Send className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {isSubmittingPart
+                      ? t('culturalVow.participation.submittingButton')
+                      : t('culturalVow.participation.submitButton')}
+                  </span>
+                </button>
               </div>
             </form>
               </>
@@ -440,13 +443,13 @@ export function CulturalVowPage({ currentRoute }: CulturalVowPageProps) {
 
         {/* Tab 2: Financial Support */}
         {activeTab === 'finance' && (
-          <div className="space-y-6">
-            <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-5">
+          <div className="rassam-tab-panel space-y-6">
+            <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-5">
               <div className="space-y-1.5">
-                <h2 className="text-base sm:text-lg font-bold text-[var(--color-text)]">
+                <h2 className="text-base sm:text-lg font-bold text-[var(--text-primary)]">
                   {t('culturalVow.finance.title')}
                 </h2>
-                <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed whitespace-pre-wrap">
+                <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed whitespace-pre-wrap">
                   {financeConfig.description}
                 </p>
               </div>
@@ -454,7 +457,7 @@ export function CulturalVowPage({ currentRoute }: CulturalVowPageProps) {
               {hasAnyFinanceAccountInfo ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                   {financeConfig.cardNumber && (
-                    <div className="p-4 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] flex items-center justify-between gap-3">
+                    <div className="p-4 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
                       <div className="min-w-0 space-y-1">
                         <span className="text-xs text-[var(--color-muted)] block">
                           {t('culturalVow.finance.cardLabel')}
@@ -567,7 +570,7 @@ export function CulturalVowPage({ currentRoute }: CulturalVowPageProps) {
                     href={financeConfig.officialGatewayUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 min-h-[42px] px-5 py-2.5 rounded-[var(--radius-control)] bg-[var(--color-primary-button)] text-[var(--color-on-primary)] text-sm font-semibold hover:opacity-95 transition-opacity"
+                    className="inline-flex items-center justify-center gap-2 min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-[10px] bg-[var(--vow-btn-bg)] hover:bg-[var(--vow-btn-hover)] text-[var(--vow-btn-text)] text-sm font-semibold shadow-sm transition-colors"
                   >
                     <span>{t('culturalVow.finance.officialGatewayButton')}</span>
                     <ExternalLink
@@ -580,7 +583,7 @@ export function CulturalVowPage({ currentRoute }: CulturalVowPageProps) {
 
               {/* Backend-ready Payment Gateway Adapter Notice */}
               {!appContainer.paymentGatewayAdapter.isOnlineEnabled && (
-                <div className="p-3.5 rounded-[var(--radius-control)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] text-[var(--color-info-text)] flex items-start gap-2.5 text-xs sm:text-sm">
+                <div className="p-3.5 rounded-[12px] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] text-[var(--color-info-text)] flex items-start gap-2.5 text-xs sm:text-sm">
                   <Info
                     className="w-4 h-4 shrink-0 mt-0.5"
                     aria-hidden="true"
@@ -598,7 +601,7 @@ export function CulturalVowPage({ currentRoute }: CulturalVowPageProps) {
             </section>
 
             {/* Optional Transfer Report Form */}
-            <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-4">
+            <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-4">
               <div className="space-y-1">
                 <h3 className="text-base font-bold text-[var(--color-text)]">
                   {t('culturalVow.finance.reportTitle')}
@@ -681,15 +684,15 @@ export function CulturalVowPage({ currentRoute }: CulturalVowPageProps) {
                   disabled={isSubmittingDonation}
                 />
 
-                <div className="pt-1 flex justify-end">
-                  <Button
+                <div className="pt-2 flex justify-end">
+                  <button
                     type="submit"
-                    variant="primary"
                     disabled={isSubmittingDonation}
-                    startIcon={<Send className="w-4 h-4" />}
+                    className="inline-flex items-center justify-center gap-2 min-h-[44px] w-full sm:w-auto px-6 py-2.5 rounded-[10px] bg-[var(--vow-btn-bg)] hover:bg-[var(--vow-btn-hover)] text-[var(--vow-btn-text)] text-sm font-semibold shadow-sm transition-colors disabled:opacity-55 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-accent)]"
                   >
-                    {t('culturalVow.finance.submitReportButton')}
-                  </Button>
+                    <Send className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>{t('culturalVow.finance.submitReportButton')}</span>
+                  </button>
                 </div>
               </form>
                 </>

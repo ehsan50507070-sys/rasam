@@ -126,9 +126,9 @@ export class TrashService {
   }
 
   private async authorizeManage<T>(actor: AppUser | null): Promise<TrashServiceResult<T> | null> {
-    const auth = await this.policyService.authorizePermission(
+    const auth = await this.policyService.authorizeAnyPermission(
       actor,
-      TRASH_PERMISSION_KEY,
+      [TRASH_PERMISSION_KEY, 'moderation.manage'],
       TRASH_ADMIN_ROUTE,
     );
     if (auth.allowed) {

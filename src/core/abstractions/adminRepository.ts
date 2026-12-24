@@ -10,6 +10,7 @@ export interface IAdminRepository {
   getAllUsers(): Promise<AppUser[]>;
   createUser(user: Omit<AppUser, 'id'>): Promise<AppUser>;
   updateUser(user: AppUser): Promise<void>;
+  deleteUser?(userId: number): Promise<void>;
   deleteSessionsByUserId(userId: number): Promise<void>;
 
   getStaffPermissionsByUserId(userId: number): Promise<StaffPermission[]>;

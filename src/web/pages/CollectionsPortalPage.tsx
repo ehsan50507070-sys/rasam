@@ -17,7 +17,7 @@ import {
   type PublicCollectionListItem,
 } from '../../core/services/collectionService';
 import { useAuth } from '../auth/AuthContext';
-import { Button, Pagination } from '../components/ui';
+import { Button, EmptyStateCard, PageHeader, Pagination } from '../components/ui';
 import { useAge } from '../context/AgeContext';
 import { useLocale } from '../context/LocaleContext';
 import { usePageMeta } from '../hooks/usePageMeta';
@@ -220,36 +220,30 @@ export function CollectionsPortalPage({
     <MainLayout currentRoute={currentRoute}>
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-8">
         {/* Editorial Portal Header */}
-        <header className="space-y-4 border-b border-[var(--color-border)] pb-6">
-          <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-[var(--color-muted)]">
-            <Layers className="w-4 h-4 text-[var(--color-primary)] shrink-0" aria-hidden="true" />
-            <span>{t('layout.nav.collections')}</span>
-            {!isLoading && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="tabular-nums-strict">
-                  {t('collections.portal.resultsCount', {
-                    count: formatNumber(totalCount),
-                  })}
-                </span>
-              </>
-            )}
-          </div>
+        <PageHeader
+          eyebrow={t('layout.nav.collections')}
+          eyebrowIcon={<Layers aria-hidden="true" />}
+          tone="brand"
+          title={t('collections.portal.title')}
+          subtitle={t('collections.portal.subtitle')}
+          meta={
+            !isLoading ? (
+              <span className="tabular-nums-strict">
+                {t('collections.portal.resultsCount', {
+                  count: formatNumber(totalCount),
+                })}
+              </span>
+            ) : undefined
+          }
+        />
 
-          <h1 className="text-2xl sm:text-4xl font-bold text-[var(--color-text)] leading-tight text-balance max-w-3xl">
-            {t('collections.portal.title')}
-          </h1>
-
-          <p className="text-sm sm:text-base text-[var(--color-muted)] leading-relaxed max-w-2xl">
-            {t('collections.portal.subtitle')}
-          </p>
-
-          {/* Interactive Kind Tabs & Search Bar */}
-          <div className="pt-2 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        {/* Interactive Kind Tabs & Search Bar */}
+        <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div
               role="tablist"
               aria-label={t('collections.portal.title')}
-              className="flex flex-wrap items-center gap-1.5 p-1 bg-[var(--color-surface-alt)] border border-[var(--color-border)] rounded-[var(--radius-control)] w-fit max-w-full"
+              className="flex flex-wrap items-center gap-2"
             >
               {filterTabs.map((tab) => {
                 const isActive = kindFilter === tab;
@@ -260,10 +254,10 @@ export function CollectionsPortalPage({
                     role="tab"
                     aria-selected={isActive}
                     onClick={() => handleSelectKind(tab)}
-                    className={`min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-medium rounded-[calc(var(--radius-control)-2px)] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
+                    className={`min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)] ${
                       isActive
-                        ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)]'
-                        : 'text-[var(--color-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface)]'
+                        ? 'bg-[var(--brand-primary)] text-[var(--brand-on-primary)]'
+                        : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {t(getKindLabelKey(tab))}
@@ -274,37 +268,36 @@ export function CollectionsPortalPage({
 
             <form
               onSubmit={handleSearchSubmit}
-              className="flex items-center gap-2 w-full lg:w-auto lg:min-w-[320px]"
+              className="flex flex-wrap items-center gap-2 w-full lg:w-auto"
             >
               <label htmlFor="collections-search-input" className="sr-only">
                 {t('collections.portal.searchLabel')}
               </label>
-              <div className="relative flex-1">
+              <div className="relative flex-1 min-w-[260px] sm:w-80">
+                <Search
+                  className="w-4 h-4 text-[var(--text-muted)] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
                 <input
                   id="collections-search-input"
                   type="text"
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   placeholder={t('collections.portal.searchPlaceholder')}
-                  className="w-full min-h-[42px] px-3.5 pe-9 text-sm bg-[var(--color-surface)] text-[var(--color-text)] border border-[var(--color-border-strong)] rounded-[var(--radius-control)] focus:outline-none focus:border-[var(--color-primary)]"
+                  className="w-full min-h-[42px] ps-9 pe-9 py-2 text-sm bg-[var(--bg-surface-muted)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] border border-[var(--border-subtle)] rounded-[var(--radius-control)] focus:outline-2 focus:outline-[var(--brand-primary)]"
                 />
                 {searchInput && (
                   <button
                     type="button"
                     onClick={handleClearSearch}
                     aria-label={t('collections.portal.clearSearch')}
-                    className="absolute inset-y-0 end-1.5 inline-flex items-center justify-center w-8 text-[var(--color-muted)] hover:text-[var(--color-text)]"
+                    className="absolute inset-y-0 end-1.5 inline-flex items-center justify-center w-8 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                   >
                     <X className="w-4 h-4" aria-hidden="true" />
                   </button>
                 )}
               </div>
-              <Button
-                type="submit"
-                variant="secondary"
-                size="md"
-                startIcon={<Search className="w-4 h-4" />}
-              >
+              <Button type="submit" variant="secondary" size="sm">
                 {t('collections.portal.searchButton')}
               </Button>
             </form>
@@ -346,7 +339,7 @@ export function CollectionsPortalPage({
               </button>
             </div>
           )}
-        </header>
+        </section>
 
         {/* Results Grid */}
         {isLoading ? (
@@ -364,50 +357,56 @@ export function CollectionsPortalPage({
             ))}
           </div>
         ) : items.length === 0 ? (
-          <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-8 sm:p-12 text-center space-y-3">
-            <div className="inline-flex items-center justify-center w-12 h-12 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] mx-auto">
-              <Layers className="w-6 h-6 text-[var(--color-muted)]" aria-hidden="true" />
-            </div>
-            <h2 className="text-lg font-bold text-[var(--color-text)]">
-              {t('collections.portal.emptyTitle')}
-            </h2>
-            <p className="text-sm text-[var(--color-muted)] max-w-md mx-auto leading-relaxed">
-              {t('collections.portal.emptyBody')}
-            </p>
-            <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
-              {effectiveAgeGroup && !showAllAges && hiddenByAgeCount > 0 && (
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => {
-                    setPage(1);
-                    setShowAllAges(true);
-                  }}
-                >
-                  {t('catalog.filters.showAllAges')}
-                </Button>
-              )}
-              {(appliedSearch || kindFilter !== 'all') && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    setKindFilter('all');
-                    handleClearSearch();
-                  }}
-                >
-                  {t('collections.kind.all')}
-                </Button>
-              )}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => navigateToHash('/content')}
-              >
-                {t('home.page.exploreCatalogButton')}
-              </Button>
-            </div>
-          </div>
+          <EmptyStateCard
+            icon={<Layers aria-hidden="true" />}
+            title={t('collections.portal.emptyTitle')}
+            subtitle={t('collections.portal.emptyBody')}
+            actions={
+              <>
+                {effectiveAgeGroup && !showAllAges && hiddenByAgeCount > 0 ? (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      setPage(1);
+                      setShowAllAges(true);
+                    }}
+                  >
+                    {t('catalog.filters.showAllAges')}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => navigateToHash('/content')}
+                  >
+                    {t('home.page.exploreCatalogButton')}
+                  </Button>
+                )}
+                {(appliedSearch || kindFilter !== 'all') && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setKindFilter('all');
+                      handleClearSearch();
+                    }}
+                  >
+                    {t('collections.kind.all')}
+                  </Button>
+                )}
+                {effectiveAgeGroup && !showAllAges && hiddenByAgeCount > 0 && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => navigateToHash('/content')}
+                  >
+                    {t('home.page.exploreCatalogButton')}
+                  </Button>
+                )}
+              </>
+            }
+          />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {items.map((entry) => {
@@ -426,7 +425,7 @@ export function CollectionsPortalPage({
               return (
                 <article
                   key={collection.id}
-                  className="group bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] overflow-hidden flex flex-col transition-transform duration-200 hover:-translate-y-0.5"
+                  className="group bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
                 >
                   {/* Cover or Styled Editorial Fallback */}
                   <a
@@ -473,12 +472,9 @@ export function CollectionsPortalPage({
                           {t(getKindLabelKey(collection.kind))}
                         </span>
                         {collection.isFeatured && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="font-semibold text-[var(--color-text)]">
-                              {t('collections.portal.featuredLabel')}
-                            </span>
-                          </>
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--brand-accent-soft)] text-[var(--brand-accent)]">
+                            {t('collections.portal.featuredLabel')}
+                          </span>
                         )}
                         <span aria-hidden="true">·</span>
                         <span>{ageLabel}</span>

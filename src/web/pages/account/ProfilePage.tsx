@@ -10,7 +10,7 @@ import {
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { RouteLoadingFallback } from '../../components/RouteLoadingFallback';
-import { Tag } from '../../components/ui';
+import { PageHeader } from '../../components/ui';
 import { MainLayout } from '../../layouts/MainLayout';
 import type { ResourceKey } from '../../resources/fa';
 import { toPersianDigits } from '../../resources/formatters';
@@ -111,34 +111,27 @@ export function ProfilePage({ currentRoute }: ProfilePageProps) {
     { id: 'danger', label: t('profile.tab.danger'), icon: Trash2, danger: true },
   ];
 
+  const standardTabs = tabItems.filter((tab) => !tab.danger);
+  const dangerTab = tabItems.find((tab) => tab.danger);
+
   return (
     <MainLayout currentRoute={currentRoute}>
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
         {/* Profile Header */}
-        <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-12 h-12 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] flex items-center justify-center shrink-0">
-              <UserIcon className="w-6 h-6 text-[var(--color-primary)]" aria-hidden="true" />
-            </div>
-            <div className="min-w-0 space-y-1">
-              <h1 className="text-lg sm:text-2xl font-bold text-[var(--color-text)] truncate">
-                {t('profile.pageTitle')}
-              </h1>
-              <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed">
-                {t('profile.pageSubtitle')}
-              </p>
-            </div>
-          </div>
+        <PageHeader
+          eyebrow={roleLabel}
+          eyebrowIcon={<UserIcon aria-hidden="true" />}
+          tone="brand"
+          title={t('profile.pageTitle')}
+          subtitle={t('profile.pageSubtitle')}
+        />
 
-          <Tag label={roleLabel} variant="neutral" />
-        </section>
-
-        {/* Responsive Tab Navigation */}
+        {/* Single-row Desktop Tab Navigation with smooth horizontal scroll on narrower screens */}
         <nav
           aria-label={t('profile.tabs.ariaLabel')}
-          className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-2 flex flex-wrap gap-1.5"
+          className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-2 flex flex-nowrap items-center gap-1.5 overflow-x-auto"
         >
-          {tabItems.map((tab) => {
+          {standardTabs.map((tab) => {
             const Icon = tab.icon;
             const isSelected = activeTab === tab.id;
             return (
@@ -147,14 +140,10 @@ export function ProfilePage({ currentRoute }: ProfilePageProps) {
                 type="button"
                 onClick={() => handleSelectTab(tab.id)}
                 aria-current={isSelected ? 'page' : undefined}
-                className={`inline-flex items-center gap-2 min-h-[40px] px-3 py-2 text-xs sm:text-sm font-medium rounded-[var(--radius-control)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)] ${
+                className={`inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 text-xs sm:text-[13px] font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)] ${
                   isSelected
-                    ? tab.danger
-                      ? 'bg-[var(--color-error-bg)] text-[var(--color-error-text)] border border-[var(--color-error-border)] font-semibold'
-                      : 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] font-semibold'
-                    : tab.danger
-                      ? 'text-[var(--color-error-text)] hover:bg-[var(--color-error-bg)]'
-                      : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+                    ? 'bg-[var(--brand-primary)] text-[var(--brand-on-primary)]'
+                    : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -162,26 +151,51 @@ export function ProfilePage({ currentRoute }: ProfilePageProps) {
               </button>
             );
           })}
+
+          {dangerTab && (() => {
+            const DangerIcon = dangerTab.icon;
+            const isSelected = activeTab === dangerTab.id;
+            return (
+              <div className="flex items-center ms-auto ps-2 border-s border-[var(--border-subtle)] shrink-0">
+                <button
+                  key={dangerTab.id}
+                  type="button"
+                  onClick={() => handleSelectTab(dangerTab.id)}
+                  aria-current={isSelected ? 'page' : undefined}
+                  className={`inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 text-xs sm:text-[13px] font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)] ${
+                    isSelected
+                      ? 'bg-[var(--color-error-bg)] text-[var(--color-error-text)]'
+                      : 'bg-transparent text-[var(--color-error-text)] hover:bg-[var(--color-error-bg)]'
+                  }`}
+                >
+                  <DangerIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{dangerTab.label}</span>
+                </button>
+              </div>
+            );
+          })()}
         </nav>
 
-        <Suspense fallback={<RouteLoadingFallback compact />}>
-          {activeTab === 'info' && <ProfileInfoTab currentUser={currentUser} />}
-          {activeTab === 'bookmarks' && (
-            <ProfileBookmarksTab
-              currentUser={currentUser}
-              onBookmarksCountChange={setBookmarksCount}
-            />
-          )}
-          {activeTab === 'downloads' && <ProfileDownloadsTab currentUser={currentUser} />}
-          {activeTab === 'requests' && isContentRequestsEnabled && (
-            <ProfileRequestsTab currentUser={currentUser} />
-          )}
-          {activeTab === 'personalization' && (
-            <ProfilePersonalizationTab currentUser={currentUser} />
-          )}
-          {activeTab === 'study' && <ProfileStudyOfflineTab currentUser={currentUser} />}
-          {activeTab === 'danger' && <ProfileDangerZoneTab currentUser={currentUser} />}
-        </Suspense>
+        <div key={activeTab} className="rassam-tab-panel">
+          <Suspense fallback={<RouteLoadingFallback compact />}>
+            {activeTab === 'info' && <ProfileInfoTab currentUser={currentUser} />}
+            {activeTab === 'bookmarks' && (
+              <ProfileBookmarksTab
+                currentUser={currentUser}
+                onBookmarksCountChange={setBookmarksCount}
+              />
+            )}
+            {activeTab === 'downloads' && <ProfileDownloadsTab currentUser={currentUser} />}
+            {activeTab === 'requests' && isContentRequestsEnabled && (
+              <ProfileRequestsTab currentUser={currentUser} />
+            )}
+            {activeTab === 'personalization' && (
+              <ProfilePersonalizationTab currentUser={currentUser} />
+            )}
+            {activeTab === 'study' && <ProfileStudyOfflineTab currentUser={currentUser} />}
+            {activeTab === 'danger' && <ProfileDangerZoneTab currentUser={currentUser} />}
+          </Suspense>
+        </div>
       </div>
     </MainLayout>
   );

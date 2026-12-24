@@ -42,8 +42,9 @@ export function Alert({
 }: AlertProps) {
   return (
     <div
+      key={variant === 'error' ? message : undefined}
       role={variant === 'error' || variant === 'warning' ? 'alert' : 'status'}
-      className={`w-full rounded-[var(--radius-control)] border px-4 py-3 flex items-start justify-between gap-3 ${VARIANT_CLASSES[variant]}`}
+      className={`w-full rounded-[var(--radius-control)] border px-4 py-3 flex items-start justify-between gap-3 ${VARIANT_CLASSES[variant]} ${variant === 'error' ? 'rassam-error-shake' : ''}`}
     >
       <div className="flex items-start gap-2.5 min-w-0">
         {renderVariantIcon(variant)}

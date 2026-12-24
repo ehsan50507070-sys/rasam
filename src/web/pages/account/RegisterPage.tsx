@@ -6,6 +6,7 @@ import {
 import { resolvePostLoginRedirect } from '../../../core/services/navigationGuardService';
 import { envConfig } from '../../../infrastructure/config/envConfig';
 import { useAuth } from '../../auth/AuthContext';
+import { RassamLogo } from '../../components/brand/RassamLogo';
 import { Alert, Button, FormField } from '../../components/ui';
 import { MainLayout } from '../../layouts/MainLayout';
 import { formatAgeGroupWithRange } from '../../resources/ageGroupFormatters';
@@ -32,7 +33,7 @@ function extractReturnUrl(currentRoute: string): string | null {
 }
 
 export function RegisterPage({ currentRoute }: RegisterPageProps) {
-  const { currentUser, refreshAuthState } = useAuth();
+  const { currentUser, siteTitle, refreshAuthState } = useAuth();
   const returnUrl = useMemo(() => extractReturnUrl(currentRoute), [currentRoute]);
   const [activeTab, setActiveTab] = useState<RegisterTab>('mobile');
 
@@ -249,16 +250,24 @@ export function RegisterPage({ currentRoute }: RegisterPageProps) {
   return (
     <MainLayout currentRoute={currentRoute}>
       <div className="max-w-lg mx-auto px-4 py-8 sm:py-12">
-        <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-6 sm:p-8 space-y-6">
-          <div className="space-y-1.5 border-b border-[var(--color-border)] pb-4">
-            <h1 className="text-xl sm:text-2xl font-bold text-[var(--color-text)]">
-              {t('auth.register.title')}
-            </h1>
-            <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed">
-              {activeTab === 'mobile'
-                ? t('auth.register.mobileSubtitle')
-                : t('auth.register.subtitle')}
-            </p>
+        <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-6 sm:p-8 space-y-6">
+          <div className="space-y-3 border-b border-[var(--border-subtle)] pb-5">
+            <div className="flex items-center gap-2.5">
+              <RassamLogo size={38} decorative />
+              <span className="text-sm font-extrabold tracking-tight text-[var(--text-primary)]">
+                {siteTitle || t('app.name')}
+              </span>
+            </div>
+            <div className="space-y-1">
+              <h1 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)]">
+                {t('auth.register.title')}
+              </h1>
+              <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
+                {activeTab === 'mobile'
+                  ? t('auth.register.mobileSubtitle')
+                  : t('auth.register.subtitle')}
+              </p>
+            </div>
           </div>
 
           {currentUser ? (
@@ -281,17 +290,17 @@ export function RegisterPage({ currentRoute }: RegisterPageProps) {
               <div
                 role="tablist"
                 aria-label={t('auth.register.title')}
-                className="grid grid-cols-2 gap-2 p-1 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)]"
+                className="grid grid-cols-2 gap-1.5 p-1.5 rounded-[12px] bg-[var(--segment-track-bg)] border border-[var(--border-subtle)]"
               >
                 <button
                   type="button"
                   role="tab"
                   aria-selected={activeTab === 'mobile'}
                   onClick={() => handleSwitchTab('mobile')}
-                  className={`min-h-[40px] px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] transition-colors ${
+                  className={`min-h-[40px] px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-[9px] transition-colors ${
                     activeTab === 'mobile'
-                      ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)]'
-                      : 'text-[var(--color-muted)] hover:text-[var(--color-text)]'
+                      ? 'bg-[var(--segment-active-bg)] text-[var(--segment-active-text)] shadow-sm border border-[var(--segment-active-border)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
                   }`}
                 >
                   {t('auth.register.tabMobile')}
@@ -301,16 +310,17 @@ export function RegisterPage({ currentRoute }: RegisterPageProps) {
                   role="tab"
                   aria-selected={activeTab === 'email'}
                   onClick={() => handleSwitchTab('email')}
-                  className={`min-h-[40px] px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] transition-colors ${
+                  className={`min-h-[40px] px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-[9px] transition-colors ${
                     activeTab === 'email'
-                      ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)]'
-                      : 'text-[var(--color-muted)] hover:text-[var(--color-text)]'
+                      ? 'bg-[var(--segment-active-bg)] text-[var(--segment-active-text)] shadow-sm border border-[var(--segment-active-border)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
                   }`}
                 >
                   {t('auth.register.tabEmail')}
                 </button>
               </div>
 
+              <div key={activeTab} className="rassam-tab-panel">
               {activeTab === 'mobile' ? (
                 mobileStep === 'phone' ? (
                   <form onSubmit={handleRequestOtp} className="space-y-4" noValidate>
@@ -523,6 +533,7 @@ export function RegisterPage({ currentRoute }: RegisterPageProps) {
                   </Button>
                 </form>
               )}
+              </div>
             </>
           )}
 

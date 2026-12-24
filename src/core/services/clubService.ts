@@ -235,7 +235,7 @@ export class ClubService {
   private async authorizeClubAdminAsync(actor: AppUser | null) {
     return this.permissionPolicyService.authorizeAnyPermission(
       actor,
-      ['settings.manage', 'requests.manage'],
+      ['club.manage', 'cultural_vow.manage', 'settings.manage', 'requests.manage'],
       '#/admin/club',
     );
   }

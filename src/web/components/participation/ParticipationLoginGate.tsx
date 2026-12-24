@@ -26,21 +26,18 @@ export function ParticipationLoginGate({
 
   return (
     <section
-      className={`bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] text-center space-y-4 ${
-        compact ? 'p-5 sm:p-6' : 'p-6 sm:p-8'
+      className={`bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] text-center space-y-4 ${
+        compact ? 'px-5 py-8 sm:px-6 sm:py-9' : 'px-6 py-10 sm:px-8 sm:py-12'
       }`}
     >
-      <div className="w-11 h-11 mx-auto rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] flex items-center justify-center">
-        <Lock
-          className="w-5 h-5 text-[var(--color-primary)]"
-          aria-hidden="true"
-        />
+      <div className="w-14 h-14 mx-auto rounded-full bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] flex items-center justify-center shrink-0">
+        <Lock className="w-6 h-6" aria-hidden="true" />
       </div>
-      <div className="space-y-1.5 max-w-lg mx-auto">
-        <h2 className="text-base sm:text-lg font-bold text-[var(--color-text)]">
+      <div className="space-y-2 max-w-md mx-auto">
+        <h2 className="text-base sm:text-lg font-bold text-[var(--text-primary)] leading-snug">
           {t(titleKey)}
         </h2>
-        <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed">
+        <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
           {t(subtitleKey)}
         </p>
       </div>

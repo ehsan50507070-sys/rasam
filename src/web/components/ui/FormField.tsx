@@ -40,10 +40,10 @@ export function FormField({
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = [errorId, hintId].filter(Boolean).join(' ') || undefined;
 
-  const baseControlClasses = `w-full rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] placeholder:text-[var(--color-muted)] border transition-colors duration-150 px-3.5 py-2.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)] disabled:opacity-55 disabled:cursor-not-allowed ${
+  const baseControlClasses = `w-full rounded-[var(--radius-control)] bg-[var(--bg-surface,var(--color-surface))] text-[var(--text-primary,var(--color-text))] placeholder:text-[var(--text-muted,var(--color-muted))] border transition-colors duration-150 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary,var(--color-primary))]/20 disabled:opacity-55 disabled:cursor-not-allowed ${
     error
-      ? 'border-[var(--color-error-text)]'
-      : 'border-[var(--color-border-strong)] hover:border-[var(--color-muted)]'
+      ? 'border-[var(--color-error-text)] focus:border-[var(--color-error-text)]'
+      : 'border-[var(--border-subtle,var(--color-border))] hover:border-[var(--border-strong,var(--color-border-strong))] focus:border-[var(--brand-primary,var(--color-primary))]'
   }`;
 
   const handleChange = (
@@ -56,11 +56,11 @@ export function FormField({
     <div className="space-y-1.5 w-full">
       <label
         htmlFor={id}
-        className="block text-sm font-medium text-[var(--color-text)]"
+        className="block text-sm font-medium text-[var(--text-primary,var(--color-text))]"
       >
         <span>{label}</span>
         {required && (
-          <span className="text-[var(--color-error-text)] mr-1" aria-hidden="true">
+          <span className="text-[var(--color-error-text)] ms-1" aria-hidden="true">
             *
           </span>
         )}

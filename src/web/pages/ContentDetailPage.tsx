@@ -55,6 +55,7 @@ import {
   getSubtitleDirection,
 } from '../../core/services/subtitleToolService';
 import { useAuth } from '../auth/AuthContext';
+import { ChildSparkleBurst } from '../components/child/ChildSparkleBurst';
 import { ContentCollectionBanner } from '../components/ContentCollectionBanner';
 import { ContentCommentsSection } from '../components/ContentCommentsSection';
 import { ContentAdvisoryPollBox } from '../components/polls/ContentAdvisoryPollBox';
@@ -168,6 +169,8 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
   const [displayLikeCount, setDisplayLikeCount] = useState<number>(0);
   const [liked, setLiked] = useState<boolean>(false);
   const [bookmarked, setBookmarked] = useState<boolean>(false);
+  const [likeSparkleKey, setLikeSparkleKey] = useState(0);
+  const [bookmarkSparkleKey, setBookmarkSparkleKey] = useState(0);
   const [isTogglingLike, setIsTogglingLike] = useState<boolean>(false);
   const [isTogglingBookmark, setIsTogglingBookmark] = useState<boolean>(false);
   const [interactionAuthNotice, setInteractionAuthNotice] = useState<string | null>(null);
@@ -961,6 +964,9 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
       if (res.ok) {
         setLiked(res.liked);
         setDisplayLikeCount(res.likeCount);
+        if (res.liked) {
+          setLikeSparkleKey((prev) => prev + 1);
+        }
       } else if (res.errorCode === 'AUTH_REQUIRED') {
         setInteractionAuthNotice(t('contentDetail.interaction.likeAuthRequired'));
       }
@@ -986,6 +992,9 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
       );
       if (res.ok) {
         setBookmarked(res.bookmarked);
+        if (res.bookmarked) {
+          setBookmarkSparkleKey((prev) => prev + 1);
+        }
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('meraj:bookmarks-changed'));
         }
@@ -1139,7 +1148,7 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
           )}
 
           {offlineFallbackPack.sources.length > 0 && (
-            <section className="bg-[var(--color-surface-alt)] border border-[var(--color-border-strong)] rounded-[var(--radius-card)] p-5 sm:p-7 space-y-3">
+            <section className="bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] rounded-[16px] p-5 sm:p-7 space-y-3">
               <h2 className="text-base font-bold text-[var(--color-text)]">
                 {t('contentDetail.sources.title')}
               </h2>
@@ -1209,7 +1218,7 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
     const isBusy = downloadingFileId === file.id;
 
     return (
-      <div className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3.5 sm:px-5 shadow-[var(--shadow-card)] space-y-2.5">
+      <div className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3.5 sm:px-5 shadow-[var(--shadow-card)] space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
             <Button
@@ -1473,7 +1482,7 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
         <VisualElementSlot slot="content_detail_header" />
 
         {/* Hero Header Card */}
-        <header className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-8 space-y-4">
+        <header className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-8 space-y-4">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs sm:text-sm text-[var(--color-muted)] tabular-nums-strict">
             <span className="font-semibold text-[var(--color-primary)]">{t(formatKey)}</span>
             <span aria-hidden="true">·</span>
@@ -1555,44 +1564,56 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
           <div className="pt-3 border-t border-[var(--color-border)] space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  variant={liked ? 'primary' : 'outline'}
-                  size="sm"
-                  disabled={isTogglingLike}
-                  aria-pressed={liked}
-                  onClick={() => void handleToggleLike()}
-                  startIcon={
-                    <Heart
-                      className={`w-4 h-4 ${liked ? 'fill-current' : ''}`}
-                    />
-                  }
-                >
-                  <span>
-                    {liked
-                      ? t('contentDetail.interaction.likedButton')
-                      : t('contentDetail.interaction.likeButton')}
-                  </span>
-                  <span className="ms-1.5 text-xs font-bold tabular-nums-strict">
-                    ({formatNumber(displayLikeCount)})
-                  </span>
-                </Button>
+                <span className="relative inline-flex">
+                  <Button
+                    variant={liked ? 'primary' : 'outline'}
+                    size="sm"
+                    disabled={isTogglingLike}
+                    aria-pressed={liked}
+                    onClick={() => void handleToggleLike()}
+                    startIcon={
+                      <Heart
+                        key={`like-${likeSparkleKey}`}
+                        className={`w-4 h-4 ${liked ? 'fill-current' : ''} ${
+                          likeSparkleKey > 0 && liked ? 'rassam-heart-pop' : ''
+                        }`}
+                      />
+                    }
+                  >
+                    <span>
+                      {liked
+                        ? t('contentDetail.interaction.likedButton')
+                        : t('contentDetail.interaction.likeButton')}
+                    </span>
+                    <span className="ms-1.5 text-xs font-bold tabular-nums-strict">
+                      ({formatNumber(displayLikeCount)})
+                    </span>
+                  </Button>
+                  <ChildSparkleBurst burstKey={likeSparkleKey} />
+                </span>
 
-                <Button
-                  variant={bookmarked ? 'primary' : 'outline'}
-                  size="sm"
-                  disabled={isTogglingBookmark}
-                  aria-pressed={bookmarked}
-                  onClick={() => void handleToggleBookmark()}
-                  startIcon={
-                    <Bookmark
-                      className={`w-4 h-4 ${bookmarked ? 'fill-current' : ''}`}
-                    />
-                  }
-                >
-                  {bookmarked
-                    ? t('contentDetail.interaction.bookmarkedButton')
-                    : t('contentDetail.interaction.bookmarkButton')}
-                </Button>
+                <span className="relative inline-flex">
+                  <Button
+                    variant={bookmarked ? 'primary' : 'outline'}
+                    size="sm"
+                    disabled={isTogglingBookmark}
+                    aria-pressed={bookmarked}
+                    onClick={() => void handleToggleBookmark()}
+                    startIcon={
+                      <Bookmark
+                        key={`bookmark-${bookmarkSparkleKey}`}
+                        className={`w-4 h-4 ${bookmarked ? 'fill-current' : ''} ${
+                          bookmarkSparkleKey > 0 && bookmarked ? 'rassam-heart-pop' : ''
+                        }`}
+                      />
+                    }
+                  >
+                    {bookmarked
+                      ? t('contentDetail.interaction.bookmarkedButton')
+                      : t('contentDetail.interaction.bookmarkButton')}
+                  </Button>
+                  <ChildSparkleBurst burstKey={bookmarkSparkleKey} />
+                </span>
 
                 <Button
                   variant="secondary"
@@ -1694,7 +1715,7 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
 
         {/* Dedicated Film Portal Banner when format === 'Film' */}
         {item.format === 'Film' && isFilmsEnabled && (
-          <div className="rounded-[var(--radius-card)] border border-[var(--color-border-strong)] bg-[var(--color-surface-alt)] px-4 py-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-4 py-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-[var(--color-text)]">
               <Film className="w-4 h-4 text-[var(--color-primary)] shrink-0" aria-hidden="true" />
               <span>{t('contentDetail.film.portalLinkBannerTitle')}</span>
@@ -1711,7 +1732,7 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
 
         {/* Dedicated Book Portal Banner when format === 'Book' */}
         {item.format === 'Book' && isBooksEnabled && (
-          <div className="rounded-[var(--radius-card)] border border-[var(--color-border-strong)] bg-[var(--color-surface-alt)] px-4 py-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-4 py-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1">
               <div className="flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-[var(--color-text)]">
                 <BookOpen className="w-4 h-4 text-[var(--color-primary)] shrink-0" aria-hidden="true" />
@@ -1784,7 +1805,7 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
 
         {/* Article / Supplemental Sanitized HTML Body */}
         {detail.sanitizedBodyHtml && (
-          <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-8 space-y-4">
+          <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-8 space-y-4">
             <h2 className="text-base sm:text-lg font-bold text-[var(--color-text)] pb-3 border-b border-[var(--color-border)]">
               {t('contentDetail.article.title')}
             </h2>
@@ -1845,7 +1866,7 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
         {/* Prominent Verified Sources Box (Always Visible) */}
         <section
           aria-labelledby="verified-sources-heading"
-          className="bg-[var(--color-surface-alt)] border border-[var(--color-border-strong)] rounded-[var(--radius-card)] p-5 sm:p-7 space-y-4"
+          className="bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] rounded-[16px] p-5 sm:p-7 space-y-4"
         >
           <div className="flex items-start gap-3 pb-3 border-b border-[var(--color-border)]">
             <div className="w-10 h-10 rounded-[var(--radius-control)] bg-[var(--color-surface)] border border-[var(--color-border)] flex items-center justify-center shrink-0">
@@ -1908,7 +1929,7 @@ export function ContentDetailPage({ currentRoute, slug }: ContentDetailPageProps
 
         {/* Clickable Taxonomy Metadata */}
         {(detail.topics.length > 0 || detail.tags.length > 0 || detail.persons.length > 0) && (
-          <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-5 sm:p-6 space-y-4">
+          <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-4">
             {detail.topics.length > 0 && (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold text-[var(--color-muted)] min-w-[75px]">

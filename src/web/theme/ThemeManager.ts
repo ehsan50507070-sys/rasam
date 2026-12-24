@@ -82,7 +82,7 @@ class ThemeManagerService {
     this.currentTheme = theme;
 
     if (typeof document !== 'undefined') {
-      document.documentElement.setAttribute('data-theme', theme);
+      document.documentElement.setAttribute('data-legacy-theme', theme);
     }
 
     this.writeStoredTheme(theme);

@@ -208,9 +208,9 @@ export class ContentRevisionService {
     actor: AppUser | null,
     routePath: string = REVISION_ROUTE_PATH,
   ): Promise<ContentRevisionServiceResult<T> | null> {
-    const auth = await this.policyService.authorizePermission(
+    const auth = await this.policyService.authorizeAnyPermission(
       actor,
-      REVISION_PERMISSION_KEY,
+      [REVISION_PERMISSION_KEY, 'moderation.manage'],
       routePath,
     );
     if (auth.allowed) {

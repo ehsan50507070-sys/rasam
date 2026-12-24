@@ -37,8 +37,21 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
   'layout.header.favoritesCountAria': 'My Bookmarks ({count})',
   'layout.header.accountAction': 'Login / Account',
   'layout.header.profileAction': 'My Profile',
+  'layout.header.adminPanelAction': 'Admin Panel',
   'layout.header.changePasswordAction': 'Change Password',
   'layout.header.logoutAction': 'Logout',
+  'admin.topbar.switchToDark': 'Lapis Night',
+  'admin.topbar.switchToLight': 'Light Mode',
+  'admin.topbar.themeToggleAria': 'Toggle light and dark theme',
+  'admin.sidebar.group.overview': 'Overview',
+  'admin.sidebar.group.content': 'Content & Portals',
+  'admin.sidebar.group.moderation': 'Moderation & Engagement',
+  'admin.sidebar.group.users': 'Users & Access',
+  'admin.sidebar.group.system': 'System & Maintenance',
+  'admin.home.desc.moderationDesk': 'Quickly review pending items, comments, and reports awaiting moderator decisions',
+  'admin.home.desc.polls': 'Create advisory questions and review user feedback to support moderator decisions',
+  'admin.home.desc.collections': 'Organize learning pathways, thematic dossiers, and multi-part series',
+  'admin.home.desc.linkHealth': 'Monitor broken links and external references across contents and sources',
   'layout.header.menuToggleAria': 'Toggle navigation menu',
   'layout.header.languageSwitchAria': 'Switch interface language',
   'layout.header.languageFaLabel': 'فارسی',
@@ -1750,11 +1763,11 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
   'display48.popover.title': 'Display & Readability',
   'display48.resetButton': 'Reset',
   'display48.section.colorTheme': 'Color Theme',
-  'display48.theme.lightWarm': 'Warm Light',
-  'display48.theme.darkNavy': 'Dark Navy',
-  'display48.theme.darkEmerald': 'Dark Emerald',
+  'display48.theme.lightWarm': 'Light (Tile & Paper)',
+  'display48.theme.darkNavy': 'Dark (Lapis Night)',
+  'display48.theme.darkEmerald': 'Dark (Lapis Night)',
   'display48.section.fontFamily': 'Font Family',
-  'display48.font.vazirmatn': 'Vazirmatn (Default)',
+  'display48.font.vazirmatn': 'Rassam Official (Default)',
   'display48.font.editorial': 'Editorial Reading',
   'display48.font.system': 'System Sans',
   'display48.section.fontScale': 'Text Size',
@@ -1829,6 +1842,11 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
   'admin.visualElements.preview.title': 'Live Preview Simulator (3 Themes)',
   'admin.visualElements.preview.mobileDrawer': 'Mobile Drawer',
   'admin.visualElements.preview.desktopFrame': 'Desktop Page',
+  'admin.visualElements.preview.themeLight': 'Light',
+  'admin.visualElements.preview.themeDarkNavy': 'Lapis Night',
+  'admin.visualElements.preview.themeDark': 'Dark',
+  'admin.content.list.searchLabel': 'Live Search',
+  'admin.content.list.searchPlaceholder': 'Search title, slug, body, or sources...',
   'admin.visualElements.createButton': 'Add Visual Element',
   'admin.visualElements.updateButton': 'Save Changes',
   'admin.visualElements.cancelEditButton': 'Cancel',
@@ -3280,6 +3298,163 @@ export const enResources: Partial<Record<ResourceKey, string>> = {
     'Two-section content autocomplete (Content + Recommended Content) & Rassam display rebrand regressions',
   'tests.stage48.contentSearchAutocompleteAndRassamBrand.desc':
     'Verifies 0/1-char queries return empty lists, exact title matches rank first with format-aware routePath (#/films/, #/books/, #/content/), topic/person/tag matches populate directContents + zero-overlap recommendedContents (relation score > 0), strict child zero-leak blocks non-child items even on exact title match, legacy brand title migration maps "معراج اندیشه"->"رسام" and "Meraj Andisheh"->"Rassam" while preserving custom titles, and technical DB/backup/constants invariants remain untouched.',
+
+  'layout.ageDropdown.label': 'Age:',
+  'layout.ageDropdown.allShort': 'All',
+  'layout.ageDropdown.allOption': 'All age groups',
+  'layout.ageDropdown.ariaLabel': 'Filter content by age group',
+  'layout.ageDropdown.advancedLink': 'Advanced filter in Content Bank',
+
+  'home.slider.eyebrow': 'Curated Educational & Cultural Library',
+
+  'layout.footer.contentTitle': 'Content Sections',
+  'layout.footer.communityTitle': 'Community & Account',
+  'layout.footer.helpTitle': 'Help & System',
+
+  'auth.change.backToProfile': 'Back to Profile',
+  'auth.setPassword.title': 'Set Initial Password',
+  'auth.setPassword.subtitle':
+    'Your account does not have a password yet. Choose a secure password (at least 8 characters) so you can also sign in with email and password.',
+  'auth.setPassword.submit': 'Set Initial Password',
+  'auth.setPassword.successTitle': 'Initial password set successfully',
+  'auth.setPassword.successBody':
+    'You can now sign in with your email and password in addition to your mobile number.',
+  'auth.setPassword.error.alreadySet':
+    'A password is already set for this account; please use the change password form.',
+
+  'profile.contact.addPhoneButton': 'Add Mobile Number',
+  'profile.contact.addEmailButton': 'Add Email',
+  'profile.contact.setPasswordButton': 'Set Account Password',
+  'profile.contact.phoneModalTitle': 'Add Mobile Number to Account',
+  'profile.contact.phoneModalSubtitle':
+    'After verifying the SMS code, this mobile number will be linked to your account so you can also sign in with SMS OTP.',
+  'profile.contact.phoneSendButton': 'Send Verification Code',
+  'profile.contact.phoneVerifyButton': 'Verify & Save Number',
+  'profile.contact.phoneLinkedSuccess':
+    'Mobile number {phone} was linked to your account. You can now sign in with SMS OTP as well.',
+  'profile.contact.emailModalTitle': 'Add Email Address to Account',
+  'profile.contact.emailModalSubtitle':
+    'Enter a valid email address to link it to your current account.',
+  'profile.contact.emailInputLabel': 'Email Address',
+  'profile.contact.emailInputPlaceholder': 'name@example.com',
+  'profile.contact.emailSubmitButton': 'Save Email',
+  'profile.contact.emailSubmittingButton': 'Saving...',
+  'profile.contact.emailLinkedSuccess': 'Email address linked successfully.',
+  'profile.contact.emailLinkedSetPasswordHint':
+    'To sign in with email, you can now define an initial password using the "Set Account Password" button.',
+  'profile.contact.error.phoneAlreadySet':
+    'A mobile number is already registered on this account.',
+  'profile.contact.error.phoneAlreadyExists':
+    'This mobile number is already registered to another account.',
+  'profile.contact.error.emailAlreadySet':
+    'An email address is already registered on this account.',
+  'profile.contact.error.emailAlreadyExists':
+    'This email address is already registered to another account.',
+  'profile.contact.cancelButton': 'Cancel',
+
+  'child5a.nav.ariaLabel': 'Rassam Kids Navigation',
+  'child5a.nav.home': 'Home',
+  'child5a.nav.films': 'Movies & Cartoons',
+  'child5a.nav.books': 'Stories & Books',
+  'child5a.nav.games': 'Games',
+  'child5a.nav.allKids': 'All Kids Stuff',
+  'child5a.topics.ariaLabel': 'Colorful Kids Topics',
+  'child5a.topics.heading': 'What would you like to explore?',
+  'child5a.topics.allTopics': 'All Topics',
+  'child5a.empty.homeTitle': 'No stories or videos here yet!',
+  'child5a.empty.homeBody':
+    'Let us explore other sections and discover fun stories and games!',
+  'child5a.empty.catalogTitle': 'Nothing found here yet!',
+  'child5a.empty.catalogBody':
+    'Pick another colorful topic or explore all kids content!',
+  'child5a.empty.filmsTitle': 'No cartoons or movies here yet!',
+  'child5a.empty.filmsBody':
+    'Let us check out stories, books, or fun games instead!',
+  'child5a.empty.booksTitle': 'No stories or books here yet!',
+  'child5a.empty.booksBody':
+    'Let us explore other sections while new stories arrive!',
+  'child5a.empty.gamesTitle': 'No games here yet!',
+  'child5a.empty.gamesBody':
+    'Let us watch cartoons or read fun stories instead!',
+  'child5a.empty.exploreButton': 'Explore All Kids Stuff',
+  'child5a.mascot.booksGreeting': 'Hi friend! Which story shall we read?',
+  'child5a.mascot.gamesGreeting': 'Hi champ! Ready to play?',
+  'child5a.footer.safeSpaceLabel': 'Rassam Safe Kids Space',
+  'child5a.footer.parentsExitButton':
+    'Parents & Educators (Return to All Ages)',
+  'child5a.badge.film': 'Cartoon & Film',
+  'child5a.badge.book': 'Story & Book',
+  'child5a.badge.game': 'Game',
+  'child5a.badge.audio': 'Audio Story',
+
+  // Granular 18-Section Permissions & Staff Lifecycle
+  'permissions.collections.manage.label': 'Content Pathways & Dossiers',
+  'permissions.collections.manage.desc':
+    'Organize learning paths, courses, thematic dossiers, and multi-part series',
+  'permissions.moderation.manage.label': 'Supervisor Moderation Desk',
+  'permissions.moderation.manage.desc':
+    'Quickly review pending content items, comments, and reports requiring supervisor action',
+  'permissions.polls.manage.label': 'Advisory Polls',
+  'permissions.polls.manage.desc':
+    'Create advisory polls and review audience feedback to inform editorial decisions',
+  'permissions.cultural_vow.manage.label': 'Cultural Vow & Participation',
+  'permissions.cultural_vow.manage.desc':
+    'Review and follow up on user cultural participation and support pledges',
+  'permissions.expert_qa.manage.label': 'Ask an Expert (Q&A)',
+  'permissions.expert_qa.manage.desc':
+    'Manage expert categories and respond to audience questions',
+  'permissions.club.manage.label': 'Rassam Club',
+  'permissions.club.manage.desc':
+    'Configure points, rewards, challenges, and rules for the Rassam member club',
+  'permissions.link_health.manage.label': 'Link Health Monitor',
+  'permissions.link_health.manage.desc':
+    'Scan and repair broken external links across content items and references',
+  'permissions.storage_test.manage.label': 'Secure File Storage Lab',
+  'permissions.storage_test.manage.desc':
+    'Test secure uploads, verify magic-byte signatures, and inspect stored files',
+  'admin.home.fullAccessLabel': 'Full access to all {count} admin sections',
+  'admin.home.activePermissionsOfTotalLabel': 'Active permissions: {count} of {total} sections',
+  'admin.staff.allPermissionsTag': 'Full access to all {count} sections',
+  'admin.staff.permissionsOfTotalTag': '{count} of {total} sections active',
+  'admin.staff.permissionsSelectedCounter': '{count} of {total} sections selected',
+  'admin.staff.editDetailsAction': 'Edit Details',
+  'admin.staff.demoteAction': 'Demote to Member',
+  'admin.staff.deleteAction': 'Delete Permanently',
+  'admin.staff.modal.modeCreate': 'Create New Staff Account',
+  'admin.staff.modal.modePromote': 'Promote Existing Member',
+  'admin.staff.modal.editDetailsTitle': 'Edit Details for "{name}"',
+  'admin.staff.promote.searchLabel': 'Search active regular member (name, email, or phone)',
+  'admin.staff.promote.searchPlaceholder': 'Display name, email, or 09...',
+  'admin.staff.promote.loadingMembers': 'Loading regular members...',
+  'admin.staff.promote.noMembers': 'No active regular members match your search.',
+  'admin.staff.promote.selectedHint':
+    'Existing email, mobile number, and password are preserved without creating a duplicate account.',
+  'admin.staff.promote.submit': 'Promote to Staff & Save Permissions',
+  'admin.staff.promote.selectMemberRequired': 'Please select an existing member from the list first.',
+  'admin.staff.field.editContactHint':
+    'At least one email or mobile number is required. Uniqueness is checked across all users.',
+  'admin.staff.modal.submitSaveDetails': 'Save Details',
+  'admin.staff.confirm.demoteTitle': 'Demote Staff to Regular Member',
+  'admin.staff.confirm.demoteBody':
+    'Are you sure you want to change "{name}" to a regular Member? All admin permissions will be revoked and active sessions closed, while the user account remains intact.',
+  'admin.staff.confirm.demoteSubmit': 'Confirm Demotion',
+  'admin.staff.confirm.deleteTitle': 'Permanently Delete Staff Account',
+  'admin.staff.confirm.deleteBody':
+    'Are you sure you want to permanently delete "{name}"? This cannot be undone; all permissions and sessions will be erased and the email/phone will be freed immediately.',
+  'admin.staff.confirm.deleteSubmit': 'Confirm Permanent Delete',
+  'admin.staff.feedback.promoted': 'Member "{name}" was promoted to Staff successfully.',
+  'admin.staff.feedback.detailsUpdated': 'Staff account details updated successfully.',
+  'admin.staff.feedback.demoted':
+    '"{name}" was demoted to a regular Member and all admin permissions were revoked.',
+  'admin.staff.feedback.deleted':
+    'Staff account "{name}" was permanently deleted and its email/phone freed.',
+  'admin.staff.error.onlyMembersPromotable': 'Only active regular members can be promoted to staff.',
+  'admin.staff.error.cannotDemoteSelf': 'You cannot demote your own active account.',
+  'admin.staff.error.cannotDeleteSelf': 'You cannot permanently delete your own active account.',
+  'admin.staff.error.deleteNotSupported': 'Permanent user deletion is not supported in this storage backend.',
+  'admin.staff.error.duplicateEmail': 'This email address is already registered to another user.',
+  'admin.staff.error.duplicatePhone': 'This mobile number is already registered to another user.',
+  'admin.users.promoteToStaffAction': 'Promote to Staff',
 };
 
 

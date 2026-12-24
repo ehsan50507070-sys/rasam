@@ -194,7 +194,7 @@ function renderSafeHighlightedTitle(title: string, rawQuery: string): ReactNode 
   return (
     <>
       {before}
-      <mark className="bg-[var(--color-primary)]/15 text-[var(--color-primary)] font-bold rounded-[3px] px-0.5">
+      <mark className="bg-[var(--brand-primary-soft,rgba(14,116,144,0.14))] text-[var(--brand-primary,var(--color-primary))] font-bold rounded-[4px] px-0.5">
         {match}
       </mark>
       {after}
@@ -484,7 +484,7 @@ export function TopicSearchInput({
             }}
             onKeyDown={handleKeyDown}
             placeholder={placeholder ?? t('liveSearch.placeholder')}
-            className={`w-full ps-9 pe-9 py-1.5 text-sm bg-[var(--color-surface-alt)] text-[var(--color-text)] placeholder:text-[var(--color-muted)] border border-[var(--color-border)] rounded-[var(--radius-control)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)] ${
+            className={`w-full ps-9 pe-9 py-1.5 text-sm bg-[var(--bg-surface-muted,var(--color-surface-alt))] text-[var(--text-primary,var(--color-text))] placeholder:text-[var(--text-muted,var(--color-muted))] border border-[var(--border-subtle,var(--color-border))] rounded-[var(--radius-control)] transition-colors outline-none focus:bg-[var(--bg-surface,var(--color-surface))] focus:border-[var(--brand-primary,var(--color-primary))] focus:ring-2 focus:ring-[var(--brand-primary,var(--color-primary))]/15 ${
               showPrimarySubmitButton ? 'min-h-[44px]' : 'min-h-[40px]'
             } ${inputClassName}`}
           />
@@ -492,14 +492,14 @@ export function TopicSearchInput({
           {/* Search icon / submit button at start side */}
           {showPrimarySubmitButton ? (
             <Search
-              className="w-4 h-4 text-[var(--color-muted)] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-4 h-4 text-[var(--text-muted,var(--color-muted))] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
           ) : (
             <button
               type="submit"
               aria-label={submitButtonLabel ?? t('liveSearch.button')}
-              className="absolute start-2 top-1/2 -translate-y-1/2 text-[var(--color-muted)] hover:text-[var(--color-text)] p-1 rounded-sm focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]"
+              className="absolute start-2 top-1/2 -translate-y-1/2 text-[var(--text-muted,var(--color-muted))] hover:text-[var(--brand-primary,var(--color-primary))] p-1 rounded-sm transition-colors focus-visible:outline-2 focus-visible:outline-[var(--brand-primary,var(--color-primary))]"
             >
               <Search className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -511,7 +511,7 @@ export function TopicSearchInput({
               type="button"
               onClick={handleClear}
               aria-label={t('searchAutocomplete.clearAria')}
-              className="absolute end-2 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-6 h-6 rounded-full text-[var(--color-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]"
+              className="absolute end-2 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-6 h-6 rounded-full text-[var(--text-muted,var(--color-muted))] hover:text-[var(--text-primary,var(--color-text))] hover:bg-[var(--bg-surface,var(--color-surface))] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--brand-primary,var(--color-primary))]"
             >
               <X className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
@@ -531,15 +531,15 @@ export function TopicSearchInput({
           id={listboxId}
           role="listbox"
           aria-label={t('searchAutocomplete.listboxAria')}
-          className="absolute start-0 end-0 top-full mt-1.5 z-[60] bg-[var(--color-surface)] border border-[var(--color-border-strong)] rounded-[var(--radius-card)] shadow-[var(--shadow-modal)] overflow-hidden"
+          className="absolute start-0 end-0 top-full mt-1.5 z-[60] bg-[var(--bg-surface,var(--color-surface))] border border-[var(--border-subtle,var(--color-border))] rounded-[var(--radius-card)] shadow-[var(--shadow-modal)] overflow-hidden"
         >
-          <div className="max-h-[60vh] overflow-y-auto divide-y divide-[var(--color-border)]">
+          <div className="max-h-[60vh] overflow-y-auto divide-y divide-[var(--border-subtle,var(--color-border))]">
             {/* Section 1: Direct Content Matches ("محتوا") */}
             {autocomplete.directContents.length > 0 && (
               <div className="py-1.5">
-                <div className="px-3.5 py-1 text-[11px] font-bold text-[var(--color-muted)] flex items-center gap-1.5">
+                <div className="px-3.5 py-1 text-[11px] font-bold text-[var(--text-muted,var(--color-muted))] flex items-center gap-1.5">
                   <FileText
-                    className="w-3.5 h-3.5 text-[var(--color-primary)] shrink-0"
+                    className="w-3.5 h-3.5 text-[var(--brand-primary,var(--color-primary))] shrink-0"
                     aria-hidden="true"
                   />
                   <span>{t('searchAutocomplete.contentHeading')}</span>
@@ -572,8 +572,8 @@ export function TopicSearchInput({
                           onMouseEnter={() => setActiveIndex(idx)}
                           className={`w-full text-start px-3.5 py-2 flex items-center justify-between gap-2.5 transition-colors ${
                             isActive
-                              ? 'bg-[var(--color-surface-alt)] text-[var(--color-primary)]'
-                              : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+                              ? 'bg-[var(--brand-primary-soft,var(--color-surface-alt))] text-[var(--brand-primary,var(--color-primary))]'
+                              : 'text-[var(--text-primary,var(--color-text))] hover:bg-[var(--bg-surface-muted,var(--color-surface-alt))]'
                           }`}
                         >
                           <span className="flex items-start gap-2.5 min-w-0 flex-1">
@@ -585,7 +585,7 @@ export function TopicSearchInput({
                                   : item.title}
                               </span>
                               {(showTopicSubtitle || reasonText) && (
-                                <span className="text-[11px] text-[var(--color-muted)] truncate flex items-center gap-1.5">
+                                <span className="text-[11px] text-[var(--text-muted,var(--color-muted))] truncate flex items-center gap-1.5">
                                   {showTopicSubtitle && <span>{item.primaryTopicTitle}</span>}
                                   {showTopicSubtitle && reasonText && (
                                     <span aria-hidden="true">·</span>
@@ -595,7 +595,7 @@ export function TopicSearchInput({
                               )}
                             </span>
                           </span>
-                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] text-[var(--color-muted)] whitespace-nowrap shrink-0">
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-[var(--radius-control)] bg-[var(--bg-surface-muted,var(--color-surface-alt))] border border-[var(--border-subtle,var(--color-border))] text-[var(--text-secondary,var(--color-muted))] whitespace-nowrap shrink-0">
                             {formatLabel}
                           </span>
                         </button>
@@ -609,9 +609,9 @@ export function TopicSearchInput({
             {/* Section 2: Recommended / Related Content ("محتوای پیشنهادی") */}
             {autocomplete.recommendedContents.length > 0 && (
               <div className="py-1.5">
-                <div className="px-3.5 py-1 text-[11px] font-bold text-[var(--color-muted)] flex items-center gap-1.5">
+                <div className="px-3.5 py-1 text-[11px] font-bold text-[var(--text-muted,var(--color-muted))] flex items-center gap-1.5">
                   <Sparkles
-                    className="w-3.5 h-3.5 text-[var(--color-primary)] shrink-0"
+                    className="w-3.5 h-3.5 text-[var(--brand-accent,var(--color-primary))] shrink-0"
                     aria-hidden="true"
                   />
                   <span>{t('searchAutocomplete.recommendedHeading')}</span>
@@ -638,8 +638,8 @@ export function TopicSearchInput({
                           onMouseEnter={() => setActiveIndex(flatIdx)}
                           className={`w-full text-start px-3.5 py-2 flex items-center justify-between gap-2.5 transition-colors ${
                             isActive
-                              ? 'bg-[var(--color-surface-alt)] text-[var(--color-primary)]'
-                              : 'text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]'
+                              ? 'bg-[var(--brand-primary-soft,var(--color-surface-alt))] text-[var(--brand-primary,var(--color-primary))]'
+                              : 'text-[var(--text-primary,var(--color-text))] hover:bg-[var(--bg-surface-muted,var(--color-surface-alt))]'
                           }`}
                         >
                           <span className="flex items-start gap-2.5 min-w-0 flex-1">
@@ -649,13 +649,13 @@ export function TopicSearchInput({
                                 {item.title}
                               </span>
                               {item.primaryTopicTitle && (
-                                <span className="text-[11px] text-[var(--color-muted)] truncate">
+                                <span className="text-[11px] text-[var(--text-muted,var(--color-muted))] truncate">
                                   {item.primaryTopicTitle}
                                 </span>
                               )}
                             </span>
                           </span>
-                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] text-[var(--color-muted)] whitespace-nowrap shrink-0">
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-[var(--radius-control)] bg-[var(--bg-surface-muted,var(--color-surface-alt))] border border-[var(--border-subtle,var(--color-border))] text-[var(--text-secondary,var(--color-muted))] whitespace-nowrap shrink-0">
                             {formatLabel}
                           </span>
                         </button>
@@ -668,7 +668,7 @@ export function TopicSearchInput({
 
             {/* Concise empty state when >= 2 chars have no direct or recommended items */}
             {!isLoading && !hasAnySuggestions && (
-              <div className="px-3.5 py-3 text-xs text-[var(--color-muted)] text-center">
+              <div className="px-3.5 py-3 text-xs text-[var(--text-muted,var(--color-muted))] text-center">
                 {t('searchAutocomplete.emptyDirect')}
               </div>
             )}
@@ -679,7 +679,7 @@ export function TopicSearchInput({
             id={`${listboxId}-text-search`}
             role="option"
             aria-selected={activeIndex === flatOptions.length - 1}
-            className="border-t border-[var(--color-border)]"
+            className="border-t border-[var(--border-subtle,var(--color-border))]"
           >
             <button
               type="button"
@@ -688,10 +688,10 @@ export function TopicSearchInput({
                 handleChooseTextSearch();
               }}
               onMouseEnter={() => setActiveIndex(flatOptions.length - 1)}
-              className={`w-full text-start px-3.5 py-2.5 text-xs font-semibold text-[var(--color-primary)] flex items-center gap-2 transition-colors ${
+              className={`w-full text-start px-3.5 py-2.5 text-xs font-semibold text-[var(--brand-primary,var(--color-primary))] flex items-center gap-2 transition-colors ${
                 activeIndex === flatOptions.length - 1
-                  ? 'bg-[var(--color-primary)]/10 underline underline-offset-4'
-                  : 'bg-[var(--color-surface-alt)] hover:underline underline-offset-4'
+                  ? 'bg-[var(--brand-primary-soft,var(--color-surface-alt))] underline underline-offset-4'
+                  : 'bg-[var(--bg-surface-muted,var(--color-surface-alt))] hover:bg-[var(--brand-primary-soft,var(--color-surface-alt))] hover:underline underline-offset-4'
               }`}
             >
               <Search className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />

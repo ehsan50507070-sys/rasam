@@ -10,7 +10,7 @@ import {
   validateOptionalRequestLink,
   type UserContentRequestView,
 } from '../../core/services/contentRequestService';
-import { Button, Tag, type TagVariant } from './ui';
+import { Button, EmptyStateCard, Tag, type TagVariant } from './ui';
 import { formatJalaliDateTimePersian, toPersianDigits } from '../resources/formatters';
 import type { ResourceKey } from '../resources/fa';
 import { t } from '../resources/i18n';
@@ -64,18 +64,12 @@ export function UserRequestsList({ items, isLoading }: UserRequestsListProps) {
 
   if (items.length === 0) {
     return (
-      <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-8 text-center space-y-2">
-        <Inbox
-          className="w-8 h-8 mx-auto text-[var(--color-muted)]"
-          aria-hidden="true"
-        />
-        <p className="text-sm font-semibold text-[var(--color-text)]">
-          {t('requests.list.emptyTitle')}
-        </p>
-        <p className="text-xs sm:text-sm text-[var(--color-muted)] max-w-md mx-auto leading-relaxed">
-          {t('requests.list.emptyBody')}
-        </p>
-      </div>
+      <EmptyStateCard
+        compact
+        icon={<Inbox aria-hidden="true" />}
+        title={t('requests.list.emptyTitle')}
+        subtitle={t('requests.list.emptyBody')}
+      />
     );
   }
 
@@ -89,7 +83,7 @@ export function UserRequestsList({ items, isLoading }: UserRequestsListProps) {
         return (
           <article
             key={request.id}
-            className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-4 sm:p-5 space-y-3"
+            className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-4 sm:p-5 space-y-3"
           >
             <div className="flex flex-wrap items-start justify-between gap-2.5">
               <div className="flex items-start gap-2 min-w-0">

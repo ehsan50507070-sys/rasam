@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { canAccessAdminRoute } from '../../core/services/navigationGuardService';
-import { canSeeAdminNavItem, findAdminRouteSpec } from '../admin/adminNavConfig';
+import { canAccessAdminRouteSpec, findAdminRouteSpec } from '../admin/adminNavConfig';
 import { useAuth } from '../auth/AuthContext';
 import { RouteLoadingFallback } from '../components/RouteLoadingFallback';
 import { useLocale } from '../context/LocaleContext';
@@ -265,6 +265,12 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
   }, [normalizedDefault, routes]);
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, [routeState.path]);
+
+  useEffect(() => {
     if (mustForcePasswordChange && routeState.path !== '/account/change-password') {
       const targetHash = '#/account/change-password';
       if (typeof window !== 'undefined' && window.location.hash !== targetHash) {
@@ -305,7 +311,7 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
     hasAdminShellAccess &&
     matchedAdminSpec !== null &&
     !isModuleDisabledAdminRoute &&
-    canSeeAdminNavItem(currentUser, userPermissions, matchedAdminSpec.requirement);
+    canAccessAdminRouteSpec(currentUser, userPermissions, matchedAdminSpec);
 
   useEffect(() => {
     if (
@@ -320,9 +326,11 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
       return;
     }
 
-    const reqId = Array.isArray(matchedAdminSpec.requirement)
-      ? matchedAdminSpec.requirement.join('|')
-      : matchedAdminSpec.requirement;
+    const reqId =
+      matchedAdminSpec.sectionPermissionKey ??
+      (Array.isArray(matchedAdminSpec.requirement)
+        ? matchedAdminSpec.requirement.join('|')
+        : matchedAdminSpec.requirement);
     const logKey = `${currentUser?.id ?? 'none'}:${matchedAdminSpec.path}:${reqId}`;
     if (lastDeniedLogKeyRef.current === logKey) {
       return;
@@ -332,6 +340,12 @@ export function HashRouter({ routes, defaultRoute }: HashRouterProps) {
     if (matchedAdminSpec.requirement === 'superadmin') {
       appContainer.permissionPolicyService.authorizeSuperAdminOnly(
         currentUser,
+        routeState.fullHash,
+      );
+    } else if (matchedAdminSpec.sectionPermissionKey) {
+      void appContainer.permissionPolicyService.authorizePermission(
+        currentUser,
+        matchedAdminSpec.sectionPermissionKey,
         routeState.fullHash,
       );
     } else if (Array.isArray(matchedAdminSpec.requirement)) {

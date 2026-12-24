@@ -168,25 +168,25 @@ export function ContentAdvisoryPollBox({ content }: ContentAdvisoryPollBoxProps)
   return (
     <section
       aria-label={t('polls46.boxTitle')}
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-5"
+      className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-5"
     >
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-slate-200 dark:border-slate-800">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-[var(--border-subtle)]">
         <div className="flex items-center gap-2.5">
           <MessageSquareText
-            className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0"
+            className="w-5 h-5 text-[var(--brand-primary)] shrink-0"
             aria-hidden="true"
           />
-          <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
+          <h2 className="text-base sm:text-lg font-bold text-[var(--text-primary)]">
             {t('polls46.boxTitle')}
           </h2>
         </div>
-        <p className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+        <p className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
           <Info className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           <span>{t('polls46.advisoryNotice')}</span>
         </p>
       </div>
 
-      <div className="divide-y divide-slate-200 dark:divide-slate-800">
+      <div className="divide-y divide-[var(--border-subtle)]">
         {polls.map((poll) => {
           const existing = responsesByPoll[poll.id];
           const isSubmitting = submittingPollId === poll.id;
@@ -201,17 +201,17 @@ export function ContentAdvisoryPollBox({ content }: ContentAdvisoryPollBoxProps)
           return (
             <div key={poll.id} className="py-4 first:pt-0 last:pb-0 space-y-3">
               <div className="space-y-1">
-                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                <p className="text-xs font-medium text-[var(--text-muted)]">
                   {poll.title}
                 </p>
-                <p className="text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100 leading-relaxed">
+                <p className="text-sm sm:text-base font-semibold text-[var(--text-primary)] leading-relaxed">
                   {poll.question}
                 </p>
               </div>
 
               {existing ? (
-                <div className="rounded-lg border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/30 px-4 py-3 space-y-1.5">
-                  <div className="flex items-center gap-2 text-sm font-medium text-emerald-800 dark:text-emerald-300">
+                <div className="rounded-[12px] border border-[var(--color-success-border)] bg-[var(--color-success-bg)] px-4 py-3 space-y-1.5">
+                  <div className="flex items-center gap-2 text-sm font-medium text-[var(--color-success-text)]">
                     <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>
                       {justSubmitted
@@ -220,15 +220,15 @@ export function ContentAdvisoryPollBox({ content }: ContentAdvisoryPollBoxProps)
                     </span>
                   </div>
                   {poll.type === 'yes_no' && existing.choice && (
-                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                    <p className="text-xs text-[var(--text-secondary)]">
                       {t('polls46.yourRecordedAnswer')}{' '}
-                      <span className="font-semibold text-slate-900 dark:text-slate-100">
+                      <span className="font-semibold text-[var(--text-primary)]">
                         {existing.choice === 'yes' ? yesLabel : noLabel}
                       </span>
                     </p>
                   )}
                   {poll.type === 'descriptive' && existing.text && (
-                    <p className="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-wrap break-words leading-relaxed">
+                    <p className="text-xs text-[var(--text-primary)] whitespace-pre-wrap break-words leading-relaxed">
                       {existing.text}
                     </p>
                   )}
@@ -240,7 +240,7 @@ export function ContentAdvisoryPollBox({ content }: ContentAdvisoryPollBoxProps)
                     disabled={isSubmitting}
                     aria-pressed="false"
                     onClick={() => void handleSubmitYesNo(poll, 'yes')}
-                    className="inline-flex items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-4 py-2 text-sm font-medium text-slate-800 dark:text-slate-100 hover:border-emerald-500 hover:text-emerald-700 dark:hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors disabled:opacity-50"
+                    className="inline-flex items-center gap-2 min-h-[40px] rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] hover:border-[var(--brand-primary)] hover:text-[var(--brand-primary)] hover:bg-[var(--brand-primary-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]/30 transition-colors disabled:opacity-50"
                   >
                     <ThumbsUp className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>{yesLabel}</span>
@@ -250,7 +250,7 @@ export function ContentAdvisoryPollBox({ content }: ContentAdvisoryPollBoxProps)
                     disabled={isSubmitting}
                     aria-pressed="false"
                     onClick={() => void handleSubmitYesNo(poll, 'no')}
-                    className="inline-flex items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-4 py-2 text-sm font-medium text-slate-800 dark:text-slate-100 hover:border-amber-500 hover:text-amber-700 dark:hover:text-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 transition-colors disabled:opacity-50"
+                    className="inline-flex items-center gap-2 min-h-[40px] rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] hover:border-[var(--brand-accent)] hover:text-[var(--brand-accent)] hover:bg-[var(--brand-accent-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent)]/30 transition-colors disabled:opacity-50"
                   >
                     <ThumbsDown className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>{noLabel}</span>
@@ -283,10 +283,10 @@ export function ContentAdvisoryPollBox({ content }: ContentAdvisoryPollBoxProps)
                         setErrorByPoll((prev) => ({ ...prev, [poll.id]: '' }));
                       }
                     }}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 resize-y"
+                    className="w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/20 focus:border-[var(--brand-primary)] resize-y"
                   />
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                    <span className="text-xs text-[var(--text-muted)] tabular-nums">
                       {t('polls46.charCount', {
                         count: formatNumber(draftText.trim().length),
                         max: formatNumber(POLL_RESPONSE_MAX_LENGTH),

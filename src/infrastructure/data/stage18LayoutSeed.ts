@@ -1,6 +1,7 @@
 import type { HeroSlide, HomeShelf, StaticPage } from '../../core/domain/layout';
 import type { Topic } from '../../core/domain/taxonomy';
 import { sanitizeHtml } from '../../core/services/htmlSanitizer';
+import { normalizeLegacyDefaultHeroSlideTitle } from '../../core/services/settingsManagementService';
 import type { IndexedDbDataStore } from './IndexedDbDataStore';
 import { STORE_NAMES } from './migrations';
 
@@ -67,12 +68,51 @@ const INITIAL_HERO_SLIDES: ReadonlyArray<Omit<HeroSlide, 'id'>> = [
   },
 ];
 
+const LEGACY_DEFAULT_STATIC_PAGE_MARKERS: Readonly<Record<string, readonly string[]>> = {
+  about: ['درباره‌ی استودیو معراج اندیشه', 'معراج اندیشه یک بانک محتوای'],
+  contact: ['ارتباط با استودیو معراج اندیشه'],
+  terms: ['در استودیو معراج اندیشه برای مطالعه‌ی شخصی'],
+  privacy: ['استودیو معراج اندیشه'],
+};
+
+function normalizeLegacyDefaultStaticPageBody(slug: string, body: string): string {
+  const markers = LEGACY_DEFAULT_STATIC_PAGE_MARKERS[slug.toLowerCase()];
+  if (!markers || !markers.some((marker) => body.includes(marker))) {
+    return body;
+  }
+  return body
+    .replace(/استودیو\s+معراج\s+اندیشه/g, 'استودیو رسام')
+    .replace(/معراج\s+اندیشه/g, 'رسام');
+}
+
 export async function ensureStage18LayoutSeededAsync(
   dataStore: IndexedDbDataStore,
 ): Promise<Stage18SeedResult> {
   const existingPages = await dataStore.getAll<StaticPage>(STORE_NAMES.STATIC_PAGES);
   const existingShelves = await dataStore.getAll<HomeShelf>(STORE_NAMES.HOME_SHELVES);
   const existingSlides = await dataStore.getAll<HeroSlide>(STORE_NAMES.HERO_SLIDES);
+
+  // Non-destructively upgrade only legacy seeded default brand references in static pages
+  for (const page of existingPages) {
+    const normalizedBody = normalizeLegacyDefaultStaticPageBody(page.slug, page.body);
+    if (normalizedBody !== page.body) {
+      await dataStore.putRecord(STORE_NAMES.STATIC_PAGES, {
+        ...page,
+        body: sanitizeHtml(normalizedBody),
+      });
+    }
+  }
+
+  // Non-destructively upgrade only the exact legacy default hero banner title in already-seeded DBs
+  for (const slide of existingSlides) {
+    const normalizedTitle = normalizeLegacyDefaultHeroSlideTitle(slide.title);
+    if (normalizedTitle !== slide.title) {
+      await dataStore.putRecord(STORE_NAMES.HERO_SLIDES, {
+        ...slide,
+        title: normalizedTitle,
+      });
+    }
+  }
 
   const meta = await dataStore.getMeta(STAGE18_LAYOUT_SEED_META_KEY);
   if (

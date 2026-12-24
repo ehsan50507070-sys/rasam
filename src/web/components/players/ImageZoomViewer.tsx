@@ -50,7 +50,7 @@ export function ImageZoomViewer({
 
   if (isLoading) {
     return (
-      <div className="rounded-[var(--radius-card)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] p-10 text-center text-sm text-[var(--color-muted)]">
+      <div className="rounded-[16px] bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] p-10 text-center text-sm text-[var(--text-muted)]">
         {t('contentDetail.player.loading')}
       </div>
     );
@@ -58,7 +58,7 @@ export function ImageZoomViewer({
 
   if (!imageSrc) {
     return (
-      <div className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] p-6 text-center text-sm text-[var(--color-muted)]">
+      <div className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-6 text-center text-sm text-[var(--text-muted)]">
         {t('contentDetail.player.noMedia')}
       </div>
     );
@@ -70,7 +70,7 @@ export function ImageZoomViewer({
 
   return (
     <>
-      <div className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] overflow-hidden shadow-[var(--shadow-card)]">
+      <div className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden shadow-[var(--shadow-card)]">
         {/* Zoom Toolbar */}
         <div className="px-4 py-3 bg-[var(--color-surface-alt)] border-b border-[var(--color-border)] flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">

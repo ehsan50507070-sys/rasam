@@ -721,18 +721,20 @@ export function AdminContentListPage({ currentRoute }: AdminContentListPageProps
 
             {/* Filter Bar */}
             <section className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-card)] p-4 sm:p-5 space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                <FormField
-                  id="admin-content-search"
-                  label={t('admin.content.list.searchLabel')}
-                  type="search"
-                  value={search}
-                  onChange={(val) => {
-                    setSearch(val);
-                    setPage(1);
-                  }}
-                  placeholder={t('admin.content.list.searchPlaceholder')}
-                />
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
+                <div className="md:col-span-2 lg:col-span-2">
+                  <FormField
+                    id="admin-content-search"
+                    label={t('admin.content.list.searchLabel')}
+                    type="search"
+                    value={search}
+                    onChange={(val) => {
+                      setSearch(val);
+                      setPage(1);
+                    }}
+                    placeholder={t('admin.content.list.searchPlaceholder')}
+                  />
+                </div>
 
                 <FormField
                   id="admin-content-status-filter"

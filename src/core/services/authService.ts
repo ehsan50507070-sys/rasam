@@ -56,11 +56,23 @@ export interface ResetPasswordInput {
   newPassword: string;
 }
 
+export interface AddEmailInput {
+  userId: number;
+  email: string;
+}
+
+export interface SetInitialPasswordInput {
+  userId: number;
+  newPassword: string;
+}
+
 export type AuthErrorCode =
   | 'INVALID_EMAIL'
   | 'EMAIL_ALREADY_EXISTS'
+  | 'EMAIL_ALREADY_SET'
   | 'PASSWORD_TOO_SHORT'
   | 'PASSWORD_UNCHANGED'
+  | 'PASSWORD_ALREADY_SET'
   | 'INVALID_DISPLAY_NAME'
   | 'INVALID_AGE_GROUP'
   | 'INVALID_CREDENTIALS'
@@ -541,6 +553,123 @@ export class AuthService {
     await this.repository.updateUser(updatedUser);
 
     this.logger.info('USER_PASSWORD_CHANGED', { userId: user.id });
+
+    return {
+      ok: true,
+      data: { user: updatedUser },
+    };
+  }
+
+  public async addEmailToAccount(
+    input: AddEmailInput,
+  ): Promise<AuthResult<{ user: AppUser }>> {
+    const user = await this.repository.getUserById(input.userId);
+    if (!user || !user.isActive || user.isDeleted) {
+      return {
+        ok: false,
+        errorCode: 'USER_NOT_FOUND',
+        messageKey: 'profile.info.error.AUTH_REQUIRED',
+      };
+    }
+
+    if (user.email || user.normalizedEmail) {
+      return {
+        ok: false,
+        errorCode: 'EMAIL_ALREADY_SET',
+        messageKey: 'profile.contact.error.emailAlreadySet',
+      };
+    }
+
+    const trimmedEmail = (input.email ?? '').trim();
+    if (!isValidEmail(trimmedEmail)) {
+      return {
+        ok: false,
+        errorCode: 'INVALID_EMAIL',
+        messageKey: 'auth.error.invalidEmail',
+      };
+    }
+
+    const normalized = normalizeEmail(trimmedEmail);
+    const directExisting = await this.repository.getUserByNormalizedEmail(normalized);
+    if (directExisting && !directExisting.isDeleted && directExisting.id !== user.id) {
+      return {
+        ok: false,
+        errorCode: 'EMAIL_ALREADY_EXISTS',
+        messageKey: 'profile.contact.error.emailAlreadyExists',
+      };
+    }
+
+    const allUsers = await this.repository.getAllUsers();
+    const duplicateExists = allUsers.some(
+      (u) =>
+        !u.isDeleted &&
+        u.id !== user.id &&
+        (u.normalizedEmail === normalized ||
+          (u.email ? normalizeEmail(u.email) === normalized : false)),
+    );
+    if (duplicateExists) {
+      return {
+        ok: false,
+        errorCode: 'EMAIL_ALREADY_EXISTS',
+        messageKey: 'profile.contact.error.emailAlreadyExists',
+      };
+    }
+
+    const updatedUser: AppUser = {
+      ...user,
+      email: normalized,
+      normalizedEmail: normalized,
+      emailConfirmed: true,
+    };
+    await this.repository.updateUser(updatedUser);
+
+    this.logger.info('USER_EMAIL_LINKED', { userId: updatedUser.id });
+
+    return {
+      ok: true,
+      data: { user: updatedUser },
+    };
+  }
+
+  public async setInitialPassword(
+    input: SetInitialPasswordInput,
+  ): Promise<AuthResult<{ user: AppUser }>> {
+    const user = await this.repository.getUserById(input.userId);
+    if (!user || !user.isActive || user.isDeleted) {
+      return {
+        ok: false,
+        errorCode: 'USER_NOT_FOUND',
+        messageKey: 'profile.info.error.AUTH_REQUIRED',
+      };
+    }
+
+    if (user.passwordHash && user.passwordSalt) {
+      return {
+        ok: false,
+        errorCode: 'PASSWORD_ALREADY_SET',
+        messageKey: 'auth.setPassword.error.alreadySet',
+      };
+    }
+
+    const newPassword = input.newPassword ?? '';
+    if (newPassword.length < PASSWORD_MIN_LENGTH) {
+      return {
+        ok: false,
+        errorCode: 'PASSWORD_TOO_SHORT',
+        messageKey: 'auth.error.passwordTooShort',
+      };
+    }
+
+    const { hash, salt } = await this.passwordHasher.hashPassword(newPassword);
+    const updatedUser: AppUser = {
+      ...user,
+      passwordHash: hash,
+      passwordSalt: salt,
+      mustChangePassword: false,
+    };
+    await this.repository.updateUser(updatedUser);
+
+    this.logger.info('USER_INITIAL_PASSWORD_SET', { userId: updatedUser.id });
 
     return {
       ok: true,

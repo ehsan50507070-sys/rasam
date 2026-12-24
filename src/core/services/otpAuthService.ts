@@ -42,6 +42,26 @@ export interface OtpLoginVerifyResult {
   lockedUntil?: number;
 }
 
+export type BindPhoneErrorCode =
+  | OtpErrorCode
+  | 'AUTH_REQUIRED'
+  | 'ACCOUNT_INACTIVE'
+  | 'PHONE_ALREADY_SET'
+  | 'PHONE_ALREADY_EXISTS';
+
+export interface BindPhoneOtpRequestResult extends Omit<OtpRequestResult, 'errorCode'> {
+  errorCode?: BindPhoneErrorCode;
+}
+
+export interface BindPhoneVerifyResult {
+  ok: boolean;
+  errorCode?: BindPhoneErrorCode;
+  messageKey?: string;
+  user?: AppUser;
+  remainingAttempts?: number;
+  lockedUntil?: number;
+}
+
 export interface SmsOtpConfigSaveResult {
   ok: boolean;
   statusCode: 200 | 400 | 403 | 404;
@@ -360,6 +380,166 @@ export class OtpAuthService {
       user,
       isNewUser,
       redirectTo: resolvePostLoginRedirect(user, returnUrl ?? null),
+    };
+  }
+
+  private async isPhoneTakenByAnotherUserAsync(
+    normalizedPhone: string,
+    excludeUserId: number,
+  ): Promise<boolean> {
+    const directMatch = await this.authRepository.getUserByNormalizedPhoneNumber(normalizedPhone);
+    if (directMatch && !directMatch.isDeleted && directMatch.id !== excludeUserId) {
+      return true;
+    }
+    const allUsers = await this.authRepository.getAllUsers();
+    return allUsers.some(
+      (u) =>
+        !u.isDeleted &&
+        u.id !== excludeUserId &&
+        (u.normalizedPhoneNumber === normalizedPhone ||
+          u.mobile === normalizedPhone ||
+          normalizeIranianMobile(u.phoneNumber) === normalizedPhone),
+    );
+  }
+
+  public async requestBindPhoneOtpAsync(
+    actor: AppUser | null,
+    rawPhone: string,
+    locale: 'fa' | 'en' = 'fa',
+  ): Promise<BindPhoneOtpRequestResult> {
+    if (!actor || !actor.isActive || actor.isDeleted) {
+      return {
+        ok: false,
+        errorCode: 'AUTH_REQUIRED',
+        messageKey: 'profile.info.error.AUTH_REQUIRED',
+      };
+    }
+
+    const user = await this.authRepository.getUserById(actor.id);
+    if (!user || !user.isActive || user.isDeleted) {
+      return {
+        ok: false,
+        errorCode: 'ACCOUNT_INACTIVE',
+        messageKey: 'auth.error.accountInactive',
+      };
+    }
+
+    if (user.phoneNumber || user.normalizedPhoneNumber || user.mobile) {
+      return {
+        ok: false,
+        errorCode: 'PHONE_ALREADY_SET',
+        messageKey: 'profile.contact.error.phoneAlreadySet',
+      };
+    }
+
+    const normalizedPhone = normalizeIranianMobile(rawPhone);
+    if (!normalizedPhone) {
+      return {
+        ok: false,
+        errorCode: 'INVALID_PHONE',
+        messageKey: 'auth47.otp.error.invalidMobile',
+      };
+    }
+
+    const isTaken = await this.isPhoneTakenByAnotherUserAsync(normalizedPhone, user.id);
+    if (isTaken) {
+      return {
+        ok: false,
+        errorCode: 'PHONE_ALREADY_EXISTS',
+        messageKey: 'profile.contact.error.phoneAlreadyExists',
+      };
+    }
+
+    const adapter = await this.getActiveAdapterAsync();
+    return adapter.requestOtp({
+      phone: normalizedPhone,
+      locale,
+      purpose: 'verify_phone',
+    });
+  }
+
+  public async verifyAndBindPhoneOtpAsync(
+    actor: AppUser | null,
+    rawPhone: string,
+    rawCode: string,
+  ): Promise<BindPhoneVerifyResult> {
+    if (!actor || !actor.isActive || actor.isDeleted) {
+      return {
+        ok: false,
+        errorCode: 'AUTH_REQUIRED',
+        messageKey: 'profile.info.error.AUTH_REQUIRED',
+      };
+    }
+
+    const user = await this.authRepository.getUserById(actor.id);
+    if (!user || !user.isActive || user.isDeleted) {
+      return {
+        ok: false,
+        errorCode: 'ACCOUNT_INACTIVE',
+        messageKey: 'auth.error.accountInactive',
+      };
+    }
+
+    if (user.phoneNumber || user.normalizedPhoneNumber || user.mobile) {
+      return {
+        ok: false,
+        errorCode: 'PHONE_ALREADY_SET',
+        messageKey: 'profile.contact.error.phoneAlreadySet',
+      };
+    }
+
+    const normalizedPhone = normalizeIranianMobile(rawPhone);
+    if (!normalizedPhone) {
+      return {
+        ok: false,
+        errorCode: 'INVALID_PHONE',
+        messageKey: 'auth47.otp.error.invalidMobile',
+      };
+    }
+
+    const isTaken = await this.isPhoneTakenByAnotherUserAsync(normalizedPhone, user.id);
+    if (isTaken) {
+      return {
+        ok: false,
+        errorCode: 'PHONE_ALREADY_EXISTS',
+        messageKey: 'profile.contact.error.phoneAlreadyExists',
+      };
+    }
+
+    const adapter = await this.getActiveAdapterAsync();
+    const verifyRes = await adapter.verifyOtp({
+      phone: normalizedPhone,
+      code: rawCode,
+    });
+
+    if (!verifyRes.ok) {
+      return {
+        ok: false,
+        errorCode: verifyRes.errorCode ?? 'INVALID_CODE',
+        messageKey: verifyRes.messageKey ?? 'auth47.otp.error.invalidCode',
+        remainingAttempts: verifyRes.remainingAttempts,
+        lockedUntil: verifyRes.lockedUntil,
+      };
+    }
+
+    const updatedUser: AppUser = {
+      ...user,
+      phoneNumber: normalizedPhone,
+      normalizedPhoneNumber: normalizedPhone,
+      mobile: normalizedPhone,
+      phoneNumberConfirmed: true,
+    };
+    await this.authRepository.updateUser(updatedUser);
+
+    this.logger.info('USER_PHONE_LINKED', {
+      userId: updatedUser.id,
+      maskedPhone: maskIranianMobile(normalizedPhone),
+      adapterMode: adapter.mode,
+    });
+
+    return {
+      ok: true,
+      user: updatedUser,
     };
   }
 

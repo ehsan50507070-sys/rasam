@@ -160,7 +160,7 @@ export function AgeThemeHeroBanner({
             <button
               type="button"
               onClick={onShowAllAges}
-              className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1.5 text-xs font-semibold rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1.5 text-xs font-semibold rounded-[var(--radius-control)] border border-[var(--border-subtle,var(--color-border))] bg-[var(--bg-surface,var(--color-surface))] text-[var(--text-primary,var(--color-text))] hover:border-[var(--brand-primary,var(--color-primary))] hover:text-[var(--brand-primary,var(--color-primary))] transition-colors whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{t('theme48.banner.showAllAges')}</span>

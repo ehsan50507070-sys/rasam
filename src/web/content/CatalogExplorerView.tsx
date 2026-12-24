@@ -32,10 +32,15 @@ import {
   Breadcrumb,
   Button,
   ContentCard,
+  EmptyStateCard,
+  PageHeader,
   Pagination,
   type BreadcrumbItem,
 } from '../components/ui';
+import { ChildMascot } from '../components/child/ChildMascot';
+import { ChildTopicBubblesBar } from '../components/child/ChildTopicBubblesBar';
 import { ContinueWatchingSection } from '../components/educator/ContinueWatchingSection';
+import { AGE_FILTER_CHANGED_EVENT } from '../components/layout/AgeFilterDropdown';
 import { RelatedTopicsBar } from '../components/RelatedTopicsBar';
 import { TopicSearchInput } from '../components/TopicSearchInput';
 import { useAgeVisualTheme } from '../components/themes/AgeThemeController';
@@ -136,6 +141,7 @@ function buildTopicAncestorsChain(topicId: number, topics: readonly Topic[]): To
 export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewProps) {
   const { activeAgeGroups, effectiveAgeGroup } = useAge();
   const { activeAgeTheme, setSelectedFilterAgeKeys } = useAgeVisualTheme();
+  const isChildMode = activeAgeTheme === 'child';
   const { language } = useLocale();
   const basePath: '/content' | '/search' = mode === 'search' ? '/search' : '/content';
 
@@ -179,6 +185,28 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
       setSavedTempAgeFilter(loadTemporaryAgeFilter());
     }
   }, [urlHasExplicitAges, filterState.filterAgeGroupIds, filterState.ageFilterCleared]);
+
+  // Listen for header AgeFilterDropdown / Child-Footer exit events
+  useEffect(() => {
+    const syncFromHeader = () => {
+      const saved = loadTemporaryAgeFilter();
+      setSavedTempAgeFilter(saved);
+      if (urlHasExplicitAges) {
+        navigateToHash(
+          buildCatalogHash(basePath, {
+            ...filterState,
+            filterAgeGroupIds: saved?.filterAgeGroupIds ?? [],
+            ageFilterCleared: saved?.ageFilterCleared ?? false,
+            page: 1,
+          }),
+        );
+      }
+    };
+    window.addEventListener(AGE_FILTER_CHANGED_EVENT, syncFromHeader);
+    return () => {
+      window.removeEventListener(AGE_FILTER_CHANGED_EVENT, syncFromHeader);
+    };
+  }, [urlHasExplicitAges, basePath, filterState]);
 
   const effectiveAgeFilterCleared = useMemo<boolean>(() => {
     if (urlHasExplicitAges) {
@@ -767,21 +795,25 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
         {/* Breadcrumb */}
         <Breadcrumb items={breadcrumbItems} ariaLabel={t('catalog.breadcrumb.ariaLabel')} />
 
-        {/* Page Header (+ Prominent Search Input on #/search) */}
-        <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-4 sm:p-6 space-y-4">
-          <div className="space-y-1.5">
-            <h1 className="text-xl sm:text-2xl font-bold text-[var(--color-text)] text-balance">
-              {mode === 'search' && filterState.query
-                ? t('catalog.searchPage.titleWithQuery', { query: filterState.query })
-                : mode === 'search'
-                  ? t('catalog.searchPage.title')
-                  : t('catalog.page.title')}
-            </h1>
-            <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed">
-              {mode === 'search' ? t('catalog.searchPage.subtitle') : t('catalog.page.subtitle')}
-            </p>
-          </div>
+        {/* Open Editorial Page Header */}
+        <PageHeader
+          eyebrow={mode === 'search' ? t('catalog.breadcrumb.search') : t('catalog.breadcrumb.bank')}
+          eyebrowIcon={<BookOpen aria-hidden="true" />}
+          tone="brand"
+          title={
+            mode === 'search' && filterState.query
+              ? t('catalog.searchPage.titleWithQuery', { query: filterState.query })
+              : mode === 'search'
+                ? t('catalog.searchPage.title')
+                : t('catalog.page.title')
+          }
+          subtitle={
+            mode === 'search' ? t('catalog.searchPage.subtitle') : t('catalog.page.subtitle')
+          }
+        />
 
+        {/* Prominent Search Card */}
+        <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-4 sm:p-5">
           <TopicSearchInput
             inputId={mode === 'search' ? 'search-page-query-input' : 'content-bank-query-input'}
             value={searchInputText}
@@ -797,12 +829,30 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
           />
         </section>
 
-        {/* Stage 48: Lazy Age-Specific Hero Banner (supports admin replacement on content_bank_header) */}
-        <AgeThemeHeroBanner
-          activeTheme={activeAgeTheme}
-          slot="content_bank_header"
-          onShowAllAges={handleShowAllAges}
-        />
+        {/* Stage 5-A: Colorful Visual Topic Bubbles Bar at top of Content Bank (Child Mode ONLY) */}
+        {isChildMode && (
+          <ChildTopicBubblesBar
+            topics={taxonomy.topics}
+            topicCounts={result.facetsCounts.topics}
+            selectedTopicIds={filterState.topicIds}
+            onSelectTopic={(topicId) =>
+              navigateWithState({
+                ...sidebarFilterState,
+                topicIds: topicId === null ? [] : [topicId],
+                page: 1,
+              })
+            }
+          />
+        )}
+
+        {/* Stage 48: Lazy Age-Specific Hero Banner (hidden in Child mode since Stage 5-B removes the duplicate wide box below topic bubbles) */}
+        {!isChildMode && (
+          <AgeThemeHeroBanner
+            activeTheme={activeAgeTheme}
+            slot="content_bank_header"
+            onShowAllAges={handleShowAllAges}
+          />
+        )}
 
         {/* Stage 48: Additional non-replacement admin visuals on content_bank_header */}
         <VisualElementSlot slot="content_bank_header" onlyReplaceDefault={false} />
@@ -838,7 +888,7 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
           {/* 75% Results Column */}
           <div className="w-full lg:flex-1 min-w-0 space-y-4">
             {/* Toolbar: Mobile Filter Trigger, Total Count, Sort Selector */}
-            <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <button
                   type="button"
@@ -874,10 +924,10 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
                       type="button"
                       aria-pressed={isActive}
                       onClick={() => handleSortChange(option.value)}
-                      className={`min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-[var(--radius-control)] border transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)] ${
+                      className={`min-h-[36px] px-3.5 py-1.5 text-xs font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)] ${
                         isActive
-                          ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
-                          : 'bg-[var(--color-surface-alt)] text-[var(--color-text)] border-[var(--color-border)] hover:border-[var(--color-border-strong)]'
+                          ? 'bg-[var(--brand-primary)] text-[var(--brand-on-primary)]'
+                          : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
                       {t(option.labelKey)}
@@ -899,7 +949,7 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
                     type="button"
                     onClick={chip.onRemove}
                     aria-label={t('catalog.filters.removeChipAria', { label: chip.label })}
-                    className="inline-flex items-center gap-1.5 min-h-[34px] px-2.5 py-1 text-xs font-medium rounded-[var(--radius-control)] bg-[var(--color-surface)] border border-[var(--color-border-strong)] text-[var(--color-text)] hover:border-[var(--color-primary)] transition-colors"
+                    className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 text-xs font-medium rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--brand-primary)] transition-colors"
                   >
                     <span>{chip.label}</span>
                     <X className="w-3.5 h-3.5 text-[var(--color-muted)] shrink-0" aria-hidden="true" />
@@ -975,32 +1025,56 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
                 {t('catalog.loading')}
               </div>
             ) : result.items.length === 0 ? (
-              <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-8 sm:p-12 text-center space-y-3">
-                <BookOpen className="w-8 h-8 mx-auto text-[var(--color-muted)]" aria-hidden="true" />
-                <h2 className="text-base font-bold text-[var(--color-text)]">
-                  {t('catalog.empty.title')}
-                </h2>
-                <p className="text-xs sm:text-sm text-[var(--color-muted)] max-w-md mx-auto leading-relaxed">
-                  {effectiveFilterAgeGroupIds.length > 0
-                    ? t('catalog.empty.zeroLeakDesc')
-                    : t('catalog.empty.desc')}
-                </p>
-                <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
-                  {effectiveFilterAgeGroupIds.length > 0 && (
-                    <Button variant="primary" size="sm" onClick={handleShowAllAges}>
-                      {t('catalog.filters.showAllAges')}
-                    </Button>
-                  )}
-                  {activeChips.length > 0 && (
-                    <Button variant="outline" size="sm" onClick={handleClearEverythingIncludingQuery}>
-                      {t('catalog.empty.resetButton')}
-                    </Button>
-                  )}
-                </div>
-              </div>
+              <EmptyStateCard
+                icon={<BookOpen aria-hidden="true" />}
+                illustration={isChildMode ? <ChildMascot variant="empty" size="lg" /> : undefined}
+                title={isChildMode ? t('child5a.empty.catalogTitle') : t('catalog.empty.title')}
+                subtitle={
+                  isChildMode
+                    ? t('child5a.empty.catalogBody')
+                    : effectiveFilterAgeGroupIds.length > 0
+                      ? t('catalog.empty.zeroLeakDesc')
+                      : t('catalog.empty.desc')
+                }
+                actions={
+                  <>
+                    {isChildMode ? (
+                      filterState.topicIds.length > 0 || filterState.query.length > 0 ? (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={() =>
+                            navigateWithState({
+                              ...sidebarFilterState,
+                              topicIds: [],
+                              query: '',
+                              page: 1,
+                            })
+                          }
+                        >
+                          {t('child5a.empty.exploreButton')}
+                        </Button>
+                      ) : null
+                    ) : effectiveFilterAgeGroupIds.length > 0 ? (
+                      <Button variant="primary" size="sm" onClick={handleShowAllAges}>
+                        {t('catalog.filters.showAllAges')}
+                      </Button>
+                    ) : activeChips.length > 0 ? (
+                      <Button variant="primary" size="sm" onClick={handleClearEverythingIncludingQuery}>
+                        {t('catalog.empty.resetButton')}
+                      </Button>
+                    ) : null}
+                    {!isChildMode && effectiveFilterAgeGroupIds.length > 0 && activeChips.length > 0 && (
+                      <Button variant="outline" size="sm" onClick={handleClearEverythingIncludingQuery}>
+                        {t('catalog.empty.resetButton')}
+                      </Button>
+                    )}
+                  </>
+                }
+              />
             ) : (
               <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5 items-stretch">
+                <div className="rassam-child-stagger-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5 items-stretch">
                   {result.items.map((entry) => {
                     const formatKey = `catalog.format.${entry.item.format}` as ResourceKey;
                     const isNab = normalizeImpactTier(entry.item, taxonomy.impactLevels) === 'nab';
@@ -1010,6 +1084,7 @@ export function CatalogExplorerView({ mode, currentRoute }: CatalogExplorerViewP
                         key={entry.item.id}
                         title={entry.item.title}
                         formatLabel={t(formatKey)}
+                        formatType={entry.item.format}
                         durationMinutes={entry.item.readWatchMinutes ?? 0}
                         durationSeconds={entry.item.durationSeconds ?? null}
                         topicLabel={entry.primaryTopicName ?? t('catalog.generalTopic')}

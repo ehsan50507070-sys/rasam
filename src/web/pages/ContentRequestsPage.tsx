@@ -19,7 +19,7 @@ import { SubmitContentTab } from '../components/participation/SubmitContentTab';
 import { SuggestChannelTab } from '../components/participation/SuggestChannelTab';
 import { TrustedChannelsTab } from '../components/participation/TrustedChannelsTab';
 import { UserRequestsList } from '../components/UserRequestsList';
-import { Alert, Button, Tag } from '../components/ui';
+import { Alert, Button, PageHeader, Tag } from '../components/ui';
 import { MainLayout } from '../layouts/MainLayout';
 import type { ResourceKey } from '../resources/fa';
 import { toPersianDigits } from '../resources/formatters';
@@ -218,50 +218,40 @@ export function ContentRequestsPage({ currentRoute }: ContentRequestsPageProps) 
     <MainLayout currentRoute={currentRoute}>
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
         {/* Page Heading */}
-        <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-6 flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-start gap-3.5 min-w-0">
-            <div className="w-11 h-11 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] flex items-center justify-center shrink-0">
-              <MessageSquarePlus
-                className="w-5 h-5 text-[var(--color-primary)]"
-                aria-hidden="true"
+        <PageHeader
+          eyebrow={t('layout.nav.requests')}
+          eyebrowIcon={<MessageSquarePlus aria-hidden="true" />}
+          tone="accent"
+          title={t('participation.hub.title')}
+          subtitle={t('participation.hub.subtitle')}
+          trailing={
+            activeTab === 'request' && isActiveMember ? (
+              <Tag
+                label={t('requests.page.quotaBadge', {
+                  open: toPersianDigits(openCount),
+                  max: toPersianDigits(maxOpen),
+                })}
+                variant={isQuotaFull ? 'warning' : 'primary'}
               />
-            </div>
-            <div className="min-w-0 space-y-1.5">
-              <h1 className="text-lg sm:text-2xl font-bold text-[var(--color-text)]">
-                {t('participation.hub.title')}
-              </h1>
-              <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed max-w-2xl">
-                {t('participation.hub.subtitle')}
-              </p>
-            </div>
-          </div>
-
-          {activeTab === 'request' && isActiveMember && (
-            <Tag
-              label={t('requests.page.quotaBadge', {
-                open: toPersianDigits(openCount),
-                max: toPersianDigits(maxOpen),
-              })}
-              variant={isQuotaFull ? 'warning' : 'primary'}
-            />
-          )}
-        </section>
+            ) : undefined
+          }
+        />
 
         {/* Participation Hub Tabs */}
         <div
           role="tablist"
           aria-label={t('participation.tabs.ariaLabel')}
-          className="flex flex-wrap gap-2 border-b border-[var(--color-border)] pb-3"
+          className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-3 sm:p-4 flex flex-wrap gap-2"
         >
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'request'}
             onClick={() => setActiveTab('request')}
-            className={`inline-flex items-center gap-2 min-h-[42px] px-3.5 py-2 rounded-[var(--radius-control)] text-xs sm:text-sm font-semibold border transition-colors ${
+            className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)] ${
               activeTab === 'request'
-                ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
-                : 'bg-[var(--color-surface)] text-[var(--color-text)] border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]'
+                ? 'bg-[var(--brand-primary)] text-[var(--brand-on-primary)]'
+                : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             <MessageSquarePlus className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -273,10 +263,10 @@ export function ContentRequestsPage({ currentRoute }: ContentRequestsPageProps) 
             role="tab"
             aria-selected={activeTab === 'submit_content'}
             onClick={() => setActiveTab('submit_content')}
-            className={`inline-flex items-center gap-2 min-h-[42px] px-3.5 py-2 rounded-[var(--radius-control)] text-xs sm:text-sm font-semibold border transition-colors ${
+            className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)] ${
               activeTab === 'submit_content'
-                ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
-                : 'bg-[var(--color-surface)] text-[var(--color-text)] border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]'
+                ? 'bg-[var(--brand-primary)] text-[var(--brand-on-primary)]'
+                : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             <UploadCloud className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -288,10 +278,10 @@ export function ContentRequestsPage({ currentRoute }: ContentRequestsPageProps) 
             role="tab"
             aria-selected={activeTab === 'suggest_channel'}
             onClick={() => setActiveTab('suggest_channel')}
-            className={`inline-flex items-center gap-2 min-h-[42px] px-3.5 py-2 rounded-[var(--radius-control)] text-xs sm:text-sm font-semibold border transition-colors ${
+            className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)] ${
               activeTab === 'suggest_channel'
-                ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
-                : 'bg-[var(--color-surface)] text-[var(--color-text)] border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]'
+                ? 'bg-[var(--brand-primary)] text-[var(--brand-on-primary)]'
+                : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             <Radio className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -304,10 +294,10 @@ export function ContentRequestsPage({ currentRoute }: ContentRequestsPageProps) 
               role="tab"
               aria-selected={activeTab === 'trusted_channels'}
               onClick={() => setActiveTab('trusted_channels')}
-              className={`inline-flex items-center gap-2 min-h-[42px] px-3.5 py-2 rounded-[var(--radius-control)] text-xs sm:text-sm font-semibold border transition-colors ${
+              className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)] ${
                 activeTab === 'trusted_channels'
-                  ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
-                  : 'bg-[var(--color-surface)] text-[var(--color-text)] border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]'
+                  ? 'bg-[var(--brand-primary)] text-[var(--brand-on-primary)]'
+                  : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -316,6 +306,7 @@ export function ContentRequestsPage({ currentRoute }: ContentRequestsPageProps) 
           )}
         </div>
 
+        <div key={activeTab} className="rassam-tab-panel space-y-6">
         {activeTab === 'trusted_channels' && trustedChannelsEnabled ? (
           <TrustedChannelsTab
             channels={trustedChannels}
@@ -346,7 +337,7 @@ export function ContentRequestsPage({ currentRoute }: ContentRequestsPageProps) 
         ) : (
           <>
             {/* Request Submission Form */}
-            <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-4">
+            <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-4">
               <h2 className="text-base sm:text-lg font-bold text-[var(--color-text)]">
                 {t('requests.form.sectionTitle')}
               </h2>
@@ -398,7 +389,7 @@ export function ContentRequestsPage({ currentRoute }: ContentRequestsPageProps) 
                     maxLength={REQUEST_TITLE_MAX_LENGTH}
                     disabled={isSubmitting || isQuotaFull}
                     required
-                    className="w-full min-h-[42px] rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] placeholder:text-[var(--color-muted)] border border-[var(--color-border-strong)] hover:border-[var(--color-muted)] transition-colors duration-150 px-3.5 py-2.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)] disabled:opacity-55 disabled:cursor-not-allowed"
+                    className="w-full min-h-[42px] rounded-[var(--radius-control)] bg-[var(--bg-surface)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] transition-colors duration-150 px-3.5 py-2.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--brand-primary)] disabled:opacity-55 disabled:cursor-not-allowed"
                   />
                   <p className="text-[11px] text-[var(--color-muted)] text-left tabular-nums-strict">
                     {t('requests.form.titleCounter', {
@@ -454,7 +445,7 @@ export function ContentRequestsPage({ currentRoute }: ContentRequestsPageProps) 
                     }}
                     placeholder={t('requests.form.linkPlaceholder')}
                     disabled={isSubmitting || isQuotaFull}
-                    className="w-full min-h-[42px] rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] placeholder:text-[var(--color-muted)] border border-[var(--color-border-strong)] hover:border-[var(--color-muted)] transition-colors duration-150 px-3.5 py-2.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)] disabled:opacity-55 disabled:cursor-not-allowed"
+                    className="w-full min-h-[42px] rounded-[var(--radius-control)] bg-[var(--bg-surface)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] transition-colors duration-150 px-3.5 py-2.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--brand-primary)] disabled:opacity-55 disabled:cursor-not-allowed"
                   />
                   <p className="text-xs text-[var(--color-muted)]">
                     {t('requests.form.linkHint')}
@@ -488,6 +479,7 @@ export function ContentRequestsPage({ currentRoute }: ContentRequestsPageProps) 
             </section>
           </>
         )}
+        </div>
       </div>
     </MainLayout>
   );

@@ -269,7 +269,7 @@ export function MobileOtpLoginPanel({ returnUrl }: MobileOtpLoginPanelProps) {
               value={phoneInput}
               onChange={(e) => setPhoneInput(e.target.value)}
               placeholder="09123456789"
-              className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-sm font-mono bg-[var(--color-surface-alt)] text-[var(--color-text)] border border-[var(--color-border)] rounded-[var(--radius-control)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
+              className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-sm font-mono bg-[var(--bg-surface)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] rounded-[var(--radius-control)] transition-colors focus:outline-none focus:border-[var(--brand-primary)] focus:ring-2 focus:ring-[var(--brand-primary)]/20"
               required
             />
             <Smartphone
@@ -297,17 +297,17 @@ export function MobileOtpLoginPanel({ returnUrl }: MobileOtpLoginPanelProps) {
       {devPreviewCode && activeMode === 'mock_local' && (
         <div
           role="status"
-          className="rounded-[var(--radius-control)] border border-amber-500/40 bg-amber-500/10 p-3.5 space-y-1.5"
+          className="rounded-[12px] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3.5 space-y-1.5"
         >
-          <div className="flex items-center gap-2 text-xs font-bold text-amber-700 dark:text-amber-300">
+          <div className="flex items-center gap-2 text-xs font-bold text-[var(--color-warning-text)]">
             <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{t('auth47.otp.devPreviewTitle')}</span>
           </div>
-          <p className="text-xs text-[var(--color-text)] leading-relaxed">
+          <p className="text-xs text-[var(--text-primary)] leading-relaxed">
             {t('auth47.otp.devPreviewDesc')}:{' '}
             <code
               dir="ltr"
-              className="inline-block font-mono text-sm font-extrabold tracking-widest px-2 py-0.5 rounded bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-primary)]"
+              className="inline-block font-mono text-sm font-extrabold tracking-widest px-2 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--brand-primary)]"
             >
               {devPreviewCode}
             </code>
@@ -348,7 +348,7 @@ export function MobileOtpLoginPanel({ returnUrl }: MobileOtpLoginPanelProps) {
             onChange={(e) => handleOtpCodeInputChange(e.target.value)}
             onPaste={handleOtpPaste}
             placeholder="••••••"
-            className="w-full min-h-[46px] pl-10 pr-3.5 py-2.5 text-center text-lg font-mono tracking-[0.4em] bg-[var(--color-surface-alt)] text-[var(--color-text)] border border-[var(--color-border)] rounded-[var(--radius-control)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
+            className="w-full min-h-[46px] pl-10 pr-3.5 py-2.5 text-center text-lg font-mono tracking-[0.4em] bg-[var(--bg-surface)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] rounded-[var(--radius-control)] transition-colors focus:outline-none focus:border-[var(--brand-primary)] focus:ring-2 focus:ring-[var(--brand-primary)]/20"
             required
           />
           <KeyRound

@@ -122,9 +122,9 @@ export function AdminSmsOtpSettingsPanel() {
       {/* Security Policy Reminder */}
       <div
         role="note"
-        className="flex items-start gap-2.5 p-3.5 rounded-[var(--radius-control)] bg-emerald-500/10 border border-emerald-500/30 text-xs text-[var(--color-text)] leading-relaxed"
+        className="flex items-start gap-2.5 p-3.5 rounded-[var(--radius-control)] bg-[var(--color-success-bg)] border border-[var(--color-success-border)] text-xs text-[var(--color-success-text)] leading-relaxed"
       >
-        <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" aria-hidden="true" />
+        <ShieldCheck className="w-4 h-4 text-[var(--color-success-text)] shrink-0 mt-0.5" aria-hidden="true" />
         <p>{t('admin.settings.smsOtp.securityNotice')}</p>
       </div>
 
@@ -230,14 +230,14 @@ export function AdminSmsOtpSettingsPanel() {
           role="status"
           className={`flex items-start gap-2.5 p-3.5 rounded-[var(--radius-control)] border text-xs ${
             healthStatus.ok
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-[var(--color-text)]'
-              : 'bg-red-500/10 border-red-500/30 text-[var(--color-text)]'
+              ? 'bg-[var(--color-success-bg)] border-[var(--color-success-border)] text-[var(--color-success-text)]'
+              : 'bg-[var(--color-error-bg)] border-[var(--color-error-border)] text-[var(--color-error-text)]'
           }`}
         >
           {healthStatus.ok ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" aria-hidden="true" />
+            <CheckCircle2 className="w-4 h-4 text-[var(--color-success-text)] shrink-0 mt-0.5" aria-hidden="true" />
           ) : (
-            <XCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" aria-hidden="true" />
+            <XCircle className="w-4 h-4 text-[var(--color-error-text)] shrink-0 mt-0.5" aria-hidden="true" />
           )}
           <div className="space-y-1 min-w-0">
             <p className="font-semibold">

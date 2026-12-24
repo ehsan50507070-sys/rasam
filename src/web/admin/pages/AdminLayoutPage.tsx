@@ -75,7 +75,7 @@ export function AdminLayoutPage({ currentRoute }: AdminLayoutPageProps) {
                 }}
                 className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-[var(--radius-control)] text-xs sm:text-sm font-semibold border transition-colors ${
                   isSelected
-                    ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)] border-transparent'
+                    ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)] border-transparent'
                     : 'bg-[var(--color-surface)] text-[var(--color-text)] border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]'
                 }`}
               >

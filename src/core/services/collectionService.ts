@@ -790,9 +790,9 @@ export class CollectionService {
     actor: AppUser | null,
     filter: AdminCollectionFilter = {},
   ): Promise<AdminCollectionListResult> {
-    const auth = await this.policyService.authorizePermission(
+    const auth = await this.policyService.authorizeAnyPermission(
       actor,
-      'content.manage',
+      ['collections.manage', 'content.manage'],
       ADMIN_COLLECTIONS_ROUTE,
     );
     if (!auth.allowed) {
@@ -867,9 +867,9 @@ export class CollectionService {
     actor: AppUser | null,
     collectionId: number,
   ): Promise<AdminCollectionDetailResult> {
-    const auth = await this.policyService.authorizePermission(
+    const auth = await this.policyService.authorizeAnyPermission(
       actor,
-      'content.manage',
+      ['collections.manage', 'content.manage'],
       ADMIN_COLLECTIONS_ROUTE,
     );
     if (!auth.allowed) {
@@ -907,9 +907,9 @@ export class CollectionService {
     actor: AppUser | null,
     input: SaveCollectionInput,
   ): Promise<SaveCollectionResult> {
-    const auth = await this.policyService.authorizePermission(
+    const auth = await this.policyService.authorizeAnyPermission(
       actor,
-      'content.manage',
+      ['collections.manage', 'content.manage'],
       ADMIN_COLLECTIONS_ROUTE,
     );
     if (!auth.allowed) {
@@ -1098,9 +1098,9 @@ export class CollectionService {
     collectionId: number,
     items: readonly CollectionStepInput[],
   ): Promise<ReplaceCollectionItemsResult> {
-    const auth = await this.policyService.authorizePermission(
+    const auth = await this.policyService.authorizeAnyPermission(
       actor,
-      'content.manage',
+      ['collections.manage', 'content.manage'],
       ADMIN_COLLECTIONS_ROUTE,
     );
     if (!auth.allowed) {
@@ -1156,9 +1156,9 @@ export class CollectionService {
     actor: AppUser | null,
     collectionId: number,
   ): Promise<DeleteCollectionResult> {
-    const auth = await this.policyService.authorizePermission(
+    const auth = await this.policyService.authorizeAnyPermission(
       actor,
-      'content.manage',
+      ['collections.manage', 'content.manage'],
       ADMIN_COLLECTIONS_ROUTE,
     );
     if (!auth.allowed) {

@@ -6,6 +6,7 @@ import { formatNumber } from '../resources/formatters';
 import type { ResourceKey } from '../resources/fa';
 import { t } from '../resources/i18n';
 import { navigateToHash } from '../router/HashRouter';
+import { useAgeVisualTheme } from './themes/AgeThemeController';
 
 export interface HomeShelfRowProps {
   shelfModel: HomeShelfViewModel;
@@ -13,6 +14,8 @@ export interface HomeShelfRowProps {
 }
 
 export function HomeShelfRow({ shelfModel, thumbnailUrls }: HomeShelfRowProps) {
+  const { activeAgeTheme } = useAgeVisualTheme();
+  const isChildMode = activeAgeTheme === 'child';
   const railRef = useRef<HTMLDivElement | null>(null);
   const [canScrollPrev, setCanScrollPrev] = useState(false);
   const [canScrollNext, setCanScrollNext] = useState(false);
@@ -115,7 +118,7 @@ export function HomeShelfRow({ shelfModel, thumbnailUrls }: HomeShelfRowProps) {
       <div
         ref={railRef}
         onScroll={updateScrollState}
-        className="rassam-shelf-rail flex flex-nowrap items-stretch gap-4 sm:gap-5 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-2"
+        className="rassam-shelf-rail rassam-child-stagger-grid flex flex-nowrap items-stretch gap-4 sm:gap-5 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-2"
       >
         {shelfModel.items.map((entry) => {
           const { item, primaryTopicName } = entry;
@@ -128,7 +131,7 @@ export function HomeShelfRow({ shelfModel, thumbnailUrls }: HomeShelfRowProps) {
               key={item.id}
               className="shrink-0 snap-start w-[82vw] max-w-[300px] sm:w-[288px] lg:w-[296px] flex flex-col gap-1.5"
             >
-              {trendingViews7d !== undefined && (
+              {!isChildMode && trendingViews7d !== undefined && (
                 <div className="px-0.5 text-xs font-medium text-[var(--color-primary)] tabular-nums-strict">
                   {t('home.page.trendingViewsBadge', {
                     count: formatNumber(trendingViews7d),
@@ -140,6 +143,7 @@ export function HomeShelfRow({ shelfModel, thumbnailUrls }: HomeShelfRowProps) {
                 <ContentCard
                   title={item.title}
                   formatLabel={t(formatKey)}
+                  formatType={item.format}
                   durationMinutes={item.readWatchMinutes ?? 0}
                   topicLabel={primaryTopicName ?? t('home.page.generalTopic')}
                   summary={item.summary}

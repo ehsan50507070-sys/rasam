@@ -92,7 +92,7 @@ export function ProfileStudyOfflineTab({ currentUser }: ProfileTabUserProps) {
   return (
     <div className="space-y-6">
       {/* Personal Study Notes & Highlights */}
-      <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-7 space-y-5">
+      <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-7 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
             <h2 className="text-base sm:text-lg font-bold text-[var(--color-text)]">
@@ -140,7 +140,7 @@ export function ProfileStudyOfflineTab({ currentUser }: ProfileTabUserProps) {
             value={studySearch}
             onChange={(e) => setStudySearch(e.target.value)}
             placeholder={t('profile.study.searchPlaceholder')}
-            className="w-full ps-9 pe-3 py-2 text-xs sm:text-sm rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] text-[var(--color-text)] focus:outline-none focus:border-[var(--color-primary)]"
+            className="w-full min-h-[42px] ps-9 pe-3 py-2 text-xs sm:text-sm rounded-[var(--radius-control)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors focus:outline-none focus:border-[var(--brand-primary)] focus:ring-2 focus:ring-[var(--brand-primary)]/20"
           />
         </div>
 
@@ -242,7 +242,7 @@ export function ProfileStudyOfflineTab({ currentUser }: ProfileTabUserProps) {
       </section>
 
       {/* Offline Reading Library & PWA Install */}
-      <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-7 space-y-5">
+      <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-7 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2">

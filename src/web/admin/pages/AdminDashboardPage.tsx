@@ -649,10 +649,12 @@ export function AdminDashboardPage({ currentRoute }: AdminDashboardPageProps) {
           <>
             {/* KPI Summary Row */}
             <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-              <article className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-4 sm:p-5 space-y-2">
-                <div className="flex items-center justify-between gap-2 text-xs text-[var(--color-muted)]">
+              <article className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl shadow-[var(--shadow-card)] p-4 sm:p-5 space-y-2.5 transition-colors hover:border-[var(--color-primary)]/40">
+                <div className="flex items-center justify-between gap-2 text-xs font-medium text-[var(--color-muted)]">
                   <span>{t('admin.dashboard.kpi.uniqueVisitorsLabel')}</span>
-                  <Users className="w-4 h-4 text-[var(--color-primary)] shrink-0" aria-hidden="true" />
+                  <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-[var(--brand-primary-soft)] text-[var(--color-primary)] shrink-0">
+                    <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  </span>
                 </div>
                 <p className="text-2xl sm:text-3xl font-bold text-[var(--color-text)] tabular-nums-strict">
                   {toPersianDigits(stats.summary.uniqueVisitors)}
@@ -662,10 +664,12 @@ export function AdminDashboardPage({ currentRoute }: AdminDashboardPageProps) {
                 </p>
               </article>
 
-              <article className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-4 sm:p-5 space-y-2">
-                <div className="flex items-center justify-between gap-2 text-xs text-[var(--color-muted)]">
+              <article className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl shadow-[var(--shadow-card)] p-4 sm:p-5 space-y-2.5 transition-colors hover:border-[var(--color-primary)]/40">
+                <div className="flex items-center justify-between gap-2 text-xs font-medium text-[var(--color-muted)]">
                   <span>{t('admin.dashboard.kpi.countedViewsLabel')}</span>
-                  <Eye className="w-4 h-4 text-[var(--color-primary)] shrink-0" aria-hidden="true" />
+                  <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-[var(--brand-primary-soft)] text-[var(--color-primary)] shrink-0">
+                    <Eye className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  </span>
                 </div>
                 <p className="text-2xl sm:text-3xl font-bold text-[var(--color-text)] tabular-nums-strict">
                   {toPersianDigits(stats.summary.totalCountedViews)}
@@ -677,13 +681,15 @@ export function AdminDashboardPage({ currentRoute }: AdminDashboardPageProps) {
                 </p>
               </article>
 
-              <article className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-4 sm:p-5 space-y-2">
-                <div className="flex items-center justify-between gap-2 text-xs text-[var(--color-muted)]">
+              <article className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl shadow-[var(--shadow-card)] p-4 sm:p-5 space-y-2.5 transition-colors hover:border-[var(--color-primary)]/40">
+                <div className="flex items-center justify-between gap-2 text-xs font-medium text-[var(--color-muted)]">
                   <span>{t('admin.dashboard.kpi.avgViewsLabel')}</span>
-                  <TrendingUp
-                    className="w-4 h-4 text-[var(--color-primary)] shrink-0"
-                    aria-hidden="true"
-                  />
+                  <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-[var(--brand-primary-soft)] text-[var(--color-primary)] shrink-0">
+                    <TrendingUp
+                      className="w-4 h-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                  </span>
                 </div>
                 <p className="text-2xl sm:text-3xl font-bold text-[var(--color-text)] tabular-nums-strict">
                   {toPersianDigits(stats.summary.averageViewsPerVisitor.toFixed(1))}
@@ -693,13 +699,15 @@ export function AdminDashboardPage({ currentRoute }: AdminDashboardPageProps) {
                 </p>
               </article>
 
-              <article className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-4 sm:p-5 space-y-2">
-                <div className="flex items-center justify-between gap-2 text-xs text-[var(--color-muted)]">
+              <article className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl shadow-[var(--shadow-card)] p-4 sm:p-5 space-y-2.5 transition-colors hover:border-[var(--color-primary)]/40">
+                <div className="flex items-center justify-between gap-2 text-xs font-medium text-[var(--color-muted)]">
                   <span>{t('admin.dashboard.kpi.downloadsLabel')}</span>
-                  <Download
-                    className="w-4 h-4 text-[var(--color-primary)] shrink-0"
-                    aria-hidden="true"
-                  />
+                  <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-[var(--brand-accent-soft)] text-[var(--color-secondary)] shrink-0">
+                    <Download
+                      className="w-4 h-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                  </span>
                 </div>
                 <p className="text-2xl sm:text-3xl font-bold text-[var(--color-text)] tabular-nums-strict">
                   {toPersianDigits(stats.summary.totalDownloads)}

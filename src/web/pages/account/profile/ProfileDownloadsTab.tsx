@@ -2,7 +2,7 @@ import { Download } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { DownloadKind } from '../../../../core/domain/analytics';
 import type { DownloadHistoryEntry } from '../../../../core/services/profileService';
-import { Tag } from '../../../components/ui';
+import { EmptyStateCard, Tag } from '../../../components/ui';
 import type { ResourceKey } from '../../../resources/fa';
 import {
   formatFileSizeParts,
@@ -44,35 +44,32 @@ export function ProfileDownloadsTab({ currentUser }: ProfileTabUserProps) {
   }, [currentUser]);
 
   return (
-    <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-5">
+    <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-5">
       <div className="space-y-1">
-        <h2 className="text-base sm:text-lg font-bold text-[var(--color-text)] tabular-nums-strict">
+        <h2 className="text-base sm:text-lg font-bold text-[var(--text-primary)] tabular-nums-strict">
           {t('profile.downloads.title', { count: toPersianDigits(downloadHistory.length) })}
         </h2>
-        <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed">
+        <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
           {t('profile.downloads.subtitle')}
         </p>
       </div>
 
       {isLoadingDownloads ? (
-        <div className="py-8 text-center text-sm text-[var(--color-muted)]">
+        <div className="py-8 text-center text-sm text-[var(--text-secondary)]">
           {t('profile.loading')}
         </div>
       ) : downloadHistory.length === 0 ? (
-        <div className="py-10 px-4 text-center space-y-2 border border-dashed border-[var(--color-border)] rounded-[var(--radius-control)]">
-          <Download className="w-8 h-8 mx-auto text-[var(--color-muted)]" aria-hidden="true" />
-          <h3 className="text-base font-bold text-[var(--color-text)]">
-            {t('profile.downloads.emptyTitle')}
-          </h3>
-          <p className="text-xs sm:text-sm text-[var(--color-muted)] max-w-md mx-auto leading-relaxed">
-            {t('profile.downloads.emptyBody')}
-          </p>
-        </div>
+        <EmptyStateCard
+          compact
+          icon={<Download aria-hidden="true" />}
+          title={t('profile.downloads.emptyTitle')}
+          subtitle={t('profile.downloads.emptyBody')}
+        />
       ) : (
         <>
           {/* Desktop table */}
-          <div className="hidden md:block overflow-x-auto border border-[var(--color-border)] rounded-[var(--radius-control)]">
-            <table className="w-full text-right text-sm border-collapse">
+          <div className="hidden md:block overflow-x-auto border border-[var(--border-subtle)] rounded-[12px]">
+            <table className="w-full text-start text-sm border-collapse">
               <thead className="bg-[var(--color-surface-alt)] border-b border-[var(--color-border)] text-xs text-[var(--color-muted)]">
                 <tr>
                   <th className="py-3 px-4 font-semibold">{t('profile.downloads.col.content')}</th>
@@ -108,7 +105,7 @@ export function ProfileDownloadsTab({ currentUser }: ProfileTabUserProps) {
 
                       <td className="py-3 px-4">
                         <div className="space-y-0.5">
-                          <p dir="ltr" className="font-mono text-xs text-[var(--color-text)] break-all text-right">
+                          <p dir="ltr" className="font-mono text-xs text-[var(--text-primary)] break-all text-start">
                             {row.fileName ??
                               (row.event.kind === DownloadKind.Story
                                 ? t('profile.downloads.storyFileLabel')

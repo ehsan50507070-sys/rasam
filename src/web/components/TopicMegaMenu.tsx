@@ -87,7 +87,7 @@ export function TopicMegaMenu() {
           aria-label={t('megaMenu.title')}
           className="absolute start-0 end-auto top-full pt-1.5 z-40 w-[min(720px,calc(100vw-24px))] max-w-[min(720px,calc(100vw-24px))]"
         >
-          <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-modal)] p-5 space-y-4">
+          <div className="rassam-popover-enter bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-modal)] p-5 space-y-4">
             <div className="flex items-center justify-between gap-3 pb-3 border-b border-[var(--color-border)]">
               <span className="text-sm font-bold text-[var(--color-text)]">
                 {t('megaMenu.title')}
@@ -255,7 +255,7 @@ export function TopicMobileAccordion({ onNavigate }: TopicMobileAccordionProps) 
               </div>
 
               {hasChildren && isExpanded && (
-                <ul className="px-3 pb-2.5 pt-1 border-t border-[var(--color-border)] space-y-1">
+                <ul className="rassam-accordion-panel px-3 pb-2.5 pt-1 border-t border-[var(--color-border)] space-y-1">
                   {rootNode.children.map((level2Node) => (
                     <li key={level2Node.topic.id} className="space-y-1">
                       <button

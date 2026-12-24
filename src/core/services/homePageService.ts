@@ -47,6 +47,7 @@ import {
   normalizeSupportedLanguage,
   type InternationalPriorityTier,
 } from './localizationService';
+import { normalizeLegacyDefaultHeroSlideTitle } from './settingsManagementService';
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -283,7 +284,11 @@ export class HomePageService {
         }
         return activeAgeGroup !== null && expandedActiveAgeIds.includes(slide.ageGroupId);
       })
-      .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
+      .map((slide) => {
+        const normalizedTitle = normalizeLegacyDefaultHeroSlideTitle(slide.title);
+        return normalizedTitle === slide.title ? slide : { ...slide, title: normalizedTitle };
+      });
 
     const visibleShelves = allShelves
       .filter((shelf) => shelf.isVisible)

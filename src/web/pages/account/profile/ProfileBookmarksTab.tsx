@@ -1,7 +1,7 @@
 import { BookOpen, ExternalLink, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { BookmarkedContentEntry } from '../../../../core/services/interactionService';
-import { Alert, Button, ContentCard } from '../../../components/ui';
+import { Alert, Button, ContentCard, EmptyStateCard } from '../../../components/ui';
 import { useAge } from '../../../context/AgeContext';
 import type { ResourceKey } from '../../../resources/fa';
 import { formatJalaliDatePersian, toPersianDigits } from '../../../resources/formatters';
@@ -127,7 +127,7 @@ export function ProfileBookmarksTab({
   };
 
   return (
-    <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-5">
+    <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-6 space-y-5">
       <div className="space-y-1">
         <h2 className="text-base sm:text-lg font-bold text-[var(--color-text)] tabular-nums-strict">
           {t('profile.bookmarks.title', { count: toPersianDigits(bookmarks.length) })}
@@ -146,20 +146,17 @@ export function ProfileBookmarksTab({
           {t('profile.loading')}
         </div>
       ) : bookmarks.length === 0 ? (
-        <div className="py-10 px-4 text-center space-y-3 border border-dashed border-[var(--color-border)] rounded-[var(--radius-control)]">
-          <BookOpen className="w-8 h-8 mx-auto text-[var(--color-muted)]" aria-hidden="true" />
-          <h3 className="text-base font-bold text-[var(--color-text)]">
-            {t('profile.bookmarks.emptyTitle')}
-          </h3>
-          <p className="text-xs sm:text-sm text-[var(--color-muted)] max-w-md mx-auto leading-relaxed">
-            {t('profile.bookmarks.emptyBody')}
-          </p>
-          <div className="pt-1">
+        <EmptyStateCard
+          compact
+          icon={<BookOpen aria-hidden="true" />}
+          title={t('profile.bookmarks.emptyTitle')}
+          subtitle={t('profile.bookmarks.emptyBody')}
+          actions={
             <Button variant="primary" onClick={() => navigateToHash('/content')}>
               {t('profile.bookmarks.browseBankButton')}
             </Button>
-          </div>
-        </div>
+          }
+        />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
           {bookmarks.map((entry) => {

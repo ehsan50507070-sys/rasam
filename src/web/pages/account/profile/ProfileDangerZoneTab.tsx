@@ -152,7 +152,7 @@ export function ProfileDangerZoneTab({ currentUser }: ProfileTabUserProps) {
 
   return (
     <>
-      <section className="bg-[var(--color-surface)] border border-[var(--color-error-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-7 space-y-5">
+      <section className="bg-[var(--bg-surface)] border border-[var(--color-error-border)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-7 space-y-5">
         <div className="flex items-start gap-3">
           <ShieldAlert
             className="w-6 h-6 text-[var(--color-error-text)] shrink-0 mt-0.5"
@@ -162,13 +162,13 @@ export function ProfileDangerZoneTab({ currentUser }: ProfileTabUserProps) {
             <h2 className="text-base sm:text-lg font-bold text-[var(--color-error-text)]">
               {t('profile.danger.title')}
             </h2>
-            <p className="text-xs sm:text-sm text-[var(--color-text)] leading-relaxed">
+            <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
               {t('profile.danger.subtitle')}
             </p>
           </div>
         </div>
 
-        <ul className="space-y-2.5 text-xs sm:text-sm text-[var(--color-text)] bg-[var(--color-error-bg)] border border-[var(--color-error-border)] rounded-[var(--radius-control)] p-4 sm:p-5 list-disc pr-8 leading-relaxed">
+        <ul className="space-y-2.5 text-xs sm:text-sm text-[var(--text-primary)] bg-[var(--color-error-bg)] border border-[var(--color-error-border)] rounded-[12px] p-4 sm:p-5 list-disc ps-8 leading-relaxed">
           <li>{t('profile.danger.consequence1')}</li>
           <li>{t('profile.danger.consequence2')}</li>
           <li>{t('profile.danger.consequence3')}</li>
@@ -186,6 +186,7 @@ export function ProfileDangerZoneTab({ currentUser }: ProfileTabUserProps) {
           <Button
             type="button"
             variant="danger"
+            className="w-full sm:w-auto"
             disabled={isLastSuperAdmin}
             onClick={openDeleteModal}
             startIcon={<Trash2 className="w-4 h-4" />}

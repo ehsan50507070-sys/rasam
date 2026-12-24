@@ -820,7 +820,7 @@ export function AdminExpertQaPage({ currentRoute }: AdminExpertQaPageProps) {
                 <span className="text-xs text-[var(--color-muted)] block">
                   {t('admin.expertQa.kpi.pending')}
                 </span>
-                <span className="text-2xl font-bold text-amber-600 tabular-nums-strict">
+                <span className="text-2xl font-bold text-[var(--color-warning-text)] tabular-nums-strict">
                   {formatNumber(kpis.pending, language)}
                 </span>
               </div>
@@ -828,7 +828,7 @@ export function AdminExpertQaPage({ currentRoute }: AdminExpertQaPageProps) {
                 <span className="text-xs text-[var(--color-muted)] block">
                   {t('admin.expertQa.kpi.answered')}
                 </span>
-                <span className="text-2xl font-bold text-emerald-600 tabular-nums-strict">
+                <span className="text-2xl font-bold text-[var(--color-success-text)] tabular-nums-strict">
                   {formatNumber(kpis.answered, language)}
                 </span>
               </div>
@@ -1098,7 +1098,7 @@ export function AdminExpertQaPage({ currentRoute }: AdminExpertQaPageProps) {
                           {item.promotedFaqId && (
                             <>
                               <span aria-hidden="true">·</span>
-                              <span className="inline-flex items-center gap-1 font-semibold text-emerald-600">
+                              <span className="inline-flex items-center gap-1 font-semibold text-[var(--color-success-text)]">
                                 <CheckCircle2
                                   className="w-3.5 h-3.5 shrink-0"
                                   aria-hidden="true"

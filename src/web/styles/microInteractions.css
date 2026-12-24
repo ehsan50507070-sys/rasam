@@ -1,0 +1,419 @@
+/* ==========================================================================
+   Stage 5-B: Rassam Pure-CSS Micro-Interactions & Motion Engine
+   - Compositor-only animations (transform & opacity) for smooth 60fps
+   - Zero external animation libraries or CDNs (100% CSP-compliant)
+   - Strict prefers-reduced-motion accessibility compliance
+   - Zero horizontal overflow (overflow-x safe in RTL fa & LTR en)
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. Shared Keyframes (Compositor-Only: transform & opacity)
+   -------------------------------------------------------------------------- */
+@keyframes rassamPopoverEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes rassamAccordionReveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes rassamTabPanelEnter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes rassamHeartPop {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.28);
+  }
+  70% {
+    transform: scale(0.92);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes rassamErrorShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-4px);
+  }
+  45% {
+    transform: translateX(4px);
+  }
+  70% {
+    transform: translateX(-2.5px);
+  }
+  88% {
+    transform: translateX(2px);
+  }
+}
+
+/* Child-Mode Exclusive Keyframes */
+@keyframes rassamMascotFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3.5px);
+  }
+}
+
+@keyframes rassamMascotJoy {
+  0% {
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+  25% {
+    transform: translateY(-5px) rotate(-6deg) scale(1.06);
+  }
+  55% {
+    transform: translateY(-2px) rotate(6deg) scale(1.04);
+  }
+  80% {
+    transform: translateY(-3px) rotate(-3deg) scale(1.02);
+  }
+  100% {
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes rassamChildIconWiggle {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  35% {
+    transform: translateY(-1.5px) rotate(-10deg) scale(1.1);
+  }
+  70% {
+    transform: translateY(-0.5px) rotate(6deg) scale(1.05);
+  }
+  100% {
+    transform: rotate(0deg) scale(1.04);
+  }
+}
+
+@keyframes rassamChildCardPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes rassamSparkleDotBurst {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.35) rotate(0deg);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--sparkle-tx, 0px), var(--sparkle-ty, -18px)) scale(1.05) rotate(65deg);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   2. Site-Wide Refined Micro-Interactions (All, Teen, Youth & Adult)
+   -------------------------------------------------------------------------- */
+
+/* Smooth Dropdowns & Popovers (Age, Display, MegaMenu, Profile) */
+.rassam-popover-enter {
+  animation: rassamPopoverEnter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: top center;
+}
+
+/* Smooth Accordion & FAQ Panel Reveal */
+.rassam-accordion-panel {
+  animation: rassamAccordionReveal 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Smooth Tab Content Transition */
+.rassam-tab-panel {
+  animation: rassamTabPanelEnter 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Tactile Press on Buttons (Site-Wide) */
+.rassam-btn-tactile {
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    box-shadow 180ms ease,
+    transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.rassam-btn-tactile:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* Refined Card Hover Elevation & Inner Cover Zoom (All Content / Film / Book / Game Cards) */
+.rassam-card-interactive {
+  transition:
+    transform 210ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms ease;
+}
+
+.rassam-card-interactive:hover {
+  transform: translateY(-2.5px);
+  box-shadow: 0 10px 26px -10px rgba(24, 43, 73, 0.14), 0 3px 8px -3px rgba(24, 43, 73, 0.06);
+}
+
+html[data-theme='dark'] .rassam-card-interactive:hover {
+  box-shadow: 0 14px 30px -10px rgba(2, 6, 23, 0.62), 0 4px 10px -3px rgba(2, 6, 23, 0.35);
+}
+
+.rassam-card-interactive:active {
+  transform: translateY(0) scale(0.99);
+}
+
+.rassam-card-cover-img {
+  transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.group:hover .rassam-card-cover-img {
+  transform: scale(1.03);
+}
+
+/* Heart / Favorite Pop Animation */
+.rassam-heart-pop {
+  animation: rassamHeartPop 340ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Smooth Switch Thumb Glide */
+.rassam-switch-thumb {
+  transition: transform 220ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+/* Subtle Horizontal Shake for Form Validation Errors */
+.rassam-error-shake {
+  animation: rassamErrorShake 320ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* --------------------------------------------------------------------------
+   3. Child-Mode Playful Micro-Interactions (Active ONLY in Child Mode)
+   -------------------------------------------------------------------------- */
+
+/* Squish & Spring Bounce on 5 Child Nav Buttons */
+html[data-age-theme='child'] .rassam-child-nav-btn {
+  transition:
+    transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 170ms ease,
+    box-shadow 200ms ease,
+    border-color 170ms ease;
+}
+
+html[data-age-theme='child'] .rassam-child-nav-btn:hover {
+  transform: translateY(-3px) scale(1.02);
+  box-shadow: 0 8px 18px -6px rgba(24, 43, 73, 0.18);
+}
+
+html[data-age-theme='child'] .rassam-child-nav-btn.rassam-child-nav-active:hover {
+  box-shadow:
+    0 0 0 3px var(--rassam-bg-page),
+    0 0 0 5px var(--rassam-accent),
+    0 8px 18px -4px rgba(8, 145, 178, 0.24);
+}
+
+html[data-age-theme='child'] .rassam-child-nav-btn:active {
+  transform: scale(0.95);
+  transition-duration: 110ms;
+}
+
+/* Squish & Spring Bounce on Child Topic Bubbles */
+html[data-age-theme='child'] .rassam-child-bubble {
+  transition:
+    transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 180ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+html[data-age-theme='child'] .rassam-child-bubble:hover {
+  transform: translateY(-2.5px) scale(1.03);
+  box-shadow: 0 6px 14px -4px rgba(24, 43, 73, 0.12);
+}
+
+html[data-age-theme='child'] .rassam-child-bubble:active {
+  transform: scale(0.95);
+  transition-duration: 110ms;
+}
+
+/* Alive Icons inside Child Nav Buttons & Topic Bubbles */
+.rassam-child-icon-alive {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0;
+  line-height: 0;
+  border-radius: 9999px;
+}
+
+.rassam-child-icon-alive > svg {
+  display: block;
+  margin: 0;
+  flex-shrink: 0;
+  transform-origin: center;
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+html[data-age-theme='child'] .rassam-child-nav-btn:hover .rassam-child-icon-alive > svg,
+html[data-age-theme='child'] .rassam-child-bubble:hover .rassam-child-icon-alive > svg {
+  animation: rassamChildIconWiggle 420ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+/* Squish & Spring Bounce on Child Poster Cards */
+html[data-age-theme='child'] [data-testid='child-poster-card'] {
+  transition:
+    transform 250ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 220ms ease,
+    border-color 180ms ease;
+}
+
+html[data-age-theme='child'] [data-testid='child-poster-card']:hover {
+  transform: translateY(-4px) scale(1.015);
+  box-shadow: 0 14px 28px -10px rgba(8, 145, 178, 0.2), 0 4px 10px -4px rgba(24, 43, 73, 0.08);
+}
+
+html[data-age-theme='child'] [data-testid='child-poster-card']:active {
+  transform: scale(0.95);
+  transition-duration: 110ms;
+}
+
+/* Staggered Pop-In for First 8 Child Poster Cards (35–45ms stagger) */
+html[data-age-theme='child'] .rassam-child-stagger-grid > * {
+  animation: rassamChildCardPopIn 320ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+html[data-age-theme='child'] .rassam-child-stagger-grid > *:nth-child(1) { animation-delay: 0ms; }
+html[data-age-theme='child'] .rassam-child-stagger-grid > *:nth-child(2) { animation-delay: 40ms; }
+html[data-age-theme='child'] .rassam-child-stagger-grid > *:nth-child(3) { animation-delay: 80ms; }
+html[data-age-theme='child'] .rassam-child-stagger-grid > *:nth-child(4) { animation-delay: 120ms; }
+html[data-age-theme='child'] .rassam-child-stagger-grid > *:nth-child(5) { animation-delay: 160ms; }
+html[data-age-theme='child'] .rassam-child-stagger-grid > *:nth-child(6) { animation-delay: 200ms; }
+html[data-age-theme='child'] .rassam-child-stagger-grid > *:nth-child(7) { animation-delay: 240ms; }
+html[data-age-theme='child'] .rassam-child-stagger-grid > *:nth-child(8) { animation-delay: 280ms; }
+html[data-age-theme='child'] .rassam-child-stagger-grid > *:nth-child(n + 9) { animation-delay: 0ms; }
+
+/* Alive Child Mascot (Gentle Float + Cheerful Hover/Click Wiggle) */
+.rassam-mascot-float {
+  animation: rassamMascotFloat 4.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.rassam-mascot-interactive {
+  cursor: pointer;
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.rassam-mascot-interactive:hover .rassam-mascot-body,
+.rassam-mascot-interactive.rassam-mascot-joy-active .rassam-mascot-body {
+  animation: rassamMascotJoy 520ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Lightweight Child Sparkle Burst (Strictly non-blocking, zero overflow) */
+.rassam-sparkle-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 30;
+}
+
+.rassam-sparkle-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 9px;
+  height: 9px;
+  margin-top: -4.5px;
+  margin-left: -4.5px;
+  pointer-events: none;
+  animation: rassamSparkleDotBurst 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* --------------------------------------------------------------------------
+   4. Accessibility: prefers-reduced-motion (Full Respect)
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .rassam-popover-enter,
+  .rassam-accordion-panel,
+  .rassam-tab-panel {
+    animation: none !important;
+    transition: opacity 100ms ease !important;
+  }
+
+  .rassam-heart-pop,
+  .rassam-error-shake,
+  .rassam-mascot-float,
+  .rassam-mascot-interactive:hover .rassam-mascot-body,
+  .rassam-mascot-interactive.rassam-mascot-joy-active .rassam-mascot-body,
+  html[data-age-theme='child'] .rassam-child-nav-btn:hover .rassam-child-icon-alive > svg,
+  html[data-age-theme='child'] .rassam-child-bubble:hover .rassam-child-icon-alive > svg,
+  html[data-age-theme='child'] .rassam-child-stagger-grid > *,
+  .rassam-sparkle-dot {
+    animation: none !important;
+  }
+
+  .rassam-sparkle-layer {
+    display: none !important;
+  }
+
+  .rassam-btn-tactile,
+  .rassam-card-interactive,
+  .rassam-card-cover-img,
+  .rassam-switch-thumb,
+  html[data-age-theme='child'] .rassam-child-nav-btn,
+  html[data-age-theme='child'] .rassam-child-bubble,
+  html[data-age-theme='child'] [data-testid='child-poster-card'] {
+    transition-property: opacity, background-color, border-color, color !important;
+    transition-duration: 100ms !important;
+  }
+
+  .rassam-btn-tactile:active:not(:disabled),
+  .rassam-card-interactive:hover,
+  .rassam-card-interactive:active,
+  .group:hover .rassam-card-cover-img,
+  html[data-age-theme='child'] .rassam-child-nav-btn:hover,
+  html[data-age-theme='child'] .rassam-child-nav-btn:active,
+  html[data-age-theme='child'] .rassam-child-bubble:hover,
+  html[data-age-theme='child'] .rassam-child-bubble:active,
+  html[data-age-theme='child'] [data-testid='child-poster-card']:hover,
+  html[data-age-theme='child'] [data-testid='child-poster-card']:active {
+    transform: none !important;
+  }
+}

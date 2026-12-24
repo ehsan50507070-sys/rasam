@@ -7,18 +7,26 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type {
   GamePortalData,
   GamePortalItemSummary,
 } from '../../core/domain/games';
 import {
   getCanonicalDisplayAgeGroups,
+  normalizeAgeGroupIdsToCanonical,
+  resolveCanonicalAgeGroup,
   type AgeGroup,
+  type CanonicalAgeGroupKey,
 } from '../../core/domain/taxonomy';
 import { useAuth } from '../auth/AuthContext';
-import { Button } from '../components/ui';
+import { ChildMascot } from '../components/child/ChildMascot';
+import { ChildSparkleBurst } from '../components/child/ChildSparkleBurst';
+import { AGE_FILTER_CHANGED_EVENT } from '../components/layout/AgeFilterDropdown';
+import { useAgeVisualTheme } from '../components/themes/AgeThemeController';
 import { VisualElementSlot } from '../components/themes/VisualElementSlot';
+import { Button, EmptyStateCard, PageHeader } from '../components/ui';
+import { loadTemporaryAgeFilter } from '../content/catalogHashParams';
 import { useAge } from '../context/AgeContext';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { MainLayout } from '../layouts/MainLayout';
@@ -36,16 +44,28 @@ interface GameShowcaseCardProps {
   entry: GamePortalItemSummary;
   thumbnailUrl?: string;
   ageNameById: ReadonlyMap<number, string>;
+  isChildMode?: boolean;
 }
 
 function GameShowcaseCard({
   entry,
   thumbnailUrl,
   ageNameById,
+  isChildMode = false,
 }: GameShowcaseCardProps) {
   const [imgError, setImgError] = useState(false);
+  const [sparkleNonce, setSparkleNonce] = useState(0);
+  const navTimerRef = useRef<number | null>(null);
   const showFallback = !thumbnailUrl || imgError;
   const topicLabel = entry.topicName ?? t('catalog.generalTopic');
+
+  useEffect(() => {
+    return () => {
+      if (navTimerRef.current !== null) {
+        window.clearTimeout(navTimerRef.current);
+      }
+    };
+  }, []);
 
   const ageLabel = useMemo(() => {
     if (entry.ageGroupIds.length === 0) {
@@ -57,13 +77,69 @@ function GameShowcaseCard({
       .join(t('homePreview.targetListSeparator'));
   }, [ageNameById, entry.ageGroupIds]);
 
+  const handleChildGameEnter = () => {
+    setSparkleNonce((prev) => prev + 1);
+    if (navTimerRef.current !== null) {
+      window.clearTimeout(navTimerRef.current);
+    }
+    navTimerRef.current = window.setTimeout(() => {
+      navigateToHash(`/games/${encodeURIComponent(entry.game.slug)}`);
+    }, 150);
+  };
+
+  if (isChildMode) {
+    return (
+      <button
+        type="button"
+        data-testid="child-poster-card"
+        onClick={handleChildGameEnter}
+        className="rassam-content-card relative group w-full h-full text-start bg-[var(--bg-surface)] border-2 border-[var(--border-subtle)] rounded-[22px] shadow-[var(--shadow-card)] overflow-hidden flex flex-col focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)]"
+      >
+        <div className="aspect-[4/3] w-full overflow-hidden bg-[var(--bg-surface-muted,var(--color-surface-alt))] relative">
+          {showFallback ? (
+            <div className="w-full h-full flex flex-col items-center justify-center gap-2.5 p-5 bg-[var(--bg-surface-muted,var(--color-surface-alt))]">
+              <div className="w-18 h-18 rounded-[20px] bg-[var(--bg-surface,var(--color-surface))] shadow-sm flex items-center justify-center">
+                <Gamepad2 className="w-11 h-11 text-[#15803D]" aria-hidden="true" />
+              </div>
+              <span className="text-xs font-bold text-[var(--text-secondary,var(--color-muted))] line-clamp-1">
+                {topicLabel}
+              </span>
+            </div>
+          ) : (
+            <img
+              src={thumbnailUrl}
+              alt={entry.game.title}
+              referrerPolicy="no-referrer"
+              onError={() => setImgError(true)}
+              className="rassam-card-cover-img w-full h-full object-cover"
+            />
+          )}
+
+          <div className="absolute top-3 start-3 pointer-events-none">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold shadow-sm bg-[#15803D] text-white">
+              <Gamepad2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{t('child5a.badge.game')}</span>
+            </span>
+          </div>
+          <ChildSparkleBurst burstKey={sparkleNonce} />
+        </div>
+
+        <div className="p-4 flex-1 flex items-center text-start">
+          <h3 className="text-base sm:text-[17px] font-extrabold text-[var(--text-primary,var(--color-text))] leading-snug line-clamp-2">
+            {entry.game.title}
+          </h3>
+        </div>
+      </button>
+    );
+  }
+
   return (
     <button
       type="button"
       onClick={() =>
         navigateToHash(`/games/${encodeURIComponent(entry.game.slug)}`)
       }
-      className="group w-full h-full text-right bg-[var(--color-surface)] border border-[var(--color-border)] hover:border-[var(--color-border-strong)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] overflow-hidden flex flex-col transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+      className="rassam-card-interactive group w-full h-full text-start bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] overflow-hidden flex flex-col focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)]"
     >
       <div className="aspect-video w-full overflow-hidden bg-[var(--color-surface-alt)] border-b border-[var(--color-border)] relative">
         {showFallback ? (
@@ -79,12 +155,12 @@ function GameShowcaseCard({
             alt={entry.game.title}
             referrerPolicy="no-referrer"
             onError={() => setImgError(true)}
-            className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+            className="rassam-card-cover-img w-full h-full object-cover"
           />
         )}
       </div>
 
-      <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-3 text-right">
+      <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-3 text-start">
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--color-muted)] tabular-nums-strict">
             <span className="font-semibold text-[var(--color-primary)]">
@@ -101,7 +177,7 @@ function GameShowcaseCard({
           </div>
 
           {entry.game.isStudioExclusive && (
-            <span className="inline-flex items-center gap-1 w-fit px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--color-primary-button)] text-[var(--color-on-primary)]">
+            <span className="inline-flex items-center gap-1 w-fit px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--brand-accent-soft)] text-[var(--brand-accent)]">
               <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
               <span>{t('games.portal.exclusiveBadge')}</span>
             </span>
@@ -153,12 +229,63 @@ function GameShowcaseCard({
 export function GamesPortalPage({ currentRoute }: GamesPortalPageProps) {
   const { siteTitle, isGamesEnabled, isAuthReady } = useAuth();
   const { effectiveAgeGroup, activeAgeGroups, isAgeReady } = useAge();
+  const { activeAgeTheme, setSelectedFilterAgeKeys } = useAgeVisualTheme();
+  const isChildMode = activeAgeTheme === 'child';
 
   usePageMeta({
     currentRoute,
     siteTitle,
     description: t('games.portal.subtitle'),
   });
+
+  const [tempAgeSelection, setTempAgeSelection] = useState(() => loadTemporaryAgeFilter());
+  useEffect(() => {
+    const syncFromHeader = () => setTempAgeSelection(loadTemporaryAgeFilter());
+    window.addEventListener(AGE_FILTER_CHANGED_EVENT, syncFromHeader);
+    return () => window.removeEventListener(AGE_FILTER_CHANGED_EVENT, syncFromHeader);
+  }, []);
+
+  const canonicalActiveAge = useMemo(
+    () => resolveCanonicalAgeGroup(effectiveAgeGroup, activeAgeGroups),
+    [effectiveAgeGroup, activeAgeGroups],
+  );
+
+  const effectivePortalAgeIds = useMemo<number[]>(() => {
+    if (tempAgeSelection?.ageFilterCleared) {
+      return [];
+    }
+    if (tempAgeSelection && tempAgeSelection.filterAgeGroupIds.length > 0) {
+      return normalizeAgeGroupIdsToCanonical(
+        tempAgeSelection.filterAgeGroupIds,
+        activeAgeGroups,
+      );
+    }
+    return canonicalActiveAge ? [canonicalActiveAge.id] : [];
+  }, [tempAgeSelection, activeAgeGroups, canonicalActiveAge]);
+
+  const effectivePortalAgeKeys = useMemo<CanonicalAgeGroupKey[]>(() => {
+    const keyById = new Map(activeAgeGroups.map((g) => [g.id, g.key]));
+    return effectivePortalAgeIds
+      .map((id) => keyById.get(id))
+      .filter((k): k is CanonicalAgeGroupKey => k === 'child' || k === 'teen' || k === 'youth');
+  }, [activeAgeGroups, effectivePortalAgeIds]);
+
+  useEffect(() => {
+    setSelectedFilterAgeKeys(effectivePortalAgeKeys);
+  }, [effectivePortalAgeKeys, setSelectedFilterAgeKeys]);
+
+  const portalEffectiveAgeGroup = useMemo(() => {
+    if (tempAgeSelection?.ageFilterCleared) {
+      return null;
+    }
+    if (effectivePortalAgeIds.length === 1) {
+      return activeAgeGroups.find((g) => g.id === effectivePortalAgeIds[0]) ?? effectiveAgeGroup;
+    }
+    if (effectivePortalAgeIds.length > 1) {
+      return null;
+    }
+    return effectiveAgeGroup;
+  }, [tempAgeSelection, effectivePortalAgeIds, activeAgeGroups, effectiveAgeGroup]);
 
   const [portalData, setPortalData] = useState<GamePortalData | null>(null);
   const [isDisabled, setIsDisabled] = useState(false);
@@ -169,7 +296,7 @@ export function GamesPortalPage({ currentRoute }: GamesPortalPageProps) {
   const [appliedQuery, setAppliedQuery] = useState('');
   const [thumbUrls, setThumbUrls] = useState<Record<number, string>>({});
 
-  const isChildActive = effectiveAgeGroup?.key === 'child';
+  const isChildActive = portalEffectiveAgeGroup?.key === 'child';
 
   useEffect(() => {
     if (isChildActive && selectedAgeFilterId !== 'all') {
@@ -187,11 +314,11 @@ export function GamesPortalPage({ currentRoute }: GamesPortalPageProps) {
 
   const selectableAgeGroups: AgeGroup[] = useMemo(() => {
     const canonical = getCanonicalDisplayAgeGroups(activeAgeGroups);
-    if (isChildActive && effectiveAgeGroup) {
+    if (isChildActive && portalEffectiveAgeGroup) {
       return canonical.filter((g) => g.key === 'child');
     }
     return canonical;
-  }, [activeAgeGroups, effectiveAgeGroup, isChildActive]);
+  }, [activeAgeGroups, portalEffectiveAgeGroup, isChildActive]);
 
   useEffect(() => {
     if (!isAgeReady || !isAuthReady) {
@@ -210,12 +337,12 @@ export function GamesPortalPage({ currentRoute }: GamesPortalPageProps) {
       try {
         await appContainer.ensureInitializedAtStartup();
         const res = await appContainer.gamePortalService.getGamesPortalDataAsync(
-          effectiveAgeGroup,
+          portalEffectiveAgeGroup,
           {
             topicId: selectedTopicId,
             ageGroupId: selectedAgeFilterId,
             query: appliedQuery,
-            strictAgeFilter: Boolean(effectiveAgeGroup),
+            strictAgeFilter: Boolean(portalEffectiveAgeGroup),
           },
         );
         if (!active) return;
@@ -241,7 +368,7 @@ export function GamesPortalPage({ currentRoute }: GamesPortalPageProps) {
     };
   }, [
     appliedQuery,
-    effectiveAgeGroup,
+    portalEffectiveAgeGroup,
     isAgeReady,
     isAuthReady,
     isGamesEnabled,
@@ -331,26 +458,32 @@ export function GamesPortalPage({ currentRoute }: GamesPortalPageProps) {
   return (
     <MainLayout currentRoute={currentRoute}>
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8">
-        <header className="pb-5 border-b border-[var(--color-border)] flex flex-wrap items-end justify-between gap-4">
-          <div className="space-y-2 max-w-3xl">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[var(--color-primary)]">
-              <Gamepad2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{t('games.portal.badge')}</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-[var(--color-text)] text-balance">
-              {t('games.portal.title')}
-            </h1>
-            <p className="text-sm sm:text-base text-[var(--color-muted)] leading-relaxed">
-              {t('games.portal.subtitle')}
-            </p>
-          </div>
-        </header>
+        <PageHeader
+          eyebrow={t('games.portal.badge')}
+          eyebrowIcon={<Gamepad2 aria-hidden="true" />}
+          tone="brand"
+          title={t('games.portal.title')}
+          subtitle={t('games.portal.subtitle')}
+          trailing={
+            isChildMode ? (
+              <div
+                data-testid="child-mascot-greeting-games"
+                className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-[20px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-[var(--shadow-card)]"
+              >
+                <ChildMascot variant="greeting" size="sm" />
+                <span className="text-xs sm:text-sm font-bold text-[var(--text-primary)] leading-snug max-w-[190px]">
+                  {t('child5a.mascot.gamesGreeting')}
+                </span>
+              </div>
+            ) : undefined
+          }
+        />
 
         {/* Stage 48: Admin visual placement slot for Portals Header */}
         <VisualElementSlot slot="portals_header" />
 
         {/* Filter Bar */}
-        <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-4 sm:p-5 space-y-4">
+        <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-4 sm:p-5 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
             <div className="md:col-span-3 space-y-1">
               <label
@@ -417,9 +550,9 @@ export function GamesPortalPage({ currentRoute }: GamesPortalPageProps) {
               <label htmlFor="games-portal-search" className="sr-only">
                 {t('games.portal.searchLabel')}
               </label>
-              <div className="relative flex-1 min-w-[200px]">
+              <div className="relative flex-1 min-w-[260px]">
                 <Search
-                  className="w-4 h-4 text-[var(--color-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  className="w-4 h-4 text-[var(--text-muted)] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none"
                   aria-hidden="true"
                 />
                 <input
@@ -434,7 +567,7 @@ export function GamesPortalPage({ currentRoute }: GamesPortalPageProps) {
                     }
                   }}
                   placeholder={t('games.portal.searchPlaceholder')}
-                  className="w-full min-h-[42px] pr-9 pl-3 py-2 text-xs sm:text-sm rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] text-[var(--color-text)] focus:outline-2 focus:outline-[var(--color-primary)]"
+                  className="w-full min-h-[42px] ps-9 pe-3 py-2 text-xs sm:text-sm rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-2 focus:outline-[var(--brand-primary)]"
                 />
               </div>
               <Button type="submit" variant="secondary" size="sm">
@@ -467,35 +600,35 @@ export function GamesPortalPage({ currentRoute }: GamesPortalPageProps) {
             {t('games.portal.loading')}
           </div>
         ) : !portalData || portalData.items.length === 0 ? (
-          <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-8 text-center space-y-4">
-            <Gamepad2 className="w-10 h-10 text-[var(--color-muted)] mx-auto" aria-hidden="true" />
-            <div className="space-y-1.5 max-w-md mx-auto">
-              <h2 className="text-base sm:text-lg font-bold text-[var(--color-text)]">
-                {t('games.portal.emptyTitle')}
-              </h2>
-              <p className="text-xs sm:text-sm text-[var(--color-muted)]">
-                {t('games.portal.emptyBody')}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-2.5">
-              {hasFilters && (
-                <Button variant="secondary" size="sm" onClick={handleClearFilters}>
-                  {t('games.portal.searchClear')}
+          <EmptyStateCard
+            icon={<Gamepad2 aria-hidden="true" />}
+            illustration={isChildMode ? <ChildMascot variant="empty" size="lg" /> : undefined}
+            title={isChildMode ? t('child5a.empty.gamesTitle') : t('games.portal.emptyTitle')}
+            subtitle={isChildMode ? t('child5a.empty.gamesBody') : t('games.portal.emptyBody')}
+            actions={
+              <>
+                <Button variant="primary" size="sm" onClick={() => navigateToHash('/content')}>
+                  {isChildMode
+                    ? t('child5a.empty.exploreButton')
+                    : t('games.portal.emptyCatalogButton')}
                 </Button>
-              )}
-              <Button variant="outline" size="sm" onClick={() => navigateToHash('/content')}>
-                {t('games.portal.emptyCatalogButton')}
-              </Button>
-            </div>
-          </section>
+                {hasFilters && (
+                  <Button variant="outline" size="sm" onClick={handleClearFilters}>
+                    {t('games.portal.searchClear')}
+                  </Button>
+                )}
+              </>
+            }
+          />
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
+          <div className="rassam-child-stagger-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
             {portalData.items.map((entry) => (
               <GameShowcaseCard
                 key={entry.game.id}
                 entry={entry}
                 thumbnailUrl={thumbUrls[entry.game.id]}
                 ageNameById={ageNameById}
+                isChildMode={isChildMode}
               />
             ))}
           </div>

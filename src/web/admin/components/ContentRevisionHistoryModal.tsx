@@ -192,10 +192,10 @@ function InlineDiffBlock({
         <div className="flex items-center gap-2 text-[11px] tabular-nums-strict">
           {diff.hasChanges ? (
             <>
-              <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 font-semibold">
+              <span className="px-2 py-0.5 rounded bg-[var(--color-success-bg)] text-[var(--color-success-text)] font-semibold">
                 +{formatNumber(diff.addedCount, lang)} {t('admin.revisions.diff.added')}
               </span>
-              <span className="px-2 py-0.5 rounded bg-rose-500/15 text-rose-700 font-semibold">
+              <span className="px-2 py-0.5 rounded bg-[var(--color-error-bg)] text-[var(--color-error-text)] font-semibold">
                 -{formatNumber(diff.removedCount, lang)} {t('admin.revisions.diff.removed')}
               </span>
             </>
@@ -216,7 +216,7 @@ function InlineDiffBlock({
               return (
                 <ins
                   key={`add-${idx}`}
-                  className="bg-emerald-500/20 text-emerald-900 no-underline rounded px-0.5"
+                  className="bg-[var(--color-success-bg)] text-[var(--color-success-text)] no-underline rounded px-0.5"
                 >
                   {segment.text}
                 </ins>
@@ -226,7 +226,7 @@ function InlineDiffBlock({
               return (
                 <del
                   key={`rem-${idx}`}
-                  className="bg-rose-500/20 text-rose-900 line-through rounded px-0.5"
+                  className="bg-[var(--color-error-bg)] text-[var(--color-error-text)] line-through rounded px-0.5"
                 >
                   {segment.text}
                 </del>
@@ -540,7 +540,7 @@ export function ContentRevisionHistoryModal({
                               })}
                             </span>
                             {isLatest && (
-                              <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-500/15 px-1.5 py-0.5 rounded">
+                              <span className="text-[10px] font-semibold text-[var(--color-success-text)] bg-[var(--color-success-bg)] px-1.5 py-0.5 rounded">
                                 {t('admin.revisions.latestBadge')}
                               </span>
                             )}
@@ -627,10 +627,10 @@ export function ContentRevisionHistoryModal({
 
               {/* Inline Rollback Confirmation */}
               {isConfirmingRollback && selectedSummary && (
-                <div className="rounded-[var(--radius-control)] border border-amber-500/40 bg-amber-500/10 p-4 space-y-3">
+                <div className="rounded-[var(--radius-control)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-4 space-y-3">
                   <div className="flex items-start gap-2">
                     <AlertTriangle
-                      className="w-4 h-4 text-amber-600 shrink-0 mt-0.5"
+                      className="w-4 h-4 text-[var(--color-warning-text)] shrink-0 mt-0.5"
                       aria-hidden="true"
                     />
                     <div className="space-y-1">
@@ -884,11 +884,11 @@ export function ContentRevisionHistoryModal({
                       {totalCompareChanges && (
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs px-1">
                           <div className="flex items-center gap-2 tabular-nums-strict">
-                            <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 font-bold">
+                            <span className="px-2.5 py-1 rounded-full bg-[var(--color-success-bg)] text-[var(--color-success-text)] font-bold">
                               +{formatNumber(totalCompareChanges.added, language)}{' '}
                               {t('admin.revisions.diff.added')}
                             </span>
-                            <span className="px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-700 font-bold">
+                            <span className="px-2.5 py-1 rounded-full bg-[var(--color-error-bg)] text-[var(--color-error-text)] font-bold">
                               -{formatNumber(totalCompareChanges.removed, language)}{' '}
                               {t('admin.revisions.diff.removed')}
                             </span>
@@ -935,7 +935,7 @@ export function ContentRevisionHistoryModal({
                                 <span className="font-semibold text-[var(--color-text)]">
                                   {getMetadataFieldLabel(change.field)}:
                                 </span>
-                                <del className="bg-rose-500/15 text-rose-800 px-1.5 py-0.5 rounded line-through">
+                                <del className="bg-[var(--color-error-bg)] text-[var(--color-error-text)] px-1.5 py-0.5 rounded line-through">
                                   {formatMetadataDisplayValue(
                                     change.field,
                                     change.before,
@@ -945,7 +945,7 @@ export function ContentRevisionHistoryModal({
                                 <span className="text-[var(--color-muted)]" aria-hidden="true">
                                   →
                                 </span>
-                                <ins className="bg-emerald-500/15 text-emerald-800 px-1.5 py-0.5 rounded no-underline font-medium">
+                                <ins className="bg-[var(--color-success-bg)] text-[var(--color-success-text)] px-1.5 py-0.5 rounded no-underline font-medium">
                                   {formatMetadataDisplayValue(
                                     change.field,
                                     change.after,

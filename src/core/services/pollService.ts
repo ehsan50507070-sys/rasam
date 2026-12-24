@@ -31,6 +31,8 @@ import { PermissionPolicyService } from './permissionPolicyService';
 
 export const POLL_ADMIN_ROUTE = '#/admin/polls';
 export const POLL_REQUIRED_PERMISSIONS: readonly PermissionKey[] = [
+  'polls.manage',
+  'moderation.manage',
   'content.manage',
   'settings.manage',
 ] as const;

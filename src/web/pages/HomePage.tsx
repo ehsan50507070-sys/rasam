@@ -1,5 +1,5 @@
-import { BookOpen, HeartHandshake, MessageSquarePlus, Sparkles } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { BookOpen, HeartHandshake, MessageSquarePlus } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   normalizeAgeGroupIdsToCanonical,
   resolveCanonicalAgeGroup,
@@ -9,19 +9,17 @@ import type { HomePageData } from '../../core/services/homePageService';
 import { useAuth } from '../auth/AuthContext';
 import { HeroSlider } from '../components/HeroSlider';
 import { HomeShelfRow } from '../components/HomeShelfRow';
+import { ChildMascot } from '../components/child/ChildMascot';
+import { ChildTopicBubblesBar } from '../components/child/ChildTopicBubblesBar';
 import { ContinueWatchingSection } from '../components/educator/ContinueWatchingSection';
+import { AGE_FILTER_CHANGED_EVENT } from '../components/layout/AgeFilterDropdown';
 import { useAgeVisualTheme } from '../components/themes/AgeThemeController';
-import { AgeThemeHeroBanner } from '../components/themes/AgeThemeHeroBanner';
 import { VisualElementSlot } from '../components/themes/VisualElementSlot';
 import { Alert, Button } from '../components/ui';
-import {
-  loadTemporaryAgeFilter,
-  saveTemporaryAgeFilter,
-} from '../content/catalogHashParams';
+import { loadTemporaryAgeFilter } from '../content/catalogHashParams';
 import { useAge } from '../context/AgeContext';
 import { useLocale } from '../context/LocaleContext';
 import { MainLayout } from '../layouts/MainLayout';
-import { formatNumber } from '../resources/formatters';
 import { t } from '../resources/i18n';
 import { navigateToHash } from '../router/HashRouter';
 import { appContainer } from '../services/appContainer';
@@ -33,12 +31,8 @@ export interface HomePageProps {
 export function HomePage({ currentRoute }: HomePageProps) {
   const { currentUser, isAuthReady, isContentRequestsEnabled } = useAuth();
   const { activeAgeGroups, effectiveAgeGroup, isAgeReady } = useAge();
-  const {
-    activeAgeTheme,
-    autoAgeThemeEnabled,
-    setAutoAgeThemeEnabled,
-    setSelectedFilterAgeKeys,
-  } = useAgeVisualTheme();
+  const { activeAgeTheme, setSelectedFilterAgeKeys } = useAgeVisualTheme();
+  const isChildMode = activeAgeTheme === 'child';
   const canonicalActiveAge = useMemo(
     () => resolveCanonicalAgeGroup(effectiveAgeGroup, activeAgeGroups),
     [effectiveAgeGroup, activeAgeGroups],
@@ -77,27 +71,20 @@ export function HomePage({ currentRoute }: HomePageProps) {
     setSelectedFilterAgeKeys(effectiveHomeAgeKeys);
   }, [effectiveHomeAgeKeys, setSelectedFilterAgeKeys]);
 
-  const handleToggleHomeAge = useCallback(
-    (ageGroupId: number) => {
-      const exists = effectiveHomeAgeIds.includes(ageGroupId);
-      const nextIds = exists
-        ? effectiveHomeAgeIds.filter((id) => id !== ageGroupId)
-        : [...effectiveHomeAgeIds, ageGroupId];
-      const nextCleared = nextIds.length === 0;
-      setHomeAgeSelection({ ids: nextIds, cleared: nextCleared });
-      saveTemporaryAgeFilter({
-        filterAgeGroupIds: nextIds,
-        ageFilterCleared: nextCleared,
-      });
-    },
-    [effectiveHomeAgeIds],
-  );
-
-  const handleShowAllAgesOnHome = useCallback(() => {
-    setHomeAgeSelection({ ids: [], cleared: true });
-    saveTemporaryAgeFilter({ filterAgeGroupIds: [], ageFilterCleared: true });
-    setSelectedFilterAgeKeys([]);
-  }, [setSelectedFilterAgeKeys]);
+  useEffect(() => {
+    const syncFromHeader = () => {
+      const saved = loadTemporaryAgeFilter();
+      if (saved) {
+        setHomeAgeSelection({ ids: saved.filterAgeGroupIds, cleared: saved.ageFilterCleared });
+      } else {
+        setHomeAgeSelection({ ids: [], cleared: false });
+      }
+    };
+    window.addEventListener(AGE_FILTER_CHANGED_EVENT, syncFromHeader);
+    return () => {
+      window.removeEventListener(AGE_FILTER_CHANGED_EVENT, syncFromHeader);
+    };
+  }, []);
 
   const singleSelectedHomeAgeGroup = useMemo(() => {
     if (effectiveHomeAgeIds.length === 1) {
@@ -265,96 +252,6 @@ export function HomePage({ currentRoute }: HomePageProps) {
           />
         )}
 
-        {/* Stage 43 + Stage 48: Quick 3-Age Checkbox Filter Strip + Subtle Auto-Theme Toggle */}
-        <section
-          aria-label={t('catalog.filters.ageGroup')}
-          className="rounded-[var(--radius-card)] bg-[var(--color-surface)] border border-[var(--color-border)] p-3.5 sm:p-4 space-y-3 shadow-[var(--shadow-card)]"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <div className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[var(--color-text)]">
-                <Sparkles
-                  className="w-4 h-4 text-[var(--color-primary)] shrink-0"
-                  aria-hidden="true"
-                />
-                <span>{t('catalog.filters.ageGroup')}:</span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {activeAgeGroups.map((group) => {
-                  const isChecked = effectiveHomeAgeIds.includes(group.id);
-                  const rangeLabel =
-                    group.maxAge !== null
-                      ? t('catalog.filters.ageRangeBetween', {
-                          min: formatNumber(group.minAge),
-                          max: formatNumber(group.maxAge),
-                        })
-                      : t('catalog.filters.ageRangePlus', {
-                          min: formatNumber(group.minAge),
-                        });
-                  return (
-                    <label
-                      key={group.id}
-                      data-age-active={
-                        isChecked && effectiveHomeAgeIds.length === 1 && autoAgeThemeEnabled
-                          ? 'true'
-                          : undefined
-                      }
-                      className="rassam-age-checkbox-row rassam-touch-target inline-flex items-center gap-2 border border-[var(--color-border)] bg-[var(--color-surface-alt)] px-3 py-1.5 text-xs sm:text-sm text-[var(--color-text)] cursor-pointer select-none hover:border-[var(--color-primary)]"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={isChecked}
-                        onChange={() => handleToggleHomeAge(group.id)}
-                        className="w-4 h-4 rounded accent-[var(--color-primary)] shrink-0"
-                      />
-                      <span className="font-semibold whitespace-nowrap">{group.name}</span>
-                      <span className="text-[11px] text-[var(--color-muted)] whitespace-nowrap">
-                        ({rangeLabel})
-                      </span>
-                    </label>
-                  );
-                })}
-                {effectiveHomeAgeIds.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleShowAllAgesOnHome}
-                    className="text-xs font-semibold text-[var(--color-primary)] hover:underline underline-offset-4 px-1.5 whitespace-nowrap"
-                  >
-                    {t('theme48.banner.showAllAges')}
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="inline-flex items-center gap-1.5 text-[11px] text-[var(--color-muted)] cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={autoAgeThemeEnabled}
-                  onChange={(e) => setAutoAgeThemeEnabled(e.target.checked)}
-                  className="w-3.5 h-3.5 rounded accent-[var(--color-primary)] shrink-0"
-                />
-                <span className="whitespace-nowrap">{t('theme48.toggle.label')}</span>
-              </label>
-
-              <a
-                href="#/content"
-                className="text-xs font-semibold text-[var(--color-primary)] hover:underline underline-offset-4 whitespace-nowrap"
-              >
-                {t('home.page.filterAgesInBankLink')}
-              </a>
-            </div>
-          </div>
-        </section>
-
-        {/* Stage 48: Lazy Age-Specific Hero Banner (supports admin replacement on home_hero) */}
-        <AgeThemeHeroBanner
-          activeTheme={activeAgeTheme}
-          slot="home_hero"
-          onShowAllAges={handleShowAllAgesOnHome}
-        />
-
         {/* Stage 48: Additional non-replacement admin visual elements in home_hero */}
         <VisualElementSlot slot="home_hero" onlyReplaceDefault={false} />
 
@@ -362,6 +259,9 @@ export function HomePage({ currentRoute }: HomePageProps) {
         {!isLoading && homeData.slides.length > 0 && (
           <HeroSlider slides={homeData.slides} ageGroups={activeAgeGroups} />
         )}
+
+        {/* Stage 5-A: Colorful Visual Topic Bubbles Bar (Child Mode ONLY) */}
+        {isChildMode && <ChildTopicBubblesBar />}
 
         {/* Stage 47: Continue Watching (hidden automatically when empty) */}
         <ContinueWatchingSection />
@@ -371,42 +271,72 @@ export function HomePage({ currentRoute }: HomePageProps) {
 
         {/* Home Shelves */}
         {isLoading ? (
-          <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-8 text-center text-sm text-[var(--color-muted)]">
+          <div className="bg-[var(--bg-surface,var(--color-surface))] border border-[var(--border-subtle,var(--color-border))] rounded-[16px] shadow-[var(--shadow-card)] p-8 text-center text-sm text-[var(--text-secondary,var(--color-muted))]">
             {t('home.page.loading')}
           </div>
         ) : homeData.shelves.length === 0 ? (
-          <section className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] p-8 sm:p-10 text-center space-y-4">
-            <BookOpen
-              className="w-9 h-9 mx-auto text-[var(--color-muted)]"
-              aria-hidden="true"
-            />
-            <div className="space-y-2 max-w-xl mx-auto">
-              <h2 className="text-base sm:text-lg font-bold text-[var(--color-text)]">
-                {t('home.page.emptyFallbackTitle')}
-              </h2>
-              <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed">
-                {t('home.page.emptyFallbackBody')}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-              <Button
-                variant="primary"
-                onClick={() => navigateToHash('/content')}
-                startIcon={<BookOpen className="w-4 h-4" />}
-              >
-                {t('home.page.exploreCatalogButton')}
-              </Button>
-              {isContentRequestsEnabled && (
+          isChildMode ? (
+            <section
+              data-testid="child-home-empty"
+              className="bg-[var(--bg-surface,var(--color-surface))] border-2 border-[var(--border-subtle,var(--color-border))] rounded-[24px] shadow-[var(--shadow-card)] p-8 sm:p-10 text-center space-y-4"
+            >
+              <div className="flex justify-center">
+                <ChildMascot variant="empty" size="lg" />
+              </div>
+              <div className="space-y-2 max-w-xl mx-auto">
+                <h2 className="text-lg sm:text-xl font-extrabold text-[var(--text-primary,var(--color-text))]">
+                  {t('child5a.empty.homeTitle')}
+                </h2>
+                <p className="text-sm sm:text-base text-[var(--text-secondary,var(--color-muted))] leading-relaxed">
+                  {t('child5a.empty.homeBody')}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
                 <Button
-                  variant="outline"
-                  onClick={() => navigateToHash('/requests')}
-                  startIcon={<MessageSquarePlus className="w-4 h-4" />}
+                  variant="primary"
+                  onClick={() => navigateToHash('/content')}
+                  startIcon={<BookOpen className="w-4 h-4" />}
                 >
-                  {t('home.page.requestContentButton')}
+                  {t('child5a.empty.exploreButton')}
                 </Button>
-              )}
-            </div>
-          </section>
+              </div>
+            </section>
+          ) : (
+            <section className="bg-[var(--bg-surface,var(--color-surface))] border border-[var(--border-subtle,var(--color-border))] rounded-[16px] shadow-[var(--shadow-card)] p-8 sm:p-10 text-center space-y-4">
+              <div className="w-14 h-14 mx-auto rounded-full bg-[var(--brand-primary-soft,#E6F4F7)] text-[var(--brand-primary,#0E7490)] flex items-center justify-center">
+                <BookOpen
+                  className="w-7 h-7"
+                  aria-hidden="true"
+                />
+              </div>
+              <div className="space-y-2 max-w-xl mx-auto">
+                <h2 className="text-base sm:text-lg font-bold text-[var(--text-primary,var(--color-text))]">
+                  {t('home.page.emptyFallbackTitle')}
+                </h2>
+                <p className="text-xs sm:text-sm text-[var(--text-secondary,var(--color-muted))] leading-relaxed">
+                  {t('home.page.emptyFallbackBody')}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                <Button
+                  variant="primary"
+                  onClick={() => navigateToHash('/content')}
+                  startIcon={<BookOpen className="w-4 h-4" />}
+                >
+                  {t('home.page.exploreCatalogButton')}
+                </Button>
+                {isContentRequestsEnabled && (
+                  <Button
+                    variant="outline"
+                    onClick={() => navigateToHash('/requests')}
+                    startIcon={<MessageSquarePlus className="w-4 h-4" />}
+                  >
+                    {t('home.page.requestContentButton')}
+                  </Button>
+                )}
+              </div>
+            </section>
+          )
         ) : (
           <div className="space-y-9 sm:space-y-11">
             {homeData.shelves.map((shelfModel) => (
@@ -419,38 +349,38 @@ export function HomePage({ currentRoute }: HomePageProps) {
           </div>
         )}
 
-        {/* Pack 2 Patch: Cultural Vow Participation Invitation Banner (hidden completely when disabled) */}
-        {isCulturalVowEnabled && (
+        {/* Pack 2 Patch + Stage 2: Cultural Vow Participation Banner (hidden in Child Mode per Stage 5-A) */}
+        {!isChildMode && isCulturalVowEnabled && (
           <section
             aria-label={t('home.culturalVowBanner.title')}
-            className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+            className="bg-[image:var(--vow-bg)] bg-[var(--bg-surface,var(--color-surface))] border border-[var(--vow-border,var(--border-subtle))] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
           >
             <div className="flex items-start gap-3.5 min-w-0">
-              <div className="w-11 h-11 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-[12px] bg-[var(--vow-icon-bg,#FDF1E7)] text-[var(--vow-icon-color,#C86D2D)] border-0 flex items-center justify-center shrink-0">
                 <HeartHandshake
-                  className="w-5 h-5 text-[var(--color-primary)]"
+                  className="w-5 h-5"
                   aria-hidden="true"
                 />
               </div>
               <div className="min-w-0 space-y-1">
-                <h2 className="text-base sm:text-lg font-bold text-[var(--color-text)]">
+                <h2 className="text-base sm:text-lg font-bold text-[var(--text-primary,var(--color-text))]">
                   {t('home.culturalVowBanner.title')}
                 </h2>
-                <p className="text-xs sm:text-sm text-[var(--color-muted)] leading-relaxed">
+                <p className="text-xs sm:text-sm text-[var(--text-secondary,var(--color-muted))] leading-relaxed">
                   {t('home.culturalVowBanner.subtitle')}
                 </p>
               </div>
             </div>
 
-            <div className="shrink-0">
-              <Button
+            <div className="shrink-0 w-full sm:w-auto">
+              <button
                 type="button"
-                variant="primary"
-                startIcon={<HeartHandshake className="w-4 h-4" />}
                 onClick={() => navigateToHash('/cultural-vow')}
+                className="inline-flex items-center justify-center gap-2 min-h-[42px] w-full sm:w-auto px-4 py-2 text-sm font-medium rounded-[var(--radius-control)] bg-[var(--vow-btn-bg,#C86D2D)] hover:bg-[var(--vow-btn-hover,#B05D24)] text-[var(--vow-btn-text,#FFFFFF)] border-0 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--vow-btn-bg,#C86D2D)]"
               >
-                {t('home.culturalVowBanner.cta')}
-              </Button>
+                <HeartHandshake className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{t('home.culturalVowBanner.cta')}</span>
+              </button>
             </div>
           </section>
         )}

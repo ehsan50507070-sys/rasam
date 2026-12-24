@@ -79,15 +79,15 @@ function getTagClassName(tag: string): string | undefined {
     case 'h4':
       return 'text-sm sm:text-base font-semibold text-[var(--color-text)] mt-4 mb-1.5';
     case 'p':
-      return 'text-sm sm:text-base text-[var(--color-text)] leading-[1.9] mb-4';
+      return 'text-sm sm:text-base text-[var(--color-text)] leading-[1.95] max-w-[70ch] mb-4';
     case 'ul':
-      return 'list-disc pr-6 mb-4 space-y-1.5 text-sm sm:text-base text-[var(--color-text)] leading-[1.8]';
+      return 'list-disc ps-6 mb-4 space-y-1.5 text-sm sm:text-base text-[var(--color-text)] leading-[1.9] max-w-[70ch]';
     case 'ol':
-      return 'list-decimal pr-6 mb-4 space-y-1.5 text-sm sm:text-base text-[var(--color-text)] leading-[1.8]';
+      return 'list-decimal ps-6 mb-4 space-y-1.5 text-sm sm:text-base text-[var(--color-text)] leading-[1.9] max-w-[70ch]';
     case 'li':
-      return 'leading-[1.8]';
+      return 'leading-[1.9]';
     case 'blockquote':
-      return 'my-5 px-4 py-3 rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] text-sm sm:text-base italic text-[var(--color-text)] leading-[1.85]';
+      return 'my-5 px-4 py-3 rounded-[16px] bg-[var(--color-surface-alt)] border border-[var(--color-border)] text-sm sm:text-base italic text-[var(--color-text)] leading-[1.9] max-w-[70ch]';
     case 'a':
       return 'font-medium text-[var(--color-primary)] underline underline-offset-4 hover:opacity-85';
     case 'hr':
@@ -269,7 +269,7 @@ export function SanitizedArticleBody({
     if (typeof DOMParser === 'undefined') {
       const plain = cleanHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
       return (
-        <p className="text-sm sm:text-base text-[var(--color-text)] leading-[1.9]">
+        <p className="text-sm sm:text-base text-[var(--color-text)] leading-[1.95] max-w-[70ch]">
           {splitTextWithHighlights(plain, 'art-plain', sortedHighlights, activeHighlightCallback)}
         </p>
       );
@@ -347,7 +347,7 @@ export function SanitizedArticleBody({
       onTouchEnd={inspectSelection}
       className={`relative w-full max-w-full box-border text-start break-words transition-colors ${
         isDeepReadingActive
-          ? 'p-5 sm:p-7 rounded-[var(--radius-card)] border border-[var(--color-border)]'
+          ? 'p-5 sm:p-7 rounded-[16px] border border-[var(--border-subtle)]'
           : ''
       }`}
     >
@@ -370,10 +370,10 @@ export function SanitizedArticleBody({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setReadingTheme(mode)}
-                className={`inline-flex items-center gap-1 min-h-[30px] px-2.5 py-1 text-[11px] font-semibold rounded-[var(--radius-control)] border transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-1 min-h-[30px] px-3 py-1 text-[11px] font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)] border-transparent'
-                    : 'bg-[var(--color-surface-alt)] text-[var(--color-text)] border-[var(--color-border)] hover:border-[var(--color-primary)]'
+                    ? 'bg-[var(--brand-primary)] text-[var(--brand-on-primary)]'
+                    : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {mode === 'light' && <Sun className="w-3 h-3 shrink-0" aria-hidden="true" />}

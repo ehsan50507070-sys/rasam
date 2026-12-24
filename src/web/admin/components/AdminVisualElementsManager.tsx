@@ -42,10 +42,7 @@ import {
   type VisualPageFilter,
   type VisualPlacementSlot,
 } from '../../../core/domain/visualElements';
-import {
-  COLOR_THEME_PALETTES,
-  type ColorThemeId,
-} from '../../../core/services/displayPreferencesService';
+import type { ColorThemeId } from '../../../core/services/displayPreferencesService';
 import {
   buildDefaultVisualElementForm,
   validateUploadedVisualBytesAsync,
@@ -65,6 +62,43 @@ import { t } from '../../resources/i18n';
 import { appContainer } from '../../services/appContainer';
 
 type PreviewFrame = 'mobile_drawer' | 'desktop_page';
+
+const PREVIEW_SIMULATOR_PALETTES: Record<
+  ColorThemeId,
+  {
+    bgPage: string;
+    bgSurface: string;
+    bgControl: string;
+    borderSubtle: string;
+    textPrimary: string;
+    accent: string;
+  }
+> = {
+  light_warm: {
+    bgPage: '#FAF8F4',
+    bgSurface: '#FFFFFF',
+    bgControl: '#F3EFE7',
+    borderSubtle: '#E7E2D8',
+    textPrimary: '#182B49',
+    accent: '#0E7490',
+  },
+  dark_navy: {
+    bgPage: '#0F172A',
+    bgSurface: '#182235',
+    bgControl: '#202D44',
+    borderSubtle: '#2A3954',
+    textPrimary: '#F1F5F9',
+    accent: '#22B8CF',
+  },
+  dark_emerald: {
+    bgPage: '#0B1320',
+    bgSurface: '#131E30',
+    bgControl: '#1B2940',
+    borderSubtle: '#263650',
+    textPrimary: '#EFF4FA',
+    accent: '#22B8CF',
+  },
+};
 
 function formatBytesMb(bytes: number): string {
   const mb = bytes / (1024 * 1024);
@@ -434,8 +468,8 @@ export function AdminVisualElementsManager() {
     }
   };
 
-  // Live Preview Simulator computed style
-  const simPalette = COLOR_THEME_PALETTES[previewTheme];
+  // Live Preview Simulator computed style (uses official Rassam palette)
+  const simPalette = PREVIEW_SIMULATOR_PALETTES[previewTheme];
   const previewAnimClass =
     form.animation === 'gentle_float'
       ? 'rassam-ve-anim-gentle_float'
@@ -842,50 +876,49 @@ export function AdminVisualElementsManager() {
               />
             </label>
 
-            <div className="grid grid-cols-2 gap-2">
-              <label className="space-y-1">
-                <span className="font-semibold text-[var(--color-text)] block">
-                  {t('admin.visualElements.field.objectFit')}
-                </span>
-                <select
-                  value={form.objectFit}
-                  onChange={(e) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      objectFit: e.target.value as VisualObjectFit,
-                    }))
-                  }
-                  className="w-full min-h-[32px] px-2 py-1 rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)]"
-                >
-                  <option value="contain">contain</option>
-                  <option value="cover">cover</option>
-                </select>
-              </label>
-
-              <label className="space-y-1">
-                <span className="font-semibold text-[var(--color-text)] block">
-                  {t('admin.visualElements.field.animation')}
-                </span>
-                <select
-                  value={form.animation}
-                  onChange={(e) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      animation: e.target.value as VisualAnimation,
-                    }))
-                  }
-                  className="w-full min-h-[32px] px-2 py-1 rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)]"
-                >
-                  <option value="none">{t('admin.visualElements.anim.none')}</option>
-                  <option value="gentle_float">{t('admin.visualElements.anim.float')}</option>
-                  <option value="gentle_wave">{t('admin.visualElements.anim.wave')}</option>
-                </select>
-              </label>
-            </div>
           </div>
 
-          {/* Targeting Rules (Device, Page, Age, Color Theme) */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          {/* Display Style & Targeting Rules (Spacious 2-3 col grid so selects never clip) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-end text-xs">
+            <label className="space-y-1">
+              <span className="font-semibold text-[var(--color-text)] block">
+                {t('admin.visualElements.field.objectFit')}
+              </span>
+              <select
+                value={form.objectFit}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    objectFit: e.target.value as VisualObjectFit,
+                  }))
+                }
+                className="w-full min-h-[38px] px-2.5 py-1.5 rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)]"
+              >
+                <option value="contain">contain</option>
+                <option value="cover">cover</option>
+              </select>
+            </label>
+
+            <label className="space-y-1">
+              <span className="font-semibold text-[var(--color-text)] block">
+                {t('admin.visualElements.field.animation')}
+              </span>
+              <select
+                value={form.animation}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    animation: e.target.value as VisualAnimation,
+                  }))
+                }
+                className="w-full min-h-[38px] px-2.5 py-1.5 rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)]"
+              >
+                <option value="none">{t('admin.visualElements.anim.none')}</option>
+                <option value="gentle_float">{t('admin.visualElements.anim.float')}</option>
+                <option value="gentle_wave">{t('admin.visualElements.anim.wave')}</option>
+              </select>
+            </label>
+
             <label className="space-y-1">
               <span className="font-semibold text-[var(--color-text)] block">
                 {t('admin.visualElements.field.deviceScope')}
@@ -898,7 +931,7 @@ export function AdminVisualElementsManager() {
                     deviceScope: e.target.value as VisualDeviceScope,
                   }))
                 }
-                className="w-full min-h-[36px] px-2 py-1 rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)]"
+                className="w-full min-h-[38px] px-2.5 py-1.5 rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)]"
               >
                 <option value="all">{t('admin.visualElements.device.all')}</option>
                 <option value="mobile_only">{t('admin.visualElements.device.mobile')}</option>
@@ -918,7 +951,7 @@ export function AdminVisualElementsManager() {
                     pageFilter: e.target.value as VisualPageFilter,
                   }))
                 }
-                className="w-full min-h-[36px] px-2 py-1 rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)]"
+                className="w-full min-h-[38px] px-2.5 py-1.5 rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)]"
               >
                 <option value="all_public">{t('admin.visualElements.page.all')}</option>
                 <option value="home">{t('admin.visualElements.page.home')}</option>
@@ -940,7 +973,7 @@ export function AdminVisualElementsManager() {
                     ageScope: e.target.value as VisualAgeScope,
                   }))
                 }
-                className="w-full min-h-[36px] px-2 py-1 rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)]"
+                className="w-full min-h-[38px] px-2.5 py-1.5 rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)]"
               >
                 <option value="all">{t('admin.visualElements.age.all')}</option>
                 <option value="child">{t('admin.visualElements.age.child')}</option>
@@ -962,7 +995,7 @@ export function AdminVisualElementsManager() {
                     colorThemeScope: e.target.value as VisualColorThemeScope,
                   }))
                 }
-                className="w-full min-h-[36px] px-2 py-1 rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)]"
+                className="w-full min-h-[38px] px-2.5 py-1.5 rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)]"
               >
                 <option value="all">{t('admin.visualElements.themeScope.all')}</option>
                 <option value="light_only">{t('admin.visualElements.themeScope.light')}</option>
@@ -1074,32 +1107,32 @@ export function AdminVisualElementsManager() {
           {/* 3 Color Theme Swatch Switcher for Simulator */}
           <div className="grid grid-cols-3 gap-1.5">
             {(['light_warm', 'dark_navy', 'dark_emerald'] as const).map((themeId) => {
-              const p = COLOR_THEME_PALETTES[themeId];
+              const p = PREVIEW_SIMULATOR_PALETTES[themeId];
               const isSelected = previewTheme === themeId;
               const labelKey: ResourceKey =
                 themeId === 'light_warm'
-                  ? 'display48.theme.lightWarm'
+                  ? 'admin.visualElements.preview.themeLight'
                   : themeId === 'dark_navy'
-                    ? 'display48.theme.darkNavy'
-                    : 'display48.theme.darkEmerald';
+                    ? 'admin.visualElements.preview.themeDarkNavy'
+                    : 'admin.visualElements.preview.themeDark';
               return (
                 <button
                   key={themeId}
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => setPreviewTheme(themeId)}
-                  className={`flex items-center justify-center gap-1.5 px-2 py-1.5 text-[11px] font-semibold rounded-[var(--radius-control)] border transition-colors ${
+                  className={`flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold rounded-[var(--radius-control)] border transition-colors whitespace-nowrap ${
                     isSelected
-                      ? 'border-[var(--color-primary)] bg-[var(--color-surface)] text-[var(--color-text)]'
-                      : 'border-[var(--color-border)] bg-[var(--color-surface)]/60 text-[var(--color-muted)]'
+                      ? 'border-[var(--color-primary)] bg-[var(--color-surface)] text-[var(--color-primary)] shadow-sm'
+                      : 'border-[var(--color-border)] bg-[var(--color-surface)]/70 text-[var(--color-muted)] hover:text-[var(--color-text)]'
                   }`}
                 >
                   <span
-                    className="w-3 h-3 rounded-full border shrink-0"
+                    className="w-3 h-3 rounded-full border-2 shrink-0"
                     style={{ backgroundColor: p.bgPage, borderColor: p.accent }}
                     aria-hidden="true"
                   />
-                  <span className="truncate">{t(labelKey)}</span>
+                  <span>{t(labelKey)}</span>
                 </button>
               );
             })}
@@ -1315,7 +1348,7 @@ export function AdminVisualElementsManager() {
                       <button
                         type="button"
                         onClick={() => void handleDelete(record.id)}
-                        className="inline-flex items-center gap-1 h-8 px-2 text-[11px] font-semibold rounded-[var(--radius-control)] bg-red-600 text-white hover:bg-red-700"
+                        className="inline-flex items-center gap-1 h-8 px-2.5 text-[11px] font-semibold rounded-[var(--radius-control)] bg-[var(--color-danger)] text-[var(--color-on-danger)] hover:bg-[var(--color-danger-hover)] transition-colors"
                       >
                         <Check className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>{t('admin.visualElements.action.confirmDelete')}</span>
@@ -1334,7 +1367,7 @@ export function AdminVisualElementsManager() {
                       type="button"
                       onClick={() => setConfirmDeleteId(record.id)}
                       aria-label={t('admin.visualElements.action.delete')}
-                      className="inline-flex items-center justify-center w-8 h-8 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] text-red-600 hover:border-red-500"
+                      className="inline-flex items-center justify-center w-8 h-8 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-error-text)] hover:border-[var(--color-error-border)] transition-colors"
                     >
                       <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>

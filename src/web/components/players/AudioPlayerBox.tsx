@@ -299,7 +299,7 @@ export function AudioPlayerBox({
 
   if (isLoading) {
     return (
-      <div className="rounded-[var(--radius-card)] bg-[var(--color-surface-alt)] border border-[var(--color-border)] p-6 text-center text-sm text-[var(--color-muted)]">
+      <div className="rounded-[16px] bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] p-6 text-center text-sm text-[var(--text-muted)]">
         {t('contentDetail.player.loading')}
       </div>
     );
@@ -307,7 +307,7 @@ export function AudioPlayerBox({
 
   if (blobUrl) {
     return (
-      <div className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 sm:p-6 space-y-4 shadow-[var(--shadow-card)]">
+      <div className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-6 space-y-4 shadow-[var(--shadow-card)]">
         <audio
           ref={audioRef}
           src={blobUrl}
@@ -596,7 +596,7 @@ export function AudioPlayerBox({
 
   if (externalUrl) {
     return (
-      <div className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3 min-w-0">
           <Headphones className="w-6 h-6 text-[var(--color-primary)] shrink-0 mt-0.5" aria-hidden="true" />
           <div className="space-y-1 min-w-0">
@@ -622,7 +622,7 @@ export function AudioPlayerBox({
   }
 
   return (
-    <div className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface-alt)] p-6 text-center text-sm text-[var(--color-muted)]">
+    <div className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-6 text-center text-sm text-[var(--text-muted)]">
       {t('contentDetail.player.noMedia')}
     </div>
   );

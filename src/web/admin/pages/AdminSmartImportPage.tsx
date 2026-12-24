@@ -508,7 +508,7 @@ export function AdminSmartImportPage({ currentRoute }: AdminSmartImportPageProps
             rows={12}
             value={promptText}
             aria-label={t('admin.smartImport.prompt.sectionTitle')}
-            className="w-full rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] text-[var(--color-text)] border border-[var(--color-border)] px-3.5 py-2.5 text-xs sm:text-sm leading-relaxed focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
+            className="w-full rounded-[var(--radius-control)] bg-[var(--color-surface-alt)] text-[var(--color-text)] border border-[var(--color-border)] px-3.5 py-2.5 text-xs sm:text-sm leading-relaxed focus:outline-none focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary)]/20 transition-colors"
           />
         </section>
 
@@ -536,7 +536,7 @@ export function AdminSmartImportPage({ currentRoute }: AdminSmartImportPageProps
               value={rawInput}
               onChange={(e) => setRawInput(e.target.value)}
               placeholder={t('admin.smartImport.input.placeholder')}
-              className="w-full rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] border border-[var(--color-border-strong)] px-3.5 py-2.5 text-xs sm:text-sm leading-relaxed focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
+              className="w-full rounded-[var(--radius-control)] bg-[var(--color-surface)] text-[var(--color-text)] border border-[var(--color-border-strong)] px-3.5 py-2.5 text-xs sm:text-sm leading-relaxed focus:outline-none focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary)]/20 transition-colors"
             />
           </div>
 

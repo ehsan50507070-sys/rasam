@@ -2,7 +2,7 @@ import { SlidersHorizontal, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { PersonalizationStatus } from '../../../../core/domain/personalization';
 import { useAuth } from '../../../auth/AuthContext';
-import { Alert, Button, Modal, Tag } from '../../../components/ui';
+import { Alert, Button, EmptyStateCard, Modal, Tag } from '../../../components/ui';
 import { toPersianDigits } from '../../../resources/formatters';
 import { t } from '../../../resources/i18n';
 import { appContainer } from '../../../services/appContainer';
@@ -161,7 +161,7 @@ export function ProfilePersonalizationTab({ currentUser }: ProfileTabUserProps) 
   return (
     <>
       <section className="space-y-5">
-        <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-7 space-y-5">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-7 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <SlidersHorizontal
@@ -227,6 +227,7 @@ export function ProfilePersonalizationTab({ currentUser }: ProfileTabUserProps) 
             <button
               type="button"
               role="switch"
+              dir="ltr"
               aria-checked={
                 personalizationStatus?.userEnabled ??
                 currentUser.personalizationEnabled
@@ -238,22 +239,22 @@ export function ProfilePersonalizationTab({ currentUser }: ProfileTabUserProps) 
                   !personalizationStatus.globalEnabled)
               }
               onClick={() => void handleToggleUserPersonalization()}
-              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
+              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border border-transparent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)] ${
                 personalizationStatus !== null &&
                 !personalizationStatus.globalEnabled
-                  ? 'bg-[var(--color-surface)] border-[var(--color-border)] opacity-60 cursor-not-allowed'
+                  ? 'bg-[var(--switch-off-track)] opacity-60 cursor-not-allowed'
                   : (personalizationStatus?.userEnabled ??
                         currentUser.personalizationEnabled)
-                    ? 'bg-[var(--color-primary-button)] border-transparent'
-                    : 'bg-[var(--color-surface)] border-[var(--color-border-strong)]'
+                    ? 'bg-[var(--brand-primary)]'
+                    : 'bg-[var(--switch-off-track)]'
               }`}
             >
               <span
                 className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
                   (personalizationStatus?.userEnabled ??
                     currentUser.personalizationEnabled)
-                    ? '-translate-x-6'
-                    : '-translate-x-1'
+                    ? 'translate-x-6'
+                    : 'translate-x-1'
                 }`}
               />
             </button>
@@ -269,25 +270,23 @@ export function ProfilePersonalizationTab({ currentUser }: ProfileTabUserProps) 
         </div>
 
         {/* Top Root Topics Affinity List */}
-        <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-7 space-y-4">
-          <h3 className="text-sm sm:text-base font-bold text-[var(--color-text)]">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-7 space-y-4">
+          <h3 className="text-sm sm:text-base font-bold text-[var(--text-primary)]">
             {t('profile.personalization.topTopicsTitle')}
           </h3>
 
           {isLoadingPersonalization ? (
-            <p className="text-xs sm:text-sm text-[var(--color-muted)]">
+            <p className="text-xs sm:text-sm text-[var(--text-secondary)]">
               {t('profile.loading')}
             </p>
           ) : !personalizationStatus ||
             personalizationStatus.topTopics.length === 0 ? (
-            <div className="p-5 rounded-[var(--radius-control)] border border-dashed border-[var(--color-border-strong)] text-center space-y-1.5">
-              <p className="text-sm font-semibold text-[var(--color-text)]">
-                {t('profile.personalization.topTopicsEmptyTitle')}
-              </p>
-              <p className="text-xs text-[var(--color-muted)] max-w-md mx-auto leading-relaxed">
-                {t('profile.personalization.topTopicsEmptyBody')}
-              </p>
-            </div>
+            <EmptyStateCard
+              compact
+              icon={<SlidersHorizontal aria-hidden="true" />}
+              title={t('profile.personalization.topTopicsEmptyTitle')}
+              subtitle={t('profile.personalization.topTopicsEmptyBody')}
+            />
           ) : (
             <ul className="space-y-3">
               {personalizationStatus.topTopics.map((topicScore) => {
@@ -346,7 +345,7 @@ export function ProfilePersonalizationTab({ currentUser }: ProfileTabUserProps) 
         </div>
 
         {/* Clear Personalization History Section */}
-        <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] shadow-[var(--shadow-card)] p-5 sm:p-7 flex flex-wrap items-center justify-between gap-4">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[16px] shadow-[var(--shadow-card)] p-5 sm:p-7 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1 min-w-0 flex-1">
             <h3 className="text-sm sm:text-base font-bold text-[var(--color-text)]">
               {t('profile.personalization.clearTitle')}
