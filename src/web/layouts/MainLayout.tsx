@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  CheckCircle2,
   ChevronDown,
   Clapperboard,
   Download,
@@ -7,6 +8,7 @@ import {
   Globe,
   Heart,
   Home,
+  Info,
   KeyRound,
   LogOut,
   Menu,
@@ -53,7 +55,7 @@ import {
   subscribePwaInstallState,
   triggerPwaInstallAsync,
 } from '../services/pwaOfflineService';
-import { Alert, Button } from '../components/ui';
+import { Button } from '../components/ui';
 
 export interface MainLayoutProps {
   currentRoute: string;
@@ -116,7 +118,12 @@ export function MainLayout({
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const profileTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+  const [toastNotice, setToastNotice] = useState<{
+    id: number;
+    title: string;
+    message: string;
+    variant: 'info' | 'success';
+  } | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() => isBrowserOnline());
   const [pwaInstallState, setPwaInstallState] = useState(() => getPwaInstallState());
 
@@ -177,14 +184,31 @@ export function MainLayout({
   }, [currentRoute, currentUser]);
 
   useEffect(() => {
+    if (!toastNotice) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setToastNotice((current) =>
+        current && current.id === toastNotice.id ? null : current,
+      );
+    }, 3500);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [toastNotice]);
+
+  useEffect(() => {
     if (lastSwitchNotice && effectiveAgeGroup) {
       const themeName = t(getThemeNameKey(resolveThemeKey(effectiveAgeGroup.themeKey)));
-      setNoticeMessage(
-        t('ageGate.switchedNotice', {
+      setToastNotice({
+        id: Date.now(),
+        title: t('layout.header.ageSwitchToastTitle'),
+        message: t('ageGate.switchedNotice', {
           name: formatAgeGroupDisplayName(effectiveAgeGroup),
           theme: themeName,
         }),
-      );
+        variant: 'info',
+      });
       clearLastSwitchNotice();
     }
   }, [lastSwitchNotice, effectiveAgeGroup, clearLastSwitchNotice]);
@@ -357,7 +381,12 @@ export function MainLayout({
       return;
     }
     if (!personalizationState.globalEnabled) {
-      setNoticeMessage(t('layout.header.personalizeDisabledByAdmin'));
+      setToastNotice({
+        id: Date.now(),
+        title: t('layout.header.personalizeToastAdminOffTitle'),
+        message: t('layout.header.personalizeDisabledByAdmin'),
+        variant: 'info',
+      });
       return;
     }
 
@@ -378,11 +407,16 @@ export function MainLayout({
         if (currentUser) {
           await refreshAuthState();
         }
-        setNoticeMessage(
-          res.effectiveEnabled
-            ? t('layout.header.personalizeToggledOn')
-            : t('layout.header.personalizeToggledOff'),
-        );
+        setToastNotice({
+          id: Date.now(),
+          title: res.effectiveEnabled
+            ? t('layout.header.personalizeToastOnTitle')
+            : t('layout.header.personalizeToastOffTitle'),
+          message: res.effectiveEnabled
+            ? t('layout.header.personalizeToastOnDesc')
+            : t('layout.header.personalizeToastOffDesc'),
+          variant: res.effectiveEnabled ? 'success' : 'info',
+        });
         window.dispatchEvent(new CustomEvent('meraj:personalization-changed'));
       }
     } finally {
@@ -413,15 +447,15 @@ export function MainLayout({
             isChildMode ? 'sticky top-0 z-40 md:static' : 'sticky top-0 z-40'
           } bg-[var(--color-surface)] border-b border-[var(--color-border)]`}
         >
-        <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 min-h-14 sm:min-h-16 py-1 flex items-center justify-between gap-2 sm:gap-4">
-          {/* Start: Hamburger + truncated brand title */}
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 md:flex-initial">
+        <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 min-h-14 sm:min-h-16 py-1 flex items-center justify-between gap-1.5 sm:gap-4">
+          {/* Start: Hamburger + non-truncating brand lockup */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-expanded={mobileMenuOpen}
               aria-label={t('layout.header.menuToggleAria')}
-              className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-[var(--radius-control)] text-[var(--color-text)] hover:bg-[var(--color-surface-alt)] transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
+              className="md:hidden inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-[var(--radius-control)] text-[var(--color-text)] hover:bg-[var(--color-surface-alt)] transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]"
             >
               {mobileMenuOpen ? (
                 <X className="w-5 h-5" aria-hidden="true" />
@@ -432,10 +466,10 @@ export function MainLayout({
 
             <a
               href="#/"
-              className="inline-flex items-center gap-2 text-base sm:text-xl font-extrabold tracking-tight text-[var(--text-primary,var(--color-text))] truncate min-w-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--brand-primary,var(--color-primary))] rounded-sm"
+              className="inline-flex items-center gap-1.5 sm:gap-2 text-base sm:text-xl font-extrabold tracking-tight text-[var(--text-primary,var(--color-text))] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--brand-primary,var(--color-primary))] rounded-sm"
             >
-              <RassamLogo size={32} decorative className="w-7 h-7 sm:w-8 sm:h-8" />
-              <span className="truncate">{siteTitle || t('app.name')}</span>
+              <RassamLogo size={32} decorative className="w-7 h-7 sm:w-8 sm:h-8 shrink-0" />
+              <span className="whitespace-nowrap shrink-0">{siteTitle || t('app.name')}</span>
             </a>
           </div>
 
@@ -446,13 +480,13 @@ export function MainLayout({
             className="hidden md:block flex-1 max-w-md"
           />
 
-          {/* Left (RTL End): Display settings, Language switcher, personalization, favorites, account (NO age switcher — Stage 43 invariant) */}
-          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+          {/* Left (RTL End): Display settings, Language switcher (sm+), personalization, favorites, account (NO age switcher — Stage 43 invariant) */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <DisplaySettingsPopover />
             <div
               role="group"
               aria-label={t('layout.header.languageSwitchAria')}
-              className="inline-flex items-center rounded-[var(--radius-control)] border border-[var(--border-subtle,var(--color-border))] bg-[var(--bg-surface-muted,var(--color-surface-alt))] p-0.5 shrink-0"
+              className="hidden sm:inline-flex items-center rounded-[var(--radius-control)] border border-[var(--border-subtle,var(--color-border))] bg-[var(--bg-surface-muted,var(--color-surface-alt))] p-0.5 shrink-0"
             >
               <Globe
                 className="hidden sm:inline-block w-3.5 h-3.5 mx-1 text-[var(--color-muted)] shrink-0"
@@ -649,15 +683,38 @@ export function MainLayout({
                 )}
               </div>
             ) : (
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => navigateToHash('/account/login')}
-                startIcon={<User className="w-3.5 h-3.5" />}
-                className="hidden md:inline-flex px-3.5"
+              <div className="hidden md:block shrink-0">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => navigateToHash('/account/login')}
+                  startIcon={<User className="w-3.5 h-3.5" />}
+                  className="px-3.5"
+                >
+                  <span>{t('layout.header.accountAction')}</span>
+                </Button>
+              </div>
+            )}
+            {currentUser ? (
+              <button
+                type="button"
+                onClick={() => navigateToHash('/account/profile')}
+                aria-label={t('layout.header.profileAction')}
+                className="md:hidden inline-flex items-center gap-1 h-9 px-2 text-xs font-semibold rounded-[var(--radius-control)] bg-[var(--brand-primary,var(--color-primary-button))] text-[var(--brand-on-primary,var(--color-on-primary))] hover:bg-[var(--brand-primary-hover,var(--color-primary-hover))] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--brand-primary,var(--color-primary))]"
               >
-                <span>{t('layout.header.accountAction')}</span>
-              </Button>
+                <User className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="max-w-[68px] truncate">{currentUser.displayName}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => navigateToHash('/account/login')}
+                aria-label={t('layout.header.accountAction')}
+                className="md:hidden inline-flex items-center gap-1 h-9 px-2.5 text-xs font-semibold rounded-[var(--radius-control)] bg-[var(--brand-primary,var(--color-primary-button))] text-[var(--brand-on-primary,var(--color-on-primary))] hover:bg-[var(--brand-primary-hover,var(--color-primary-hover))] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--brand-primary,var(--color-primary))]"
+              >
+                <User className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{t('layout.header.mobileLoginAction')}</span>
+              </button>
             )}
           </div>
         </div>
@@ -1112,7 +1169,45 @@ export function MainLayout({
                 <TopicMobileAccordion onNavigate={() => setMobileMenuOpen(false)} />
               )}
 
-              <div className="pt-3 border-t border-[var(--color-border)] flex flex-wrap items-center gap-2">
+              <div className="pt-3 border-t border-[var(--color-border)] space-y-3">
+                <div className="sm:hidden flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary,var(--color-muted))]">
+                    <Globe className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{t('layout.drawer.languageLabel')}</span>
+                  </span>
+                  <div
+                    role="group"
+                    aria-label={t('layout.header.languageSwitchAria')}
+                    className="inline-flex items-center rounded-[var(--radius-control)] border border-[var(--border-subtle,var(--color-border))] bg-[var(--bg-surface-muted,var(--color-surface-alt))] p-0.5 shrink-0"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={language === 'fa'}
+                      onClick={() => setLanguage('fa')}
+                      className={`min-h-[32px] px-2.5 py-0.5 text-[11px] font-semibold rounded-[calc(var(--radius-control)-2px)] transition-colors whitespace-nowrap ${
+                        language === 'fa'
+                          ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)]'
+                          : 'text-[var(--color-text)] hover:bg-[var(--color-surface)]'
+                      }`}
+                    >
+                      {t('layout.header.languageFaLabel')}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={language === 'en'}
+                      onClick={() => setLanguage('en')}
+                      className={`min-h-[32px] px-2.5 py-0.5 text-[11px] font-semibold rounded-[calc(var(--radius-control)-2px)] transition-colors whitespace-nowrap ${
+                        language === 'en'
+                          ? 'bg-[var(--color-primary-button)] text-[var(--color-on-primary)]'
+                          : 'text-[var(--color-text)] hover:bg-[var(--color-surface)]'
+                      }`}
+                    >
+                      {t('layout.header.languageEnLabel')}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -1167,6 +1262,7 @@ export function MainLayout({
                     </span>
                   </button>
                 )}
+                </div>
               </div>
 
               {currentUser ? (
@@ -1253,15 +1349,47 @@ export function MainLayout({
         </div>
       )}
 
-      {/* Optional Sample Notice Banner */}
-      {noticeMessage && (
-        <div className="max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 pt-4">
-          <Alert
-            variant="info"
-            title={t('layout.nav.sampleNoticeTitle')}
-            message={noticeMessage}
-            onDismiss={() => setNoticeMessage(null)}
-          />
+      {/* Floating Toast Notification (zero layout shift, auto-dismisses in 3.5s) */}
+      {toastNotice && (
+        <div
+          key={toastNotice.id}
+          role="status"
+          aria-live="polite"
+          data-testid="rassam-floating-toast"
+          className="rassam-toast-enter fixed bottom-4 inset-x-3 sm:inset-x-auto sm:end-5 z-50 sm:w-[360px] max-w-[calc(100vw-1.5rem)] rounded-[var(--radius-card)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-[var(--shadow-modal)] p-3.5"
+        >
+          <div className="flex items-start gap-2.5">
+            <span
+              aria-hidden="true"
+              className={`mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+                toastNotice.variant === 'success'
+                  ? 'bg-[var(--color-success-bg)] text-[var(--color-success-text)] border border-[var(--color-success-border)]'
+                  : 'bg-[var(--brand-primary-soft,var(--color-info-bg))] text-[var(--brand-primary,var(--color-info-text))] border border-[var(--color-border)]'
+              }`}
+            >
+              {toastNotice.variant === 'success' ? (
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Info className="h-4 w-4" aria-hidden="true" />
+              )}
+            </span>
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <p className="text-xs font-bold leading-5 text-[var(--color-text)]">
+                {toastNotice.title}
+              </p>
+              <p className="text-xs leading-5 text-[var(--color-muted)]">
+                {toastNotice.message}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setToastNotice(null)}
+              aria-label={t('layout.nav.closeNotice')}
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--color-muted)] hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       )}
 

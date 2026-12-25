@@ -130,7 +130,7 @@ export function DisplaySettingsPopover() {
         aria-haspopup="dialog"
         aria-label={t('display48.trigger.ariaLabel')}
         title={t('display48.trigger.label')}
-        className="inline-flex items-center justify-center gap-1.5 min-w-[40px] min-h-[40px] px-2.5 sm:px-3 rounded-[var(--radius-control)] border border-[var(--border-subtle,var(--color-border))] bg-[var(--bg-surface,var(--color-surface))] text-[var(--text-primary,var(--color-text))] hover:bg-[var(--bg-surface-muted,var(--color-surface-alt))] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--brand-primary,var(--color-primary))]"
+        className="inline-flex items-center justify-center gap-1.5 w-9 h-9 p-0 sm:w-auto sm:h-auto sm:min-w-[40px] sm:min-h-[40px] sm:px-3 rounded-[var(--radius-control)] border border-[var(--border-subtle,var(--color-border))] bg-[var(--bg-surface,var(--color-surface))] text-[var(--text-primary,var(--color-text))] hover:bg-[var(--bg-surface-muted,var(--color-surface-alt))] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--brand-primary,var(--color-primary))]"
       >
         <Palette
           className="w-4 h-4 text-[var(--brand-primary,var(--color-primary))] shrink-0"

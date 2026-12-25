@@ -20,6 +20,17 @@
   }
 }
 
+@keyframes rassamToastEnter {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 @keyframes rassamAccordionReveal {
   from {
     opacity: 0;
@@ -153,6 +164,10 @@
 .rassam-popover-enter {
   animation: rassamPopoverEnter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
   transform-origin: top center;
+}
+
+.rassam-toast-enter {
+  animation: rassamToastEnter 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 /* Smooth Accordion & FAQ Panel Reveal */
@@ -371,6 +386,7 @@ html[data-age-theme='child'] .rassam-child-stagger-grid > *:nth-child(n + 9) { a
    -------------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
   .rassam-popover-enter,
+  .rassam-toast-enter,
   .rassam-accordion-panel,
   .rassam-tab-panel {
     animation: none !important;
